@@ -18,6 +18,7 @@ Research archive and modernized continuation of the 1998 USC Computer Science te
 - [`hyperblocking_revisited.md`](hyperblocking_revisited.md) — Standalone GitHub-Flavored Markdown edition with embedded figures.
 - [`sim/hyperblocking_sim.py`](sim/hyperblocking_sim.py) & [`sim/results_summary.json`](sim/results_summary.json) — Pure-Python 3 analytical and address-trace ZAPM simulator and deterministic output (`seed = 42`).
 - [`sim/run_dramsim3_validation.py`](sim/run_dramsim3_validation.py), [`sim/dramsim3_runner.cc`](sim/dramsim3_runner.cc), `sim/hbm2_pim_1ch_{fifo,frfcfs}.ini`, & [`sim/dramsim3_results.json`](sim/dramsim3_results.json) — Cycle-accurate JEDEC HBM2/HBM-PIM validation harness (`DRAMsim3`) and verified outputs.
+- [`sim/cuda_silicon_bench.cu`](sim/cuda_silicon_bench.cu), [`sim/run_modal_gpu.py`](sim/run_modal_gpu.py), & [`sim/colab_silicon_bench.ipynb`](sim/colab_silicon_bench.ipynb) — Real-silicon CUDA benchmark suite (32-bank SMEM `clock64()`, 3-stage overlap, $N$-stride sweep, `INT4` capsule GEMV, and ragged MoE $M_ {\mathrm{crit}}$) for free Google Colab / Kaggle (`T4`) and Modal (`T4` / `L4` / `A100` / `H100`).
 - [`sim/plot_figures.py`](sim/plot_figures.py) & `figures/` — Zero-dependency PostScript figure generator and vector/raster outputs (`fig1`–`fig4` in `.eps`, `.pdf`, and `.png`).
 - [`sim/package_arxiv.py`](sim/package_arxiv.py) & [`arxiv_submission.tar.gz`](arxiv_submission.tar.gz) — Self-verifying arXiv source packager and clean compilation test.
 
@@ -41,4 +42,8 @@ pdflatex -interaction=nonstopmode hyperblocking_revisited.tex
 
 # 5. Build and verify the standalone arXiv source archive
 python3 sim/package_arxiv.py
+
+# 6. Verify algebraic invariants locally (CPU) or run real GPU silicon benchmarks
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -DHOST_SELF_TEST -x c++ sim/cuda_silicon_bench.cu -o /tmp/hb_self_test && /tmp/hb_self_test
+modal run sim/run_modal_gpu.py --gpu H100   # or T4 / L4 / A100 (or open sim/colab_silicon_bench.ipynb)
 ```
