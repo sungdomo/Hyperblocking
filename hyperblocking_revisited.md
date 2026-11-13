@@ -326,6 +326,12 @@ The zero-associativity conflict behavior that Moon and Saavedra [16] analyzed on
 
 ---
 
+## Acknowledgments
+
+This paper revisits and extends `USC-CS-98-671`, co-authored with Rafael H. Saavedra at the University of Southern California in 1998. Research development, algebraic and trace modeling, `DRAMsim3` and CUDA benchmark implementation, literature curation, and manuscript writing for this 2026 revisit were heavily assisted by Antigravity, an agentic AI assistant developed by Google DeepMind. The author reviewed and verified all derivations, code, experimental results, and text, and takes full responsibility for the contents of this paper.
+
+---
+
 ## References
 
 1. Vinay Bandishti, Irshad Pananilath, and Uday Bondhugula. Tiling stencil computations to maximize parallelism. In *SC*, pp. 40:1–40:11, 2012. DOI: [10.1109/SC.2012.107](https://doi.org/10.1109/SC.2012.107).

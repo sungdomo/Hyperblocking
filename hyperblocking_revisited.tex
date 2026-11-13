@@ -467,6 +467,10 @@ While the Tesla T4 (\texttt{sm\_75}) experiments confirm quarter-warp Model~Q ba
 
 The zero-associativity conflict behavior that Moon and Saavedra~\cite{MoonSaavedra1998} analyzed on direct-mapped CPU caches reappears directly in modern GPU shared memory, HBM-PIM row buffers, and DMA-managed NPU scratchpads. Repairing the 1998 formulation with column-HNF lattice compression, $\mathbb{F}_2$ intra-tile swizzles with coprime stage rotation, and the $\mathcal{J}^*$ / $M_{\mathrm{crit}}$ cost model removes dummy-array memory waste while preserving conflict freedom and stride invariance. Cycle-accurate \texttt{DRAMsim3} replay confirms that coupled weight/scale capsules and bank-partitioned KV pages sustain $91.0\%$--$91.1\%$ of raw HBM channel peak across dimensions $D$ and scheduler policies, eliminating the bank-group stalls seen in uncoordinated paged allocation, while CUDA experiments on Tesla T4 silicon confirm the predicted \texttt{SMEM} conflict reductions, L2-exceeding packed GEMM crossover, cold-cache \texttt{INT4} capsule gains, and dynamic MoE dispatch envelope. Profiling Hopper/Blackwell \texttt{TMEM} and multi-channel HBM-PIM silicon remains the primary next step.
 
+\section*{Acknowledgments}
+
+This paper revisits and extends \texttt{USC-CS-98-671}, co-authored with Rafael~H. Saavedra at the University of Southern California in 1998. Research development, algebraic and trace modeling, \texttt{DRAMsim3} and CUDA benchmark implementation, literature curation, and manuscript writing for this 2026 revisit were heavily assisted by Antigravity, an agentic AI assistant developed by Google DeepMind. The author reviewed and verified all derivations, code, experimental results, and text, and takes full responsibility for the contents of this paper.
+
 {\small
 \bibliographystyle{plain}
 \bibliography{references}
