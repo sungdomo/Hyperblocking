@@ -16,7 +16,7 @@
 \usepackage{subcaption}
 \usepackage{float}
 \usepackage{microtype}
-\usepackage{url}
+\usepackage[hyphens]{url}
 \usepackage{cite}
 \usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
 \hypersetup{
@@ -24,6 +24,8 @@
   pdfauthor={Sungdo Moon},
   pdfsubject={Computer Architecture and Compilers}
 }
+\Urlmuskip=0mu plus 1mu\relax
+\newcommand{\bibdoi}[1]{DOI: \href{https://doi.org/#1}{\nolinkurl{#1}}}
 
 \newtheorem{theorem}{Theorem}
 \newtheorem{proposition}{Proposition}
@@ -60,29 +62,29 @@
 \maketitle
 
 \begin{abstract}
-In 1998, Moon and Saavedra introduced \emph{hyperblocking} (\emph{hypertiling}) in USC--CS--98--671 as a compiler data reorganization method to eliminate self- and cross-interference misses in tiled loop nests while keeping copy overhead linear in the array dimension rather than the loop-nest depth. Although subsequent CPU microarchitectures mitigated L1 conflict misses through higher set associativity and hierarchical panel packing (e.g., GotoBLAS/BLIS), modern AI and high-performance computing hardware has swung back to \emph{zero-associativity partitioned memories} (ZAPMs): 32-bank GPU shared memory and Hopper/Blackwell Tensor Memory (\texttt{TMEM}) fed by asynchronous \texttt{TMA} engines, 1-way direct-mapped DRAM row buffers in High-Bandwidth Memory and Processing-in-Memory (\texttt{HBM-PIM}), and software-managed multi-bank NPU scratchpads. In every one of these substrates, uncoordinated strides or concurrent multi-stream accesses recreate the exact conflict pathologies analyzed in 1998.
+In 1998, Moon and Saavedra~\cite{MoonSaavedra1998} introduced \emph{hyperblocking} (\emph{hypertiling}) in USC--CS--98--671 to reorganize arrays in tiled loop nests so concurrently referenced blocks map into disjoint regions of a direct-mapped cache, keeping copy overhead linear in the array dimension rather than the loop depth. While general-purpose CPUs subsequently moved to high-associativity caches and on-the-fly panel packing (e.g., GotoBLAS and BLIS), contemporary accelerators rely heavily on explicitly partitioned, non-associative memories: 32-bank GPU shared memory and Hopper/Blackwell Tensor Memory (\texttt{TMEM}) fed by asynchronous \texttt{TMA} engines, single-row-buffer banks in High-Bandwidth Memory and Processing-in-Memory (\texttt{HBM-PIM}), and DMA-managed NPU scratchpads. Whenever power-of-two strides or concurrent multi-stream transfers hit the same bank or DRAM row, these memories exhibit the same conflict pathologies analyzed in 1998.
 
-This paper presents a complete modernization and unification of hyperblocking. First, we critically re-examine the 1998 technical report, resolving its non-unimodular lattice inversion defect via right-unimodular Hermite Normal Form (HNF), correcting index-generation bugs, and eliminating its 25--50\% ``dummy array'' memory waste via coprime bank-phase rotation and bounded streaming workspaces. Second, we generalize the 1998 $CCM^*(\varepsilon,\rho)$ diagnostic into a unified normalized cost functional $\mathcal{J}^*(\varepsilon,\rho_{\mathrm{eff}},\kappa,\eta_{\mathrm{copy}})$ that balances tile eccentricity, effective working-set pressure, bank/row serialization $\kappa$, and amortized staging cost $\eta_{\mathrm{copy}}$, yielding a closed-form profitability threshold $M_{\mathrm{crit}}$ for dynamic shapes. Third, we unify intra-tile $\mathbb{F}_2$ linear swizzle synthesis with cross-stream stage rotation and evaluate the framework via exact address-trace simulation, cycle-accurate JEDEC HBM replay in \texttt{DRAMsim3}, and analytical ZAPM modeling across three modern pillars: (1) concurrent GPU \texttt{SMEM}/\texttt{TMEM} pipelines, reducing wavefront serialization from $4.20\times$ (unpadded) and $2.00\times$ (intra-swizzle only) to $1.00\times$ with $0\%$ waste; (2) offline-hyperblocked \texttt{INT4} GEMV and pipelined bank-partitioned paged KV-cache on \texttt{HBM-PIM}, collapsing analytical row-buffer misses to $1.56\%$ ($97.0\%$ peak bandwidth) and sustaining $91.0\%$--$91.1\%$ of raw HBM channel bandwidth in cycle-accurate \texttt{DRAMsim3} replay ($10.29\times$--$39.91\times$ in-order PIM speedup, $1.44\times$--$2.49\times$ FR-FCFS speedup, and $3.5\times$--$9.9\times$ DRAM energy reduction); and (3) $\mathcal{J}^*$-guided selective hyperblocking on NPU scratchpads for ragged Mixture-of-Experts (MoE) routing, cutting p99 straggler latency across 64 ranks by $1.89\times$ ($23.59\text{ ms}\to 12.46\text{ ms}$) in large-batch prefill while achieving $2.09\times$ lower mean rank compute ($3.55\text{ ms}\to 1.70\text{ ms}$) and $1.35\times$ lower barrier latency than full systolic padding in fine-grained 256-expert decode.
+This paper revisits and extends hyperblocking to such \emph{zero-associativity partitioned memories} (ZAPMs). First, we resolve five defects in the 1998 formulation: we replace rational matrix inversion on non-unimodular affine references with integer column Hermite Normal Form (HNF), fix loop-bound indexing errors, and remove the 25--50\% ``dummy array'' space overhead through coprime bank-phase rotation and bounded panel workspaces. Second, we generalize the 1998 $CCM^*(\varepsilon,\rho)$ model to a normalized cost function $\mathcal{J}^*(\varepsilon,\rho_{\mathrm{eff}},\kappa,\eta_{\mathrm{copy}})$ that accounts for tile eccentricity, effective capacity pressure, bank/row serialization $\kappa$, and amortized packing overhead $\eta_{\mathrm{copy}}$, giving a closed-form token threshold $M_{\mathrm{crit}}$ for dynamic tensor shapes. Third, we pair intra-tile $\mathbb{F}_2$ XOR swizzle synthesis with cross-stage phase rotation and evaluate the resulting layouts using exact address-trace simulation, cycle-accurate JEDEC HBM replay in \texttt{DRAMsim3}, and analytical timing models. Across three architectural case studies, the method reduces GPU \texttt{SMEM}/\texttt{TMEM} wavefront serialization from $4.20\times$ (unpadded) and $2.00\times$ (intra-swizzle only) to $1.00\times$ with zero capacity waste; lowers analytical \texttt{HBM-PIM} row-buffer misses on \texttt{INT4} GEMV and paged KV-cache decode to $1.56\%$ ($97.0\%$ peak bandwidth) while sustaining $91.0\%$--$91.1\%$ of raw channel peak in \texttt{DRAMsim3} ($10.29\times$--$39.91\times$ over FIFO, $1.44\times$--$2.49\times$ over 32-entry FR-FCFS, and $3.5\times$--$9.9\times$ lower DRAM energy per byte); and reduces 64-rank MoE p99 prefill latency by $1.89\times$ ($23.59\text{ ms}\to 12.46\text{ ms}$) while lowering 256-expert decode mean rank compute from $3.55\text{ ms}$ to $1.70\text{ ms}$ ($2.09\times$ faster than full tile padding) and barrier latency by $1.35\times$.
 \end{abstract}
 
 % =============================================================================
-\section{Introduction and Retrospective}
+\section{Introduction}
 \label{sec:intro}
 
-In 1998, Moon and Saavedra~\cite{MoonSaavedra1998} observed a fundamental mismatch between loop-level tiling and cache hardware. While loop tiling~\cite{WolfLam1991,LamRothbergWolf1991} dramatically reduced capacity misses by shrinking the active working set, non-unit array strides across row-major matrices caused active tiles to collide in low-associativity or direct-mapped caches. Tile-size selection heuristics~\cite{LamRothbergWolf1991,Esseghir1993,ColemanMcKinley1995} could optimize either tile aspect ratio or working-set capacity, never both reliably across problem sizes; meanwhile, naive copy optimization~\cite{TemamGranstonJalby1993} repeated copies inside outer loops, incurring $O(N^3/T)$ overhead and coherence hazards on write-shared arrays.
+In USC--CS--98--671, Moon and Saavedra~\cite{MoonSaavedra1998} examined why loop tiling often failed to achieve predictable performance on direct-mapped CPU caches. Although tiling~\cite{WolfLam1991,LamRothbergWolf1991} shrinks the active working set and reduces capacity misses, non-unit strides across row-major arrays cause concurrently accessed tiles to collide in the cache sets. Tile-size selection heuristics~\cite{LamRothbergWolf1991,Esseghir1993,ColemanMcKinley1995} could optimize either tile aspect ratio or working-set capacity, but not both consistently across matrix sizes. Conversely, naive copy optimization~\cite{TemamGranstonJalby1993} recopied blocks inside outer loops, incurring $O(N^3/T)$ copy overhead and risking coherence errors when arrays were modified in place.
 
-Hyperblocking proposed a two-part resolution: (i) an analytic diagnostic model ($CCM^*$) explaining why heuristics fail, and (ii) a structural transformation that packs accessed tiles once in a prologue into a $(2m+1)$-dimensional \emph{hyperblocked array} $H$, interleaving tiles of concurrently used arrays so their cache footprints partition a direct-mapped cache without self- or cross-interference. Once conflicts disappeared, software prefetching~\cite{MowryLamGupta1992,Saavedra1996} could hide capacity latency with long prefetch distances, dropping simulated L1 miss rates in matrix multiplication from $4.39\%$--$17.18\%$ to $1.93\%$ without prefetching and $0.006\%$ with prefetching, while rendering execution time nearly invariant to input size $N$ ($\pm 0.52\text{ ns/iter}$ on DEC Alpha 4000/710 vs.\ $\pm 72.35\text{ ns/iter}$ for LRW)~\cite{MoonSaavedra1998}.
+Hyperblocking addressed both problems in two steps. First, an analytic diagnostic model ($CCM^*$) quantified how aspect ratio and working-set pressure interact in direct-mapped caches. Second, a prologue transformation packed accessed tiles into a $(2m+1)$-dimensional \emph{hyperblocked array} $H$, interleaving tiles from concurrently referenced arrays so their footprints partitioned the cache without self- or cross-interference. With conflict misses removed, software prefetching~\cite{MowryLamGupta1992,Saavedra1996} could use long prefetch distances without polluting the cache, dropping simulated L1 miss rates in matrix multiplication from $4.39\%$--$17.18\%$ to $1.93\%$ without prefetching and $0.006\%$ with prefetching, while keeping execution time nearly flat across input sizes $N$ ($\pm 0.52\text{ ns/iter}$ on DEC Alpha 4000/710 versus $\pm 72.35\text{ ns/iter}$ for LRW)~\cite{MoonSaavedra1998}.
 
 \begin{table*}[t]
 \centering
-\caption{Evolution from Original Hyperblocking (USC--CS--98--671, 1998) to Generalized Hyperblocking (2026).}
+\caption{Comparison between Original Hyperblocking (USC--CS--98--671, 1998) and the Extended Formulation.}
 \label{tab:retrospective}
 \small
 \begin{tabularx}{\textwidth}{@{}p{2.9cm}p{5.8cm}p{7.8cm}@{}}
 \toprule
-\textbf{Dimension} & \textbf{Original Hyperblocking (1998)} & \textbf{Generalized Hyperblocking (2026)} \\
+\textbf{Dimension} & \textbf{Original Hyperblocking (1998)} & \textbf{Extended Formulation} \\
 \midrule
-Target substrate & Direct-mapped ($k=1$) L1 CPU data cache & Zero-Associativity Partitioned Memories (ZAPM): GPU 32-bank \texttt{SMEM}/\texttt{TMEM}, \texttt{HBM-PIM} 1-way row buffers, NPU \texttt{SBUF} \\
+Target memory & Direct-mapped ($k=1$) L1 CPU data cache & Zero-Associativity Partitioned Memories (ZAPM): GPU 32-bank \texttt{SMEM}/\texttt{TMEM}, \texttt{HBM-PIM} 1-way row buffers, NPU \texttt{SBUF} \\
 Diagnostic model & $CCM^*(\varepsilon, \rho)$ on capacity + cross misses & Unified $\mathcal{J}^*(\varepsilon, \rho_{\mathrm{eff}}, \kappa, \eta_{\mathrm{copy}})$ + dynamic threshold $M_{\mathrm{crit}}$ \\
 Lattice compression & Naive matrix inversion ($D = H' H^{-1}$, fractional entries on non-unimodular $H$) & Exact integer Hermite Normal Form ($\tilde{H} U = \Lambda$, $U \in \mathrm{GL}_r(\mathbb{Z})$) + 0-based tile/point bounds \\
 Cross-array isolation & Whole-matrix copy + physical dummy blocks ($25$--$50\%$ memory/cache waste) & Zero-waste ($x=0$) coprime bank-phase rotation ($\Delta_r$), streaming panels, or offline coupled DRAM capsules \\
@@ -92,51 +94,48 @@ Temporal staging & Prologue $\to$ Main $\to$ Epilogue (serial CPU prefetch) & As
 \end{tabularx}
 \end{table*}
 
-\subsection{Why USC--CS--98--671 Felt Unfinished---and Why It Matters Again}
+\subsection{Limitations of the 1998 Formulation and Motivation}
 
-Despite those insights, USC--CS--98--671 remained an unfinished technical report with five concrete gaps (summarized in Table~\ref{tab:retrospective}):
+Despite those results, USC--CS--98--671 left five technical issues unresolved (summarized in Table~\ref{tab:retrospective}):
 \begin{enumerate}
-  \item \textbf{Dummy-array capacity waste:} Enforcing $C = (l+x)E$ across an interleaved global array wasted $25\%$ of cache and DRAM in matrix multiplication ($x=1, l=3$) and $50\%$ in LU on SPARCstation, hurting performance on set-associative caches.
-  \item \textbf{Self-aliasing on multi-reference kernels:} In-place LU decomposition accessed four distinct tiles of the \emph{same} matrix $A$; assigning them a single array ID caused modulo-$C$ set collisions across all four blocks.
-  \item \textbf{Non-unimodular lattice math and code typos:} Section~4.2 inverted $H = \bigl[\begin{smallmatrix} 0 & 0 & 2 \\ 1 & 0 & 1 \end{smallmatrix}\bigr]$ into $D = \bigl[\begin{smallmatrix} -1/2 & 1 \\ 1/2 & 0 \end{smallmatrix}\bigr]$ with half-integer entries, and Figures~4 and~5(d) contained off-by-one and swapped tile-index typos.
-  \item \textbf{Missing hierarchical/copy baselines:} Selective copy optimization~\cite{TemamGranstonJalby1993} and bounded panel buffers were omitted from the empirical comparison.
-  \item \textbf{Hardware drift away from direct-mapped CPU L1:} Subsequent x86/ARM CPUs adopted 8- to 16-way L1/L2 caches and hardware stream prefetchers, reducing urgency on CPU L1.
+  \item \textbf{Dummy-array capacity overhead:} Satisfying $C = (l+x)E$ across an interleaved global array left $25\%$ of cache and DRAM unused in matrix multiplication ($x=1, l=3$) and $50\%$ unused in LU on SPARCstation, penalizing set-associative caches.
+  \item \textbf{Self-aliasing under multiple references:} In-place LU decomposition accessed four distinct tiles of the same matrix $A$; assigning them one array ID produced modulo-$C$ set collisions among all four blocks.
+  \item \textbf{Non-unimodular lattice inversion and indexing typos:} Section~4.2 inverted $H = \bigl[\begin{smallmatrix} 0 & 0 & 2 \\ 1 & 0 & 1 \end{smallmatrix}\bigr]$ into $D = \bigl[\begin{smallmatrix} -1/2 & 1 \\ 1/2 & 0 \end{smallmatrix}\bigr]$ with half-integer entries, and Figures~4 and~5(d) swapped $T_k/T_i$ bounds and tile/point indices.
+  \item \textbf{Omitted copy baselines:} Selective copy optimization~\cite{TemamGranstonJalby1993} and bounded panel buffers were not included in the 1998 comparison.
+  \item \textbf{CPU cache evolution:} General-purpose x86 and ARM processors soon adopted 8- to 16-way L1/L2 caches and hardware prefetchers, diminishing the urgency of conflict elimination on CPU L1.
 \end{enumerate}
 
-Today, however, \emph{the hardware pendulum has swung squarely back to zero associativity}. Modern accelerators achieve peak energy efficiency by replacing tag-searched associative caches with explicitly banked SRAMs and direct-mapped DRAM buffers:
-\begin{itemize}
-  \item \textbf{GPU Shared Memory and Tensor Memory:} Each Streaming Multiprocessor partitions shared memory (\texttt{SMEM}) into 32 independent 4-byte banks with zero associativity. On Hopper and Blackwell GPUs, warp-specialized kernels run asynchronous \texttt{TMA} producers, \texttt{wgmma}/\texttt{tcgen05} tensor-core consumers, and \texttt{TMEM}-to-\texttt{SMEM} epilogues concurrently across circular stages, reintroducing \emph{cross-stream} bank conflicts.
-  \item \textbf{HBM-PIM DRAM Row Buffers:} Every bank in High-Bandwidth Memory (\texttt{HBM3e}/\texttt{HBM-PIM}) holds exactly \emph{one} active row buffer ($k=1$ direct-mapped cache). Quantized LLM decode simultaneously streams weight tiles and scale metadata (or $K$ and $V$ cache pages) that thrash row buffers unless co-located into aligned bank/row capsules.
-  \item \textbf{NPU DMA Scratchpads and Ragged MoE:} Tensor Processing Units and neural accelerators rely on multi-banked scratchpads fed by explicit DMA engines---a hardware realization of hyperblocking's prologue/epilogue---where ragged Mixture-of-Experts (MoE) token counts create severe straggler tails across collective barriers.
-\end{itemize}
+In contrast, current AI and HPC accelerators avoid tag-searched associative caches in local memory tiers in favor of explicitly banked SRAMs and direct-mapped DRAM buffers. On Hopper and Blackwell GPUs, each Streaming Multiprocessor divides shared memory (\texttt{SMEM}) into 32 independent 4-byte banks; warp-specialized kernels overlap asynchronous \texttt{TMA} fills, \texttt{wgmma}/\texttt{tcgen05} tensor-core reads, and \texttt{TMEM}-to-\texttt{SMEM} epilogues across circular pipeline stages, creating cross-stream bank collisions even when each stage is swizzled on its own.
 
-This paper closes the architectural and mathematical gaps of the 1998 report and synthesizes hyperblocking into a unified framework spanning all three modern substrates.
+The same structural constraint appears in DRAM and neural accelerators. Each bank in \texttt{HBM3e} or Samsung \texttt{HBM-PIM}~\cite{Kwon2021FIMDRAM} holds a single open row buffer ($k=1$), so quantized LLM decode thrashes row buffers whenever weights and scales (or $K$ and $V$ cache pages) map to the same bank without co-location. Likewise, TPUs, AWS Trainium, and NPU scratchpads rely on DMA-fed multi-bank SRAMs whose transfers mirror hyperblocking's prologue and epilogue; during ragged Mixture-of-Experts (MoE) routing, bank conflicts at power-of-two token counts amplify collective barrier tails across ranks.
+
+This paper repairs the lattice and memory-waste defects of USC--CS--98--671 and unifies hyperblocking across these three non-associative memory hierarchies. Section~\ref{sec:related} reviews related layout and compiler techniques. Section~\ref{sec:model} develops the partitioned-memory cost model $\mathcal{J}^*$ and packing threshold $M_{\mathrm{crit}}$. Section~\ref{sec:theory} presents column-HNF compression, $\mathbb{F}_2$ swizzle synthesis, and coprime bank-phase rotation. Section~\ref{sec:pillars} details the GPU, HBM-PIM, and NPU constructions, Section~\ref{sec:eval} evaluates them via trace simulation and \texttt{DRAMsim3} replay, and Section~\ref{sec:conclusion} concludes.
 
 % =============================================================================
-\section{Twenty-Eight Years of Related Work (1998--2026)}
+\section{Related Work}
 \label{sec:related}
 
-Hyperblocking sits at the intersection of four research lineages that matured after 1998. Positioning our framework accurately against each clarifies both what the 1998 report anticipated and what modern systems require.
+Several lines of compiler and systems work developed after 1998 address subsets of the conflict and packing problem.
 
-\paragraph{Padding, Block Data Layouts, and Recursive Layouts (1998--2004).}
-Immediately following USC--CS--98--671, Rivera and Tseng~\cite{RiveraTseng1998} eliminated conflict misses via compile-time intra- and inter-array padding without copying. Chatterjee et al.~\cite{Chatterjee1999} analyzed 4D tiled layouts alongside space-filling Morton/Z-order layouts for recursive cache obliviousness, and Park, Hong, and Prasanna~\cite{ParkHongPrasanna2003} proved that Block Data Layouts (BDL) eliminate both self-interference and TLB thrashing on dense linear algebra. Whereas BDL focused on single-array block contiguity, hyperblocking explicitly targeted \emph{multi-array cache partitioning} and \emph{prefetch distance stability}---a distinction that proves decisive in coupled quantized weight/scale layouts (\S\ref{sec:hbm}).
+\paragraph{Padding, Block Data Layouts, and Recursive Layouts.}
+Soon after USC--CS--98--671, Rivera and Tseng~\cite{RiveraTseng1998} used compile-time intra- and inter-array padding to remove conflict misses without copying. Chatterjee et al.~\cite{Chatterjee1999} studied 4D blocked layouts and space-filling Morton orders for cache-oblivious execution, and Park, Hong, and Prasanna~\cite{ParkHongPrasanna2003} showed that Block Data Layouts (BDL) avoid both self-interference and TLB thrashing on dense linear algebra. Whereas BDL aligns single arrays into contiguous tiles, hyperblocking coordinates multiple arrays concurrently to maintain bank/row disjointness and stable prefetch distances, a distinction that matters when streaming paired weight and scale arrays (\S\ref{sec:hbm}).
 
-\paragraph{Hierarchical Panel Packing in BLAS (1998--2015).}
-PHiPAC~\cite{Bilmes1997PHiPAC}, ATLAS~\cite{WhaleyDongarra1998ATLAS}, GotoBLAS~\cite{GotoVanDeGeijn2008}, and BLIS~\cite{VanZee2015BLIS} solved hyperblocking's whole-matrix memory bloat by packing $m_c \times k_c$ and $k_c \times n_c$ panels \emph{on the fly} into bounded, L1/L2-aligned scratch buffers. Goto and van de Geijn~\cite{GotoVanDeGeijn2008} demonstrated that amortizing packing across the inner micro-kernel loop achieves near-peak throughput with $O(k_c(m_c+n_c))$ workspace rather than $O(N^2)$ copies. Our unified cost model $\mathcal{J}^*$ incorporates this bounded-buffer principle, separating copy frequency from full-tensor duplication.
+\paragraph{Panel Packing in Dense Linear Algebra.}
+PHiPAC~\cite{Bilmes1997PHiPAC}, ATLAS~\cite{WhaleyDongarra1998ATLAS}, GotoBLAS~\cite{GotoVanDeGeijn2008}, and BLIS~\cite{VanZee2015BLIS} eliminated whole-matrix copy bloat by packing bounded $m_c \times k_c$ and $k_c \times n_c$ panels on the fly into L1/L2-sized buffers. Goto and van de Geijn~\cite{GotoVanDeGeijn2008} showed that amortizing this copy across inner micro-kernel loops keeps workspace to $O(k_c(m_c+n_c))$ instead of $O(N^2)$. Our cost model $\mathcal{J}^*$ adopts the same separation between amortized packing cost and full-tensor duplication.
 
-\paragraph{Polyhedral Tile Packing, Stencil Tilings, and MLIR (2007--2022).}
-The polyhedral community automated affine loop and data transformations in PLUTO~\cite{Bondhugula2008PLUTO}, introduced overlapped and diamond tiling~\cite{Krishnamoorthy2007,Bandishti2012Diamond} to cure the exact wavefront-skewing degradation seen in our 1998 SOR benchmark, and formalized compile-time tile packing inside LLVM/MLIR~\cite{Gareev2018PolyhedralGEMM,Bondhugula2020MLIR}. Today, MLIR's \texttt{linalg.pack} and \texttt{linalg.unpack} operations directly mirror hyperblocking's prologue and epilogue, while TVM~\cite{Chen2018TVM} and modern autotuners search tile shapes empirically. Our $\mathcal{J}^*$ model supplies the missing analytical cost prior to guide when \texttt{linalg.pack} is profitable without exhaustive search.
+\paragraph{Polyhedral Compilation and MLIR Packing.}
+Polyhedral compilers automated affine loop and data transformations in PLUTO~\cite{Bondhugula2008PLUTO}, introduced overlapped and diamond tiling~\cite{Krishnamoorthy2007,Bandishti2012Diamond} to eliminate the skew-induced slowdown observed in the 1998 SOR benchmark~\cite{MoonSaavedra1998}, and lowered packed tiles inside LLVM/MLIR~\cite{Gareev2018PolyhedralGEMM,Bondhugula2020MLIR}. MLIR's \texttt{linalg.pack} and \texttt{linalg.unpack} operations correspond directly to hyperblocking's prologue and epilogue, while autotuners such as TVM~\cite{Chen2018TVM} rely on empirical search to pick tile shapes. Here, $\mathcal{J}^*$ and $M_{\mathrm{crit}}$ provide a closed-form analytical criterion for when runtime packing pays off.
 
-\paragraph{Algebraic GPU/NPU Layouts and HBM-PIM Co-Design (2021--2026).}
-NVIDIA's \texttt{CuTe} layout algebra in \texttt{CUTLASS} 3.x/4.x~\cite{Thakkar2023CuTe} formalizes hierarchical \texttt{(Shape, Stride)} layouts composed with bitwise XOR \texttt{Swizzle<B,M,S>} functors and \texttt{TMA}/\texttt{TMEM} descriptors. Most closely related to our algebraic formulation, OpenAI's Triton Linear Layouts~\cite{Zhou2025TritonLinearLayouts} represent thread, register, and shared-memory mappings as linear transformations over $\mathbb{F}_2$, verifying bank-conflict freedom via rank tests on bit-vector submatrices. We explicitly build on and credit this $\mathbb{F}_2$ algebraic viewpoint, extending it in three ways: (1) adding a continuous \emph{cross-stream stage rotation} constraint for concurrent \texttt{TMA}+\texttt{MMA}+\texttt{TMEM} pipelines, (2) pairing algebraic conflict tests with the global-traffic objective $\mathcal{J}^*$, and (3) extending conflict-free layout synthesis beyond power-of-two SRAMs to \texttt{HBM-PIM} DRAM row buffers~\cite{Kwon2021FIMDRAM,Park2024AttAcc,Kwon2023PagedAttention} and non-power-of-two NPU scratchpads.
+\paragraph{GPU Layout Algebras and Processing-in-Memory.}
+NVIDIA's \texttt{CuTe} layout algebra in \texttt{CUTLASS}~\cite{Thakkar2023CuTe} composes hierarchical \texttt{(Shape, Stride)} maps with bitwise XOR \texttt{Swizzle<B,M,S>} functors and \texttt{TMA}/\texttt{TMEM} descriptors. Most closely related to our algebraic solver, Triton Linear Layouts~\cite{Zhou2025TritonLinearLayouts} model thread, register, and shared-memory mappings as linear maps over $\mathbb{F}_2$, verifying conflict freedom via submatrix rank tests. Building on that $\mathbb{F}_2$ formulation, we add cross-stream stage rotation for overlapping \texttt{TMA}+\texttt{MMA}+\texttt{TMEM} pipelines, couple algebraic synthesis with the global-traffic model $\mathcal{J}^*$, and extend conflict-free allocation to \texttt{HBM-PIM} DRAM row buffers~\cite{Kwon2021FIMDRAM,Park2024AttAcc,Kwon2023PagedAttention} and mixed-radix NPU scratchpads.
 
 % =============================================================================
-\section{Unified Cost Model: From \texorpdfstring{$CCM^*$}{CCM*} to \texorpdfstring{$\mathcal{J}^*$}{J*}}
+\section{Cost Model for Partitioned Memories}
 \label{sec:model}
 
-\subsection{Recap of the 1998 \texorpdfstring{$CCM^*$}{CCM*} Diagnostic}
+\subsection{The 1998 \texorpdfstring{$CCM^*$}{CCM*} Model}
 
-Consider an $N \times N$ tiled matrix multiplication $C[i,j] \mathrel{+}= A[i,k]\cdot B[k,j]$ on a direct-mapped cache of $C$ words with $b$-word lines. Assuming self-interference has been suppressed, capacity misses per iteration for $A$, $B$, and $C$ (with tile sizes $T_j, T_k$) plus cross-interference on $B$ yield~\cite{MoonSaavedra1998}:
+Consider an $N \times N$ tiled matrix multiplication $C[i,j] \mathrel{+}= A[i,k]\cdot B[k,j]$ on a direct-mapped cache of $C$ words with $b$-word lines. Assuming self-interference is avoided, capacity misses per iteration for $A$, $B$, and $C$ (with tile sizes $T_j, T_k$) plus cross-interference on $B$ yield~\cite{MoonSaavedra1998}:
 \begin{equation}
 \label{eq:ccm}
 CCM = \frac{1}{b}\left(\frac{1}{T_j} + \frac{1}{T_k} + \frac{T_j + T_k}{C}\right) = \frac{(\varepsilon + 1)(\rho + 1)}{b\sqrt{C \varepsilon \rho}},
@@ -146,24 +145,24 @@ where $\varepsilon \equiv \max(T_j,T_k)/\min(T_j,T_k) \ge 1$ is \emph{tile eccen
 \label{eq:ccm_star}
 CCM^*(\varepsilon,\rho) \equiv \frac{CCM}{CCM_{\mathrm{ideal}}} = \frac{(\varepsilon+1)(\rho+1)}{4\sqrt{\varepsilon\rho}} \ge 1.
 \end{equation}
-Figure~\ref{fig:unified_contour}(a) reproduces our simulation of Eq.~\eqref{eq:ccm_star} for $C=1024, b=4, N \in [128,512]$: \texttt{ESS} hugs $\rho \approx 1$ with severe eccentricity ($\text{mean } CCM^* = 5.47 \pm 1.88$); \texttt{LRW} locks $\varepsilon = 1$ but collapses working sets at power-of-two strides ($\text{mean } 1.40 \pm 0.82$, max $8.03$); \texttt{TSS} trades between them ($\text{mean } 1.30 \pm 0.74$, max $8.03$); and 1998 hyperblocking locks onto a constant $CCM^* = 1.250$ across all $N$.
+Figure~\ref{fig:unified_contour}(a) plots Eq.~\eqref{eq:ccm_star} across $C=1024, b=4, N \in [128,512]$: \texttt{ESS} keeps $\rho \approx 1$ at the cost of skewed tiles ($\text{mean } CCM^* = 5.47 \pm 1.88$), \texttt{LRW} enforces $\varepsilon = 1$ while suffering working-set collapse at power-of-two strides ($\text{mean } 1.40 \pm 0.82$, max $8.03$), \texttt{TSS} alternates between them ($\text{mean } 1.30 \pm 0.74$, max $8.03$), and 1998 hyperblocking maintains a fixed $CCM^* = 1.250$ across all $N$.
 
 \subsection{Zero-Associativity Partitioned Memory (ZAPM)}
 
 \begin{definition}[Zero-Associativity Partitioned Memory]
-A \emph{Zero-Associativity Partitioned Memory} $\mathrm{ZAPM}(B, w, g, S_{\mathrm{cap}})$ is a fast memory tier of total capacity $S_{\mathrm{cap}}$ partitioned into $B$ independent, non-associative ($k=1$) physical containers (cache sets, SRAM banks, or DRAM row buffers) each of port/word width $w$ bytes, serviced from a backing store with transaction width $g$ words. An instruction or concurrent cycle group issuing $d$ distinct container accesses across $B$ containers incurs $W = \max_{0 \le b < B} D_b$ serialized wavefronts, where $D_b$ counts distinct non-broadcast addresses mapped to container $b$, and $W^* = \lceil d / B \rceil$ is the collision-free lower bound.
+A \emph{Zero-Associativity Partitioned Memory} $\mathrm{ZAPM}(B, w, g, S_{\mathrm{cap}})$ is a local memory tier of total capacity $S_{\mathrm{cap}}$ partitioned into $B$ independent, non-associative ($k=1$) physical containers (cache sets, SRAM banks, or DRAM row buffers), each of port/word width $w$ bytes and backed by a slower store of transaction width $g$ words. An instruction or concurrent cycle group issuing $d$ distinct container accesses across $B$ containers incurs $W = \max_{0 \le b < B} D_b$ serialized wavefronts, where $D_b$ counts distinct non-broadcast addresses mapped to container $b$, and $W^* = \lceil d / B \rceil$ is the conflict-free lower bound.
 \end{definition}
 
-The container serialization penalty is $\kappa \equiv W / W^* \ge 1$, with $\kappa = 1$ denoting conflict-free execution (or broadcast-merged conflict freedom). When layout padding or dummy blocks reserve a fraction $\omega \in [0, 1)$ of container capacity, the usable working set shrinks by $(1 - \omega)$, inflating the effective inverse working set to $\rho_{\mathrm{eff}} = \rho / (1 - \omega)$.
+The container serialization penalty is $\kappa \equiv W / W^* \ge 1$, with $\kappa = 1$ denoting conflict-free execution (or broadcast-merged accesses). When layout padding or dummy blocks reserve a fraction $\omega \in [0, 1)$ of container capacity, the usable working set shrinks to $(1 - \omega)$, increasing the effective inverse working set to $\rho_{\mathrm{eff}} = \rho / (1 - \omega)$.
 
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig1_unified_contour.pdf}
-  \caption{\textbf{(a)} Modern reproduction of the 1998 $CCM^*(\varepsilon,\rho)$ contour map ($C=1024, b=4, N \in [128,512]$), showing how \texttt{ESS}, \texttt{LRW}, and \texttt{TSS} trade working set against eccentricity while 1998 hyperblocking holds constant $1.25$. \textbf{(b)} The 2026 unified $\mathcal{J}^*(\varepsilon,\kappa)$ design space ($\rho=1$): \texttt{Unpadded PoT} sits at $\kappa=8$ ($\mathcal{J}^*=4.50$); \texttt{Aligned Pad} trades $3.03\%$ waste for $\kappa=4$ ($\mathcal{J}^*=2.51$); \texttt{1998 Dummy HT} eliminates conflicts ($\kappa=1$) at $25\%$ capacity waste ($\mathcal{J}^*=1.09$); \texttt{Generalized HT} reaches the conflict-free, zero-waste optimum $\mathcal{J}^*=1.00$.}
+  \caption{\textbf{(a)} Simulated $CCM^*(\varepsilon,\rho)$ trajectories ($C=1024, b=4, N \in [128,512]$): \texttt{ESS}, \texttt{LRW}, and \texttt{TSS} trade working-set utilization against tile eccentricity, whereas 1998 hyperblocking remains at $1.25$. \textbf{(b)} Extended $\mathcal{J}^*(\varepsilon,\kappa)$ cost surface ($\rho=1$): \texttt{Unpadded PoT} sits at $\kappa=8$ ($\mathcal{J}^*=4.50$); \texttt{Aligned Pad} trades $3.03\%$ waste for $\kappa=4$ ($\mathcal{J}^*=2.51$); \texttt{1998 Dummy HT} reaches $\kappa=1$ with $25\%$ capacity waste ($\mathcal{J}^*=1.09$); and \texttt{Generalized HT} achieves the zero-waste minimum $\mathcal{J}^*=1.00$.}
   \label{fig:unified_contour}
 \end{figure*}
 
-\begin{proposition}[Unified Normalized Cost $\mathcal{J}^*$]
+\begin{proposition}[Normalized Memory and Staging Cost $\mathcal{J}^*$]
 \label{prop:j_star}
 For a tiled $K$-reduction or tensor contraction $C[M,N] \mathrel{+}= \sum_K A[M,K]\cdot B[K,N]$ on $\mathrm{ZAPM}(B,w,g,S_{\mathrm{cap}})$ with tile dimensions $(T_m, T_n, T_k)$, eccentricity $\varepsilon = \max(T_m,T_n)/\min(T_m,T_n)$, effective inverse working set $\rho_{\mathrm{eff}} = \rho/(1-\omega)$, container serialization $\kappa$, and amortized reorganization ratio $\eta_{\mathrm{copy}}$, the normalized memory-and-staging cost relative to an ideal square, zero-waste, conflict-free tile ($\varepsilon = \rho_{\mathrm{eff}} = \kappa = 1, \eta_{\mathrm{copy}} = 0$) is
 \begin{multline}
@@ -171,14 +170,14 @@ For a tiled $K$-reduction or tensor contraction $C[M,N] \mathrel{+}= \sum_K A[M,
 \mathcal{J}^*(\varepsilon,\rho_{\mathrm{eff}},\kappa,\eta_{\mathrm{copy}})
 = \\ \frac{\alpha_{\mathrm{mem}}\frac{\varepsilon+1}{2\sqrt{\varepsilon}}\sqrt{\rho_{\mathrm{eff}}} + \alpha_{\mathrm{sram}}\kappa + \eta_{\mathrm{copy}}}{\alpha_{\mathrm{mem}} + \alpha_{\mathrm{sram}}} \ge 1,
 \end{multline}
-where $\alpha_{\mathrm{mem}}$ and $\alpha_{\mathrm{sram}}$ are architecture-calibrated cycle weights for backing-store traffic and local container service.
+where $\alpha_{\mathrm{mem}}$ and $\alpha_{\mathrm{sram}}$ are calibrated cycle weights for backing-store traffic and local container service.
 \end{proposition}
 
 \begin{proof}
 Total backing-store traffic per output tile over the $K$-loop scales as $\frac{MNK}{g}(1/T_n + 1/T_m) = \frac{MNK}{g} \cdot \frac{\varepsilon + 1}{\sqrt{\varepsilon \cdot T_m T_n}}$. Under a fixed tile budget $S_{\mathrm{cap}}(1-\omega)/\rho$ proportional to $T_m T_n$ (holding $T_k$ at the pipeline stage factor), $1/\sqrt{T_m T_n}$ scales as $\sqrt{\rho_{\mathrm{eff}}} / \sqrt{T_{\mathrm{ideal}}^2}$, giving the normalized backing-store factor $\frac{\varepsilon + 1}{2\sqrt{\varepsilon}}\sqrt{\rho_{\mathrm{eff}}} \ge 1$ (equal to $1$ iff $\varepsilon = \rho_{\mathrm{eff}} = 1$). Local container accesses scale linearly with $\kappa = W/W^* \ge 1$, and one-time or per-panel data reorganization adds $\eta_{\mathrm{copy}} \ge 0$ normalized to ideal compute/access cycles. Dividing by $(\alpha_{\mathrm{mem}} + \alpha_{\mathrm{sram}})$ yields Eq.~\eqref{eq:j_star}.
 \end{proof}
 
-Notice how Eq.~\eqref{eq:j_star} subsumes both extremes: as $\alpha_{\mathrm{sram}} \to 0$ and $\eta_{\mathrm{copy}} = 0$, $\mathcal{J}^*$ recovers the square-tile minimum of $CCM^*$; as $\alpha_{\mathrm{mem}}$ and $\alpha_{\mathrm{sram}}$ compete on modern GPUs/NPUs, Figure~\ref{fig:unified_contour}(b) shows how eliminating conflicts without dummy blocks moves a kernel vertically from $\kappa=8$ down to $\mathcal{J}^*=1.00$.
+Equation~\eqref{eq:j_star} reduces to the square-tile minimum of $CCM^*$ when $\alpha_{\mathrm{sram}} \to 0$ and $\eta_{\mathrm{copy}} = 0$. On GPUs and NPUs where both $\alpha_{\mathrm{mem}}$ and $\alpha_{\mathrm{sram}}$ are significant, Figure~\ref{fig:unified_contour}(b) illustrates how removing bank conflicts without dummy blocks lowers $\mathcal{J}^*$ from $\kappa=8$ ($\mathcal{J}^*=4.50$) down to $1.00$.
 
 \begin{proposition}[Closed-Form Dynamic Packing Threshold $M_{\mathrm{crit}}$]
 \label{prop:m_crit}
@@ -191,18 +190,18 @@ where $\Delta\kappa = \kappa_{\mathrm{unp}} - \kappa_{\mathrm{HT}}$, $\Delta\Phi
 \end{proposition}
 
 % =============================================================================
-\section{Zero-Waste Polyhedral and Algebraic Synthesis}
+\section{Index Compression and Conflict-Free Layout Synthesis}
 \label{sec:theory}
 
-\subsection{Fixing the 1998 Non-Unimodular Lattice Defect}
+\subsection{Column-HNF Compression for Non-Unimodular References}
 
-In Section~4.2 of USC--CS--98--671~\cite{MoonSaavedra1998}, an affine array reference $\vec{f}(\vec{p}) = H\vec{p} + \vec{c}$ with $H = \bigl[\begin{smallmatrix} 0 & 0 & 2 \\ 1 & 0 & 1 \end{smallmatrix}\bigr]$ was mapped to a packed block by inverting the non-zero columns $\tilde{H} = \bigl[\begin{smallmatrix} 0 & 2 \\ 1 & 1 \end{smallmatrix}\bigr]$ directly, producing $D = \tilde{H}^{-1} = \bigl[\begin{smallmatrix} -1/2 & 1 \\ 1/2 & 0 \end{smallmatrix}\bigr]$. Because $\det(\tilde{H}) = -2 \neq \pm 1$, $\tilde{H}$ is \emph{not} in $\mathrm{GL}_2(\mathbb{Z})$: inverting its non-unit lattice dilation produces rational entries that fail when indexing non-strided sub-lattices or general affine bounds.
+In Section~4.2 of USC--CS--98--671~\cite{MoonSaavedra1998}, an affine array reference $\vec{f}(\vec{p}) = H\vec{p} + \vec{c}$ with $H = \bigl[\begin{smallmatrix} 0 & 0 & 2 \\ 1 & 0 & 1 \end{smallmatrix}\bigr]$ was mapped to a packed block by inverting its non-zero columns $\tilde{H} = \bigl[\begin{smallmatrix} 0 & 2 \\ 1 & 1 \end{smallmatrix}\bigr]$ directly, yielding $D = \tilde{H}^{-1} = \bigl[\begin{smallmatrix} -1/2 & 1 \\ 1/2 & 0 \end{smallmatrix}\bigr]$. Because $\det(\tilde{H}) = -2 \neq \pm 1$, $\tilde{H} \notin \mathrm{GL}_2(\mathbb{Z})$; inverting its non-unit lattice dilation introduced rational entries that break integer indexing on general affine bounds.
 
-We replace direct matrix inversion with right-unimodular column \textbf{Hermite Normal Form (HNF)} compression~\cite{Bondhugula2008PLUTO}. Let $\tilde{H} \in \mathbb{Z}^{m \times r}$ collect $r = \mathrm{rank}(H)$ linearly independent columns of $H$ ordered from outermost to innermost loop. Every full-column-rank integer matrix admits an integer right-unimodular transformation $U \in \mathrm{GL}_r(\mathbb{Z})$ ($|\det U| = 1$, $U^{-1} \in \mathbb{Z}^{r \times r}$) reducing $\tilde{H}$ to an integer lower-triangular column-HNF basis $\Lambda$:
+We replace direct matrix inversion with right-unimodular column Hermite Normal Form (HNF) compression~\cite{Bondhugula2008PLUTO}. Let $\tilde{H} \in \mathbb{Z}^{m \times r}$ collect $r = \mathrm{rank}(H)$ linearly independent columns of $H$ ordered from outermost to innermost loop. Every full-column-rank integer matrix admits an integer right-unimodular transformation $U \in \mathrm{GL}_r(\mathbb{Z})$ ($|\det U| = 1$, $U^{-1} \in \mathbb{Z}^{r \times r}$) reducing $\tilde{H}$ to an integer lower-triangular column-HNF basis $\Lambda$:
 \begin{equation}
 \tilde{H} U = \Lambda, \qquad U \in \mathrm{GL}_r(\mathbb{Z}),\quad \Lambda \in \mathbb{Z}^{m \times r}.
 \end{equation}
-On the 1998 counterexample $\tilde{H} = \bigl[\begin{smallmatrix} 0 & 2 \\ 1 & 1 \end{smallmatrix}\bigr]$, this yields explicit integer factors:
+On the 1998 example $\tilde{H} = \bigl[\begin{smallmatrix} 0 & 2 \\ 1 & 1 \end{smallmatrix}\bigr]$, this yields integer factors:
 \begin{equation}
 \begin{aligned}
 U &= \begin{bmatrix} -1 & 1 \\ 1 & 0 \end{bmatrix} \in \mathrm{SL}_2(\mathbb{Z}), &
@@ -211,7 +210,7 @@ U^{-1} &= \begin{bmatrix} 0 & 1 \\ 1 & 1 \end{bmatrix}, &
 \tilde{H} U &= \Lambda.
 \end{aligned}
 \end{equation}
-Observe why 1998 failed: computing $\tilde{H}^{-1} = U \Lambda^{-1} = \bigl[\begin{smallmatrix} -1/2 & 1 \\ 1/2 & 0 \end{smallmatrix}\bigr]$ inverted the non-unit lattice dilation $\Lambda = \mathrm{diag}(2,1)$. Keeping indexing purely in the unimodular coordinates $\vec{q} = U^{-1}\vec{p}_{\mathrm{ind}} = [k,\; i+k]^T \in \mathbb{Z}^2$ absorbs the stride matrix $\Lambda$ during prologue packing---never via rational $D$:
+Factoring $\tilde{H}^{-1} = U \Lambda^{-1} = \bigl[\begin{smallmatrix} -1/2 & 1 \\ 1/2 & 0 \end{smallmatrix}\bigr]$ shows why direct inversion failed in 1998: it inverted the non-unit lattice dilation $\Lambda = \mathrm{diag}(2,1)$. Keeping all loop coordinates in the unimodular basis $\vec{q} = U^{-1}\vec{p}_{\mathrm{ind}} = [k,\; i+k]^T \in \mathbb{Z}^2$ absorbs the stride matrix $\Lambda$ inside the prologue copy rather than using rational $D$:
 \begin{equation}
 \label{eq:fixed_code}
 \begin{aligned}
@@ -219,18 +218,18 @@ H[ii, kk, i', k'] &\leftarrow A\bigl[2(kk T_k + k'),\; ii T_i + i' + kk T_k + k'
 \text{compute:}&\quad f\bigl(H[ii, kk, i', k']\bigr),
 \end{aligned}
 \end{equation}
-for $0 \le ii < \lceil N/T_i \rceil$, $0 \le kk < \lceil N/T_k \rceil$, $0 \le i' < \min(T_i, N - ii\cdot T_i)$, and $0 \le k' < \min(T_k, N - kk\cdot T_k)$. This directly corrects the swapped $T_k/T_i$ bounds and mixed tile/point indices in Figures~4 and~5(d) of the 1998 report~\cite{MoonSaavedra1998}.
+for $0 \le ii < \lceil N/T_i \rceil$, $0 \le kk < \lceil N/T_k \rceil$, $0 \le i' < \min(T_i, N - ii\cdot T_i)$, and $0 \le k' < \min(T_k, N - kk\cdot T_k)$. This also corrects the swapped $T_k/T_i$ bounds and mixed tile/point indices in Figures~4 and~5(d) of~\cite{MoonSaavedra1998}.
 
-\subsection{Bijective Intra-Tile \texorpdfstring{$\mathbb{F}_2$}{F2} Swizzle Synthesis}
+\subsection{Intra-Tile \texorpdfstring{$\mathbb{F}_2$}{F2} Swizzle Synthesis}
 
-Within a contiguous tile (or shared-memory buffer) of power-of-two extents, padding a leading dimension by $p$ words wastes $\omega = p/(T+p)$ capacity and breaks $V$-word vector alignment unless $V \mid p$. Following Triton Linear Layouts~\cite{Zhou2025TritonLinearLayouts} and CuTe swizzles~\cite{Thakkar2023CuTe}, we represent address permutations as involutions over $\mathbb{F}_2$.
+Within a contiguous tile of power-of-two extents, padding a leading dimension by $p$ words wastes a fraction $\omega = p/(T+p)$ of local memory and breaks $V$-word vector alignment unless $V \mid p$. Following Triton Linear Layouts~\cite{Zhou2025TritonLinearLayouts} and CuTe swizzles~\cite{Thakkar2023CuTe}, we represent intra-tile address permutations as involutions over $\mathbb{F}_2$.
 
 Let $B = 2^\beta$ banks have word bank field $[0..\beta-1]$ (e.g., $\beta=5$ for 32-bank GPU \texttt{SMEM}), and let $v = \log_2 V_{\max}$ preserve $V_{\max}$-word vector alignment across low bits $[0..v-1]$. Write a word address $a$ as $(a_{\mathrm{low}}, a_{\mathrm{high}})$, where $a_{\mathrm{low}}$ holds bits $[v..\beta-1]$ and $s(a)$ extracts source bits at positions $\ge \beta$. Any $(\beta - v) \times n_s$ binary matrix $F$ over $\mathbb{F}_2$ defines the bijective swizzle:
 \begin{equation}
 \label{eq:swizzle_map}
 \mathcal{L}_F(a) = a \oplus \bigl((F \cdot s(a)) \ll v\bigr).
 \end{equation}
-Because $s(a)$ depends strictly on bits $\ge \beta$ and $\mathcal{L}_F$ modifies only bits $[v..\beta-1]$, $\mathcal{L}_F(\mathcal{L}_F(a)) = a$ for \emph{every} $F$: the layout is guaranteed to be a zero-waste permutation ($\omega = 0$).
+Because $s(a)$ depends strictly on bits $\ge \beta$ and $\mathcal{L}_F$ modifies only bits $[v..\beta-1]$, $\mathcal{L}_F(\mathcal{L}_F(a)) = a$ for every $F$, so $\mathcal{L}_F$ is a zero-waste permutation ($\omega = 0$).
 
 \begin{theorem}[Intra-Tile Conflict-Free Synthesis over $\mathbb{F}_2$]
 \label{thm:gf2_synth}
@@ -249,74 +248,69 @@ Let $d = 2^{\dim U_X}$ distinct word accesses partition into $2^{\dim U_X - r_0}
 \subsection{Eliminating Dummy Arrays via Bank-Phase Rotation}
 \label{sec:zero_waste}
 
-Why did 1998 hyperblocking need dummy arrays? Because it concatenated tiles of $l$ distinct arrays inside a single hyperarray stride $E_{\mathrm{slice}} = (l+x)E$ and relied on $(l+x)E = C$ to align columns across outer iterations. That conflated \emph{cross-array bank/set disjointness} with \emph{power-of-two capacity divisibility}.
+The 1998 formulation required dummy arrays because it concatenated tiles of $l$ arrays into a single hyperarray stride $E_{\mathrm{slice}} = (l+x)E$ and forced $(l+x)E = C$ so columns stayed aligned across outer iterations, conflating cross-array bank disjointness with power-of-two capacity divisibility.
 
-Instead, we decouple the two mechanisms:
-\begin{itemize}
-  \item \textbf{Streaming Panel Workspaces (BLIS/MLIR Model):} When backing-store capacity $N^2 \gg S_{\mathrm{cap}}$, reorganize only the active $O(S_{\mathrm{cap}})$ tiles or panels in a bounded circular buffer, eliminating $O(N^2)$ dummy DRAM allocation.
-  \item \textbf{Coprime Role / Stage Bank-Phase Rotation:} Assign each concurrently live logical role $r \in \{0, \dots, R-1\}$ (distinct operand $A/B/C$, pipeline stage $s$, or the 4 simultaneous tiles of in-place LU) a dedicated bank-phase offset $\Delta_r$:
-  \begin{equation}
-  \label{eq:phase_rot}
-  \mathrm{base}(r) = (r \cdot \delta_0) \bmod B,\quad \gcd(\delta_0, B_{\mathrm{chunks}}) = 1,
-  \end{equation}
-  aligned to $V_{\max}$ ($\delta_0 = V_{\max} \cdot q$). Across $R$ concurrent streams each touching $w_{\mathrm{slice}}$ banks per cycle with $R \cdot w_{\mathrm{slice}} \le B$, choosing $\delta_0 \ge w_{\mathrm{slice}}$ yields pairwise disjoint bank windows with \textbf{zero dummy blocks ($\omega = 0$)}.
-\end{itemize}
-This immediately cures the two algorithmic failures reported in 1998 Section~5.2~\cite{MoonSaavedra1998}: (i) in \textbf{LU}, the 4 live sub-tiles of $A$ receive distinct role indices $r \in \{0,1,2,3\}$ rather than sharing \texttt{id=1}, eliminating 4-way self-aliasing without halving cache capacity; (ii) in \textbf{SOR}, combining diamond/overlapped halo tiling~\cite{Bandishti2012Diamond} with stage rotation preserves unit stride inside each time-tile without skew-induced boundary overlap.
+Separating these two concerns eliminates dummy padding altogether. First, when backing-store size $N^2 \gg S_{\mathrm{cap}}$, only the active $O(S_{\mathrm{cap}})$ tiles or panels are packed in a bounded circular buffer (matching the workspace structure of BLIS and MLIR), avoiding $O(N^2)$ DRAM duplication. Second, each concurrently active logical role $r \in \{0, \dots, R-1\}$ (an operand $A/B/C$, a circular pipeline stage $s$, or the four active blocks of in-place LU) receives a bank-phase offset $\Delta_r$:
+\begin{equation}
+\label{eq:phase_rot}
+\mathrm{base}(r) = (r \cdot \delta_0) \bmod B,\qquad \gcd(\delta_0, B_{\mathrm{chunks}}) = 1,
+\end{equation}
+aligned to $V_{\max}$ ($\delta_0 = V_{\max} \cdot q$). Across $R$ concurrent streams each touching $w_{\mathrm{slice}}$ banks per cycle with $R \cdot w_{\mathrm{slice}} \le B$, setting $\delta_0 \ge w_{\mathrm{slice}}$ yields pairwise disjoint bank windows with zero dummy blocks ($\omega = 0$).
+
+This resolves both multi-reference cases that degraded in Section~5.2 of~\cite{MoonSaavedra1998}: in LU, the four live sub-tiles of $A$ are assigned distinct role indices $r \in \{0,1,2,3\}$ instead of sharing \texttt{id=1}, avoiding 4-way self-aliasing without halving cache capacity; in SOR, pairing diamond/overlapped halo tiling~\cite{Bandishti2012Diamond} with stage rotation preserves unit stride within each time tile without skew-induced collisions.
 
 % =============================================================================
-\section{Modern Architectural Instantiations}
+\section{Architectural Case Studies}
 \label{sec:pillars}
 
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig2_gpu_stages.pdf}
-  \caption{\textbf{(a)} Normalized SMEM wavefront penalty across five layouts for a $128\times 128\times 32$ \texttt{fp32} tile, separating intra-tile serialization (Model~S) from Hopper/Blackwell 3-stage concurrent port contention. \textbf{(b)} Normalized memory + SMEM cost across $N \in [256, 4096]$, showing Full Hyperblocking eliminating both SMEM bank conflicts and power-of-two stride camping.}
+  \caption{\textbf{(a)} Normalized SMEM wavefront penalty across five layouts for a $128\times 128\times 32$ \texttt{fp32} tile, separating intra-tile serialization (Model~S) from 3-stage concurrent port contention. \textbf{(b)} Normalized backing-store + SMEM cost across $N \in [256, 4096]$, showing Full Hyperblocking avoiding both SMEM bank conflicts and power-of-two L2 stride aliasing.}
   \label{fig:gpu_stages}
 \end{figure*}
 
-\subsection{Pillar 1: GPU Banked SMEM, TMEM, and Async TMA Stages}
+\subsection{GPU Shared Memory and Multi-Stage Pipelines}
 \label{sec:gpu}
 
-Consider a $T_m \times T_n \times T_k = 128 \times 128 \times 32$ \texttt{fp32} contraction on a 32-bank GPU shared memory ($B=32, w=4\text{ B}, V_{\max}=4$ for 128-bit \texttt{float4} loads) with warp tile $64 \times 32$ ($P=8$ warps) and $S=3$ circular pipeline stages:
-\begin{itemize}
-  \item \textbf{Transposed stage store (\texttt{A\_stage}):} Row-major global $A[m,k]$ is loaded via \texttt{float4} and stored transposed into $A_s[k,m]$ (\texttt{ld=128}). Lane $\lambda$ writes $(4 k_4 + q)\cdot 128 + m_{\mathrm{loc}}$ where $k_4 = \lambda \mathbin{\&} 7$, $m_{\mathrm{loc}} = \lambda \gg 3 \in \{0..3\}$. Because $128 \equiv 0 \pmod{32}$, all 8 values of $k_4$ collide on banks $0..3$ ($\kappa = 8.0$).
-  \item \textbf{Fragment compute load (\texttt{A\_frag}):} Warp lanes $(l_m, l_n)$ read $8 l_m + 4j + (0..3)$ broadcast across $l_n$. Under a 32-lane single-phase arbitration model (Model S), $l_m$ and $l_m+4$ share chunk ids, giving $\kappa = 2.0$ (whereas a 4-phase quarter-warp model Q yields $\kappa = 1.0$).
-  \item \textbf{Joint $\mathbb{F}_2$ synthesis:} Applying Theorem~\ref{thm:gf2_synth} with source bits $\{5, 9, 10, 11\}$ ($m_5$ and $k_{2..4}$) and $v=2$ across both \texttt{A\_stage} and \texttt{A\_frag} simultaneously yields $672$ feasible matrices, with minimum-ALU sparsity $\mathrm{nnz}(F) = 4$:
-  \begin{equation}
-  f(m,k) = \bigl((k \gg 2) \mathbin{\&} 7\bigr) \oplus \bigl((m \gg 5) \mathbin{\&} 1\bigr),
-  \end{equation}
-  reducing intra-instruction serialization to $\kappa = 1.0$ with $0\%$ waste.
-  \item \textbf{Concurrent stage rotation (SIMT/\texttt{cp.async} vs.\ \texttt{TMA}/\texttt{wgmma}):} When stage~$s$ is read concurrently with asynchronous fills into stage $(s+1)\bmod 3$ and epilogue writes into stage $(s+2)\bmod 3$, intra-tile swizzling alone leaves every stage's initial bank chunk at $0 \bmod 32$, risking 3-way cross-stream port collisions ($\kappa_{\mathrm{cross}} = 3.0$). Under software-indexed SIMT/\texttt{cp.async} pipelines ($16\text{ B}$ alignment, $V_{\max}=4$), applying Eq.~\eqref{eq:phase_rot} with $\delta_0 = 44\text{ words}$ ($176\text{ B}$; $44 \bmod 32 = 12$) shifts stages $0,1,2$ to disjoint bank windows $\{0..7\}, \{12..19\}, \{24..31\} \pmod{32}$, driving $\kappa_{\mathrm{cross}} = 1.0$ with $0\%$ dummy capacity. Conversely, Hopper/Blackwell hardware \texttt{TMA} and \texttt{wgmma}/\texttt{tcgen05} descriptors mandate $128\text{ B}$ ($32$-word) base alignment ($32 \equiv 0 \pmod{32}$); hardware-descriptor pipelines achieve the exact same cross-stage bank disjointness by offsetting the initial $k$-subtile phase $\Delta\varphi_s = (3s)\bmod 8$ within \texttt{Swizzle<3,4,3>} rather than shifting the $128\text{ B}$ pointer modulo $32$.
-\end{itemize}
+Consider a $T_m \times T_n \times T_k = 128 \times 128 \times 32$ \texttt{fp32} contraction on a 32-bank GPU shared memory ($B=32, w=4\text{ B}, V_{\max}=4$ for 128-bit \texttt{float4} accesses) using $64 \times 32$ warp tiles ($P=8$ warps) and $S=3$ circular pipeline stages.
+
+During the transposed prologue store (\texttt{A\_stage}), row-major global $A[m,k]$ is loaded via \texttt{float4} and stored transposed into $A_s[k,m]$ (\texttt{ld=128}). Lane $\lambda$ writes $(4 k_4 + q)\cdot 128 + m_{\mathrm{loc}}$ where $k_4 = \lambda \mathbin{\&} 7$ and $m_{\mathrm{loc}} = \lambda \gg 3 \in \{0..3\}$. Because $128 \equiv 0 \pmod{32}$, all 8 values of $k_4$ collide on banks $0..3$ ($\kappa = 8.0$). On the subsequent fragment load (\texttt{A\_frag}), warp lanes $(l_m, l_n)$ read $8 l_m + 4j + (0..3)$ broadcast across $l_n$; under single-phase 32-lane arbitration (Model~S), $l_m$ and $l_m+4$ collide ($\kappa = 2.0$), whereas quarter-warp Model~Q yields $\kappa = 1.0$. Applying Theorem~\ref{thm:gf2_synth} across \texttt{A\_stage} and \texttt{A\_frag} with source bits $\{5, 9, 10, 11\}$ ($m_5$ and $k_{2..4}$) and $v=2$ yields $672$ conflict-free matrices, with minimum-ALU sparsity $\mathrm{nnz}(F) = 4$:
+\begin{equation}
+f(m,k) = \bigl((k \gg 2) \mathbin{\&} 7\bigr) \oplus \bigl((m \gg 5) \mathbin{\&} 1\bigr),
+\end{equation}
+which reduces intra-instruction serialization to $\kappa = 1.0$ with $0\%$ capacity waste.
+
+When stage~$s$ is read by tensor/SIMT units concurrently with asynchronous fills into stage $(s+1)\bmod 3$ and epilogue writes into stage $(s+2)\bmod 3$, intra-tile swizzling alone leaves every stage's initial bank chunk at $0 \bmod 32$, incurring 3-way cross-stream port contention ($\kappa_{\mathrm{cross}} = 3.0$). For software-indexed SIMT/\texttt{cp.async} pipelines ($16\text{ B}$ alignment, $V_{\max}=4$), Eq.~\eqref{eq:phase_rot} with $\delta_0 = 44\text{ words}$ ($176\text{ B}$; $44 \bmod 32 = 12$) shifts stages $0,1,2$ onto disjoint bank windows $\{0..7\}, \{12..19\}, \{24..31\} \pmod{32}$, achieving $\kappa_{\mathrm{cross}} = 1.0$ with zero dummy padding. For Hopper/Blackwell hardware \texttt{TMA} and \texttt{wgmma}/\texttt{tcgen05} descriptors that require $128\text{ B}$ ($32$-word) base alignment ($32 \equiv 0 \pmod{32}$), the same cross-stage disjointness is obtained by offsetting each stage's initial $k$-subtile phase $\Delta\varphi_s = (3s)\bmod 8$ inside \texttt{Swizzle<3,4,3>} rather than shifting the $128\text{ B}$ base pointer modulo $32$.
 
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig3_hbm_pim_llm.pdf}
-  \caption{\textbf{(a)} Exact 16-bank HBM-PIM DRAM row-buffer miss rate vs.\ LLM hidden dimension $D \in [1024, 8192]$ for \texttt{INT4} ($G=32$) GEMV, demonstrating dimension-invariant $1.56\%$ floor under Coupled Hyperblocking. \textbf{(b)} Effective HBM-PIM decode bandwidth (\% of peak) across \texttt{INT4} GEMV and Paged KV-Cache decode ($L=4096$, identical $524{,}288$ 16 B bursts).}
+  \caption{\textbf{(a)} Exact 16-bank HBM-PIM DRAM row-buffer miss rate vs.\ LLM hidden dimension $D \in [1024, 8192]$ for \texttt{INT4} ($G=32$) GEMV, showing a dimension-invariant $1.56\%$ floor under Coupled Hyperblocking. \textbf{(b)} Effective HBM-PIM decode bandwidth (\% of peak) across \texttt{INT4} GEMV and Paged KV-Cache decode ($L=4096$, $524{,}288$ 16 B bursts).}
   \label{fig:hbm_pim}
 \end{figure*}
 
-\subsection{Pillar 2: HBM-PIM 1-Way Row Buffers for LLM Decode}
+\subsection{HBM and HBM-PIM Row Buffers in LLM Decode}
 \label{sec:hbm}
 
-Each bank in \texttt{HBM3e} or Samsung \texttt{FIM-DRAM}/\texttt{HBM-PIM}~\cite{Kwon2021FIMDRAM,Park2024AttAcc} contains a single open row buffer ($R_{\mathrm{bytes}} = 1024\text{ B}$ or $2048\text{ B}$): a literal $k=1$ direct-mapped cache. A row-buffer hit costs $t_{\mathrm{CAS}} \approx 14\text{ ns}$, whereas a conflict miss incurs precharge + activate + column read ($t_{\mathrm{RP}}+t_{\mathrm{RCD}}+t_{\mathrm{CAS}} \approx 42\text{ ns}$, $\alpha_{\mathrm{rc}} = 3.0\times$).
+Each bank in \texttt{HBM3e} or Samsung \texttt{FIM-DRAM}/\texttt{HBM-PIM}~\cite{Kwon2021FIMDRAM,Park2024AttAcc} holds a single open row buffer ($R_{\mathrm{bytes}} = 1024\text{ B}$ or $2048\text{ B}$), operating as a $k=1$ direct-mapped cache. A row-buffer hit costs $t_{\mathrm{CAS}} \approx 14\text{ ns}$, whereas a row conflict requires precharge, activate, and column read ($t_{\mathrm{RP}}+t_{\mathrm{RCD}}+t_{\mathrm{CAS}} \approx 42\text{ ns}$, $\alpha_{\mathrm{rc}} = 3.0\times$). Two dual-array kernels in low-batch LLM decode suffer from row-buffer conflicts.
 
-During autoregressive LLM decode (batch $= 1$ or small batch), two coupled dual-array workloads suffer severe cross-array row thrashing:
-\begin{enumerate}
-  \item \textbf{Group-Quantized GEMV (\texttt{INT4}/\texttt{MXFP4}, $G=32$):} Computing $y = Wx$ reads packed 4-bit weights $W$ ($0.5\text{ B/elt}$) alongside 16-bit group scales $S$ ($2\text{ B}$ per 32 weights). Standard row-major layouts suffer both power-of-two row-stride aliasing across hidden dimensions $D \in \{2048, 4096, 8192\}$ and $W \leftrightarrow S$ bank flips. Even Single-Array BDL leaves $W$ and $S$ in separate allocations that evict each other's row buffers. Because LLM weights are static at inference time, \emph{Offline Coupled Row-Aligned Hyperblocking} packs each sub-tile's weights ($896\text{ B}$) and matching scales ($128\text{ B}$) into a single $1024\text{ B}$ DRAM row capsule:
-  \begin{equation}
-  H_{\mathrm{static}}\bigl[\text{tile\_id},\; \{W_{\mathrm{subtile}}\;(896\text{ B}),\; S_{\mathrm{subtile}}\;(128\text{ B})\}\bigr],
-  \end{equation}
-  distributed symmetrically across all $B_{\mathrm{dram}} = 16$ banks (also matching all-bank or even/odd-bank lockstep \texttt{FIM-DRAM}/\texttt{AttAcc} PIM issue). Runtime prologue overhead is \textbf{strictly zero} ($\eta_{\mathrm{copy}} = 0$), cross-array row conflicts vanish, and miss rate drops to the single compulsory open per 64 internal 16 B PIM bursts ($1/64 = 1.56\%$).
-  \item \textbf{Pipelined Paged KV-Cache Attention:} In PagedAttention~\cite{Kwon2023PagedAttention}, $K$ and $V$ physical pages allocated independently across serving requests collide in DRAM banks when attending over long contexts ($L = 4096$). \emph{Bank-Partitioned KV Hyperblocking} assigns $K$-cache pages to banks $\{0..7\}$ and $V$-cache pages to banks $\{8..15\}$ while packing head sub-tiles into $1\text{ KB}$ row-aligned chunks, reproducing 1998 cache-region isolation directly inside HBM banks. To prevent halving active bank parallelism during sequential phases, FlashDecoding software-pipelines tile $t+1$'s $QK^T$ reads across $K$-banks $\{0..7\}$ concurrently with tile $t$'s $PV$ reduction across $V$-banks $\{8..15\}$, keeping all 16 banks active.
-\end{enumerate}
+\paragraph{Group-Quantized GEMV (\texttt{INT4}/\texttt{MXFP4}, $G=32$).}
+Evaluating $y = Wx$ reads packed 4-bit weights $W$ ($0.5\text{ B/elt}$) alongside 16-bit group scales $S$ ($2\text{ B}$ per 32 weights). Unpacked row-major layouts suffer both power-of-two stride aliasing across hidden dimensions $D \in \{2048, 4096, 8192\}$ and $W \leftrightarrow S$ bank flips. Single-Array BDL removes intra-array stride aliasing, yet leaves $W$ and $S$ in separate allocations that still evict one another. Because inference weights are static, \emph{Offline Coupled Row-Aligned Hyperblocking} packs each sub-tile's weights ($896\text{ B}$) and matching scales ($128\text{ B}$) into a single $1024\text{ B}$ DRAM row capsule:
+\begin{equation}
+H_{\mathrm{static}}\bigl[\text{tile\_id},\; \{W_{\mathrm{subtile}}\;(896\text{ B}),\; S_{\mathrm{subtile}}\;(128\text{ B})\}\bigr],
+\end{equation}
+interleaved symmetrically across all $B_{\mathrm{dram}} = 16$ banks (matching all-bank and even/odd-bank \texttt{FIM-DRAM}/\texttt{AttAcc} PIM issue). Runtime copy overhead is zero ($\eta_{\mathrm{copy}} = 0$), cross-array row conflicts are avoided, and the miss rate reaches the compulsory floor of one row open per 64 internal 16 B PIM bursts ($1/64 = 1.56\%$).
 
-\subsection{Pillar 3: NPU Scratchpads, Ragged MoE, and Determinism}
+\paragraph{Bank-Partitioned Paged KV-Cache.}
+In PagedAttention~\cite{Kwon2023PagedAttention}, $K$ and $V$ physical pages allocated independently across serving requests collide in shared DRAM banks during long-context decode ($L = 4096$). \emph{Bank-Partitioned KV Hyperblocking} maps $K$ pages exclusively to banks $\{0..7\}$ and $V$ pages to banks $\{8..15\}$, packing head sub-tiles into $1\text{ KB}$ row-aligned chunks. To preserve full 16-bank utilization across attention phases, FlashDecoding overlaps tile $t+1$'s $QK^T$ reads across $K$-banks $\{0..7\}$ with tile $t$'s $PV$ accumulation across $V$-banks $\{8..15\}$.
+
+\subsection{NPU Scratchpads and Ragged MoE Routing}
 \label{sec:npu}
 
-Cloud TPUs, AWS Trainium, and edge NPUs employ software-managed multi-bank SRAMs (\texttt{SBUF}/\texttt{VMEM}) fed by explicit DMA descriptors---directly instantiating hyperblocking's prologue/compute/epilogue structure (and MLIR's \texttt{linalg.pack}). In Mixture-of-Experts (MoE) layers, dynamic token routing produces a different token count $M_e$ on every expert rank each step. Unpacked DMA transfers suffer stride conflicts at power-of-two/multiple-of-16 $M_e$, whereas blindly padding every expert to a full $128 \times 128$ systolic tile wastes up to $3\times$ DMA and MAC cycles when $M_e$ is small.
+Cloud TPUs, AWS Trainium, and edge NPUs use software-managed multi-bank SRAMs (\texttt{SBUF}/\texttt{VMEM}) fed by DMA engines, implementing hyperblocking's prologue/compute/epilogue pipeline directly in hardware (and via MLIR \texttt{linalg.pack}). In Mixture-of-Experts (MoE) layers, dynamic token routing assigns a different token count $M_e$ to each expert rank on every step. Unpacked DMA transfers incur stride conflicts at power-of-two and multiple-of-16 values of $M_e$, while padding every expert to a full $128 \times 128$ systolic tile wastes up to $3\times$ DMA and MAC cycles when $M_e$ is small.
 
-Evaluating Proposition~\ref{prop:m_crit} yields an $O(1)$ compile-time/runtime dispatch rule: for $M_e \le M_{\mathrm{crit}}$, execute a compact micro-tile without repacking; for $M_e > M_{\mathrm{crit}}$, apply zero-dummy bank-rotated hyperblocking. Eliminating conflict-induced latency variance across ranks shrinks the \texttt{All-to-All} collective barrier tail---reclaiming the ``input-size invariance'' property of 1998~\cite{MoonSaavedra1998} at multi-chip cluster scale.
+Proposition~\ref{prop:m_crit} gives an $O(1)$ dispatch rule: execute a compact unpacked micro-tile when $M_e \le M_{\mathrm{crit}}$, and apply zero-dummy bank-rotated hyperblocking when $M_e > M_{\mathrm{crit}}$. Bounding conflict-induced variance across expert ranks limits tail skew at the \texttt{All-to-All} collective barrier.
 
 % =============================================================================
 \begin{figure*}[t]
@@ -326,14 +320,14 @@ Evaluating Proposition~\ref{prop:m_crit} yields an $O(1)$ compile-time/runtime d
   \label{fig:npu_moe}
 \end{figure*}
 
-\section{Evaluation and Validation Protocol}
+\section{Evaluation}
 \label{sec:eval}
 
-We evaluate the unified framework using our deterministic pure-Python analytical and address-trace simulator (\texttt{sim/hyperblocking\_sim.py}, fixed seed $42$) paired with cycle-accurate JEDEC HBM simulation via \texttt{DRAMsim3}~\cite{Li2020DRAMsim3} (\texttt{sim/run\_dramsim3\_validation.py}). We distinguish explicitly between \emph{exact hardware-invariant address/collision counts} (32-lane SMEM bank sets, $\mathbb{F}_2$ solver verification, exact 32-partition L2 bucket collisions, and exact 16-bank DRAM row-tag traces), \emph{cycle-accurate DRAM timing/energy replay} (modeling \texttt{tFAW}, \texttt{tRRD\_S/L}, \texttt{tCCD\_S/L}, \texttt{tRC}, and periodic \texttt{tREFI} refresh), and \emph{parameterized cycle-weight projections} (concurrent GPU stage overlap, MoE rank barrier latency).
+We evaluate the layouts above using a deterministic Python address-trace simulator (\texttt{sim/hyperblocking\_sim.py}, seed $42$) paired with cycle-accurate JEDEC HBM simulation in \texttt{DRAMsim3}~\cite{Li2020DRAMsim3} (\texttt{sim/run\_dramsim3\_validation.py}). The measurements fall into three categories: (i) exact hardware-invariant collision counts (32-lane SMEM bank sets, $\mathbb{F}_2$ solver verification, 32-partition L2 bucket traces, and 16-bank DRAM row-tag traces), (ii) cycle-accurate HBM timing and energy simulation (modeling \texttt{tFAW}, \texttt{tRRD\_S/L}, \texttt{tCCD\_S/L}, \texttt{tRC}, and periodic \texttt{tREFI} refresh), and (iii) parameterized cycle-weight models for multi-stage GPU overlap and MoE barrier latency.
 
-\subsection{GPU SMEM/TMEM Concurrent Stage Results}
+\subsection{GPU SMEM/TMEM Multi-Stage Contention}
 
-Table~\ref{tab:gpu_results} and Figure~\ref{fig:gpu_stages}(a) report exact wavefront counts and concurrent stage contention for the $128 \times 128 \times 32$ \texttt{fp32} tile. Under Model~S, unpadded \texttt{ld=128} incurs $2{,}688$ wavefronts per $K$-tile ($\kappa_{\mathrm{stage}}=8.0, \kappa_{\mathrm{frag}}=2.0$). Odd padding (\texttt{ld=129}) eliminates the stage conflict ($\kappa_{\mathrm{stage}}=1.0$) but breaks 128-bit alignment, forcing scalar fallback ($4{,}864$ wavefronts, $7.60\times$ concurrent slowdown). Aligned padding (\texttt{ld=132}) leaves a 4-way stage conflict ($2{,}176$ wavefronts, $3.03\%$ waste). Intra-tile $\mathbb{F}_2$ swizzling hits the intra-instruction minimum ($1{,}280$ wavefronts under Model~S; $4{,}352$ under Model~Q, $2.10\times$ and $1.21\times$ reductions over unpadded), yet still suffers $3.0\times$ cross-stage port collisions when 3 streams execute concurrently. Adding stage bank-phase rotation achieves $\kappa_{\mathrm{intra}} = 1.00$ and $\kappa_{\mathrm{cross}} = 1.00$ simultaneously with $0\%$ capacity waste. Figure~\ref{fig:gpu_stages}(b) overlays our exact 32-partition 256 B L2 bucket trace across $N \in [256, 4096]$, showing Full Hyperblocking eliminating both SMEM bank conflicts and the exact $\kappa_{\mathrm{L2}}=8$--$32$ power-of-two stride camping spikes.
+Table~\ref{tab:gpu_results} and Figure~\ref{fig:gpu_stages}(a) report wavefront counts and concurrent stage contention for the $128 \times 128 \times 32$ \texttt{fp32} tile. Under Model~S, unpadded \texttt{ld=128} requires $2{,}688$ wavefronts per $K$-tile ($\kappa_{\mathrm{stage}}=8.0, \kappa_{\mathrm{frag}}=2.0$). Odd padding (\texttt{ld=129}) removes the stage conflict ($\kappa_{\mathrm{stage}}=1.0$) but breaks 128-bit alignment and forces scalar accesses ($4{,}864$ wavefronts, $7.60\times$ concurrent slowdown). Aligned padding (\texttt{ld=132}) leaves a 4-way stage conflict ($2{,}176$ wavefronts, $3.03\%$ waste). Intra-tile $\mathbb{F}_2$ swizzling reaches the intra-instruction lower bound ($1{,}280$ wavefronts under Model~S; $4{,}352$ under Model~Q, reductions of $2.10\times$ and $1.21\times$ over unpadded), yet still suffers $3.0\times$ cross-stage port collisions across 3 active stages. Combining intra-tile swizzling with stage bank-phase rotation attains $\kappa_{\mathrm{intra}} = 1.00$ and $\kappa_{\mathrm{cross}} = 1.00$ at $0\%$ capacity overhead. Figure~\ref{fig:gpu_stages}(b) overlays the 32-partition 256~B L2 trace across $N \in [256, 4096]$, confirming that Full Hyperblocking removes both SMEM bank conflicts and the $\kappa_{\mathrm{L2}}=8$--$32$ power-of-two L2 aliasing spikes.
 
 \begin{table}[t]
 \centering
@@ -353,9 +347,9 @@ $\mathbb{F}_2$ Intra-Swizzle Only   & 1,280 & 4,352 & 3.00 & 2.00 & 0.00\% \\
 \end{tabular}
 \end{table}
 
-\subsection{HBM-PIM Quantized LLM Decode Results}
+\subsection{HBM-PIM Quantized LLM Decode}
 
-Figure~\ref{fig:hbm_pim}(a) presents the modern analogue of 1998 Figure~6(a): exact 16-bank DRAM row-buffer miss rates traced across 113 LLM hidden dimensions $D \in [1024, 8192]$. Separate row-major $W+S$ and unpacked tiled GEMV suffer $41.78\%$ and $41.83\%$ mean miss rates (peaking at $60.91\%$), degrading effective HBM-PIM bandwidth to $56.3\%$ of peak (Table~\ref{tab:hbm_results}). Single-array BDL cuts intra-array stride aliasing to a $7.65\%$ miss rate ($86.8\%$ BW), but still fluctuates ($6.4\%$--$12.7\%$) due to uncoordinated $W \leftrightarrow S$ bank evictions. Offline Coupled Hyperblocking collapses the miss rate to a flat, dimension-invariant $1.56\%$ ($96.97\%$ peak bandwidth, $1.72\times$ over baseline). On Paged KV-cache decode ($L=4096$, 8 KV heads, $d_{\mathrm{head}}=128$, issuing an identical $524{,}288$ 16 B bursts across all three schemes), Pipelined Bank-Partitioned KV Hyperblocking drops row misses from $100.00\%$ (contiguous strided) and $28.38\%$ (uncoordinated PagedAttention) down to $1.56\%$, lifting effective bandwidth from $33.33\%$ and $63.79\%$ to $96.97\%$ (Figure~\ref{fig:hbm_pim}(b)).
+Figure~\ref{fig:hbm_pim}(a) shows 16-bank DRAM row-buffer miss rates across 113 LLM hidden dimensions $D \in [1024, 8192]$, the modern counterpart to Figure~6(a) in~\cite{MoonSaavedra1998}. Separate row-major $W+S$ and unpacked tiled GEMV incur $41.78\%$ and $41.83\%$ mean miss rates (up to $60.91\%$), limiting analytical HBM-PIM bandwidth to $56.3\%$ of peak (Table~\ref{tab:hbm_results}). Single-array BDL lowers intra-array stride aliasing to a $7.65\%$ miss rate ($86.8\%$ BW), but still varies between $6.4\%$ and $12.7\%$ because of uncoordinated $W \leftrightarrow S$ bank evictions. Offline Coupled Hyperblocking reduces the miss rate to a flat $1.56\%$ across all tested $D$ ($96.97\%$ peak bandwidth, $1.72\times$ over baseline). On paged KV-cache decode ($L=4096$, 8 KV heads, $d_{\mathrm{head}}=128$, issuing an identical $524{,}288$ 16~B bursts across all three schemes), Pipelined Bank-Partitioned KV Hyperblocking lowers row misses from $100.00\%$ (contiguous strided) and $28.38\%$ (uncoordinated PagedAttention) to $1.56\%$, increasing effective bandwidth from $33.33\%$ and $63.79\%$ to $96.97\%$ (Figure~\ref{fig:hbm_pim}(b)).
 
 \begin{table}[t]
 \centering
@@ -379,7 +373,7 @@ Paged KV  & Contiguous Strided KV            & 100.00 & 33.33 \\
 \end{tabular}
 \end{table}
 
-To verify these gains under full JEDEC HBM command, activation-window, and refresh constraints, we replayed equal-payload, duplicate-free 16~B burst traces through cycle-accurate \texttt{DRAMsim3}~\cite{Li2020DRAMsim3} ($1\text{ GHz}$, 16 banks in 4 bank groups, $1\text{ KB}$ row buffer, $t_{\mathrm{RP}}=t_{\mathrm{RCDRD}}=CL=14$, $t_{\mathrm{RAS}}=34$, $t_{\mathrm{RRD\_S/L}}=4/6$, $t_{\mathrm{CCD\_S/L}}=1/2$, $t_{\mathrm{FAW}}=30$, $t_{\mathrm{REFI}}=3900$, $t_{\mathrm{RFC}}=260$; $16.0\text{ GB/s}$ raw channel peak, or $\approx 93.3\%$ ceiling after refresh). Table~\ref{tab:dramsim3_results} evaluates both a strict per-bank \texttt{FIFO} sequencer (modeling lockstep \texttt{HBM-PIM} issue) and a 32-entry \texttt{FR-FCFS} out-of-order memory controller. Even with 32-entry lookahead, \texttt{FR-FCFS} cannot eliminate power-of-two stride camping at $D=4096$ ($50.8\%$ peak) and $D=8192$ ($36.6\%$ peak, $17.2\%$ miss) in \texttt{INT4} GEMV, and \texttt{Naive PagedAttention} actually falls below \texttt{Contiguous Strided KV} ($49.3\%$ vs.\ $63.3\%$) due to random bank-group hot spots triggering $t_{\mathrm{RRD\_L}}/t_{\mathrm{FAW}}$ stalls. Hyperblocking sustains $91.0\%$--$91.1\%$ of raw channel peak ($97.5\%$ of the refresh-adjusted ceiling) across all $D$ with only $1.7\%$--$2.0\%$ misses (the $1.56\%$ compulsory floor plus periodic \texttt{REF} re-activations), delivering $10.29\times$ ($15.16\times$ at $D=8192$) and $39.91\times$ \texttt{FIFO} speedups alongside $3.5\times$--$9.9\times$ lower DRAM energy per byte.
+To check these analytical estimates against JEDEC HBM command, activation-window, and refresh timing, we replayed equal-payload, duplicate-free 16~B burst traces through \texttt{DRAMsim3}~\cite{Li2020DRAMsim3} ($1\text{ GHz}$, 16 banks in 4 bank groups, $1\text{ KB}$ row buffer, $t_{\mathrm{RP}}=t_{\mathrm{RCDRD}}=CL=14$, $t_{\mathrm{RAS}}=34$, $t_{\mathrm{RRD\_S/L}}=4/6$, $t_{\mathrm{CCD\_S/L}}=1/2$, $t_{\mathrm{FAW}}=30$, $t_{\mathrm{REFI}}=3900$, $t_{\mathrm{RFC}}=260$; $16.0\text{ GB/s}$ raw channel peak, or $\approx 93.3\%$ ceiling after refresh). Table~\ref{tab:dramsim3_results} reports results under both a strict per-bank \texttt{FIFO} sequencer (modeling in-order \texttt{HBM-PIM} issue) and a 32-entry \texttt{FR-FCFS} out-of-order memory controller. Even with 32-entry request reordering, \texttt{FR-FCFS} degrades on power-of-two strides at $D=4096$ ($50.8\%$ peak) and $D=8192$ ($36.6\%$ peak, $17.2\%$ miss) in \texttt{INT4} GEMV. Notably, under \texttt{FR-FCFS}, \texttt{Naive PagedAttention} achieves lower bandwidth than \texttt{Contiguous Strided KV} ($49.3\%$ vs.\ $63.3\%$) despite fewer row misses, because random page placement creates bank-group hot spots that stall on $t_{\mathrm{RRD\_L}}$ and $t_{\mathrm{FAW}}$. Hyperblocking sustains $91.0\%$--$91.1\%$ of raw channel peak ($97.5\%$ of the refresh-adjusted ceiling) across all $D$ with $1.7\%$--$2.0\%$ misses (the $1.56\%$ compulsory floor plus periodic \texttt{REF} re-activations), yielding $10.29\times$ ($15.16\times$ at $D=8192$) and $39.91\times$ \texttt{FIFO} speedups alongside $3.5\times$--$9.9\times$ lower DRAM energy per byte.
 
 \begin{table}[t]
 \centering
@@ -404,11 +398,11 @@ Paged KV  & Contiguous KV             & 100.0 &  2.05 & 63.34 & 1.00$\times$/1.0
 \end{tabular}
 \end{table}
 
-\subsection{NPU Scratchpads and Ragged MoE Results}
+\subsection{NPU Scratchpads and Ragged MoE Routing}
 
-Figure~\ref{fig:npu_moe}(a) sweeps per-expert token count $M_e \in [8, 1024]$ on a 64-bank NPU SRAM with $128 \times 128$ systolic array ($c_{\mathrm{pack}} = 14.0$). Proposition~\ref{prop:m_crit} predicts $M_{\mathrm{crit}} = 40$ (empirical sweep crossover $32$), cleanly tracking the lower cost envelope: avoiding $3.15\times$ padding bloat below $M_{\mathrm{crit}}$ and eliminating $1.92\times$ power-of-two bank spikes above $M_{\mathrm{crit}}$.
+Figure~\ref{fig:npu_moe}(a) sweeps per-expert token count $M_e \in [8, 1024]$ on a 64-bank NPU SRAM with a $128 \times 128$ systolic array ($c_{\mathrm{pack}} = 14.0$). Proposition~\ref{prop:m_crit} predicts $M_{\mathrm{crit}} = 40$ (empirical sweep crossover $32$), tracking the lower cost envelope: avoiding $3.15\times$ padding overhead below $M_{\mathrm{crit}}$ and eliminating $1.92\times$ power-of-two bank spikes above $M_{\mathrm{crit}}$.
 
-Table~\ref{tab:moe_results} evaluates 200 log-normal routing steps across two distinct 64-rank EP64 regimes. In \textbf{Large-Batch Prefill} ($\bar{M}_e = 200$, 1 expert/rank, where most ranks exceed $M_{\mathrm{crit}}$), $\mathcal{J}^*$-Guided Hyperblocking matches Always-Hyperblock, cutting p99 straggler latency from $23.593\text{ ms}$ (Unpacked Tiled) to $12.456\text{ ms}$ ($1.89\times$ speedup). In \textbf{Fine-Grained 256-Expert Decode} ($\bar{M}_e = 24$, 4 experts/rank, Figure~\ref{fig:npu_moe}(b)), ranks frequently straddle $M_{\mathrm{crit}} = 40$: \texttt{Always Full-Pad-128} bloats mean rank compute to $3.549\text{ ms}$ and barrier latency to $5.228\text{ ms}$, and \texttt{Always Hyperblock} pays unnecessary repack overhead ($2.019\text{ ms}$ mean rank) on small experts. Selective $\mathcal{J}^*$-Guided Hyperblocking strictly dominates all baselines, lowering mean rank time to $1.701\text{ ms}$ ($2.09\times$ faster than Always-Pad-128), mean barrier to $3.859\text{ ms}$, and p99 straggler latency to $6.968\text{ ms}$.
+Table~\ref{tab:moe_results} evaluates 200 log-normal routing steps across two 64-rank EP64 regimes. In \textbf{Large-Batch Prefill} ($\bar{M}_e = 200$, 1 expert/rank, where most ranks exceed $M_{\mathrm{crit}}$), $\mathcal{J}^*$-Guided Hyperblocking matches Always-Hyperblock, lowering p99 straggler latency from $23.593\text{ ms}$ (Unpacked Tiled) to $12.456\text{ ms}$ ($1.89\times$ speedup). In \textbf{Fine-Grained 256-Expert Decode} ($\bar{M}_e = 24$, 4 experts/rank, Figure~\ref{fig:npu_moe}(b)), ranks regularly straddle $M_{\mathrm{crit}} = 40$: \texttt{Always Full-Pad-128} increases mean rank compute to $3.549\text{ ms}$ and barrier latency to $5.228\text{ ms}$, whereas \texttt{Always Hyperblock} pays unnecessary repack cost ($2.019\text{ ms}$ mean rank) on small experts. Selective $\mathcal{J}^*$-Guided Hyperblocking outperforms the three baselines across all three metrics, lowering mean rank time to $1.701\text{ ms}$ ($2.09\times$ faster than Always-Pad-128), mean barrier to $3.859\text{ ms}$ ($1.35\times$ faster), and p99 straggler latency to $6.968\text{ ms}$.
 
 \begin{table}[t]
 \centering
@@ -433,20 +427,15 @@ Large-Batch Prefill & Unpacked Tiled           & 3.982 & 13.777 & 23.593 \\
 \end{tabular}
 \end{table}
 
-\subsection{Hardware Calibration and Measurement Protocol}
+\subsection{Scope, Limitations, and Hardware Calibration}
 
-Because wide GPU shared-memory phase partitioning ($\Phi$: single-phase Model~S vs.\ quarter-warp Model~Q on 128-bit loads and \texttt{ldmatrix}/\texttt{wgmma} descriptors) and cycle weights $(\alpha_{\mathrm{mem}}, \alpha_{\mathrm{sram}}, c_{\mathrm{pack}})$ are microarchitecture-specific, deploying the cost model on silicon follows a three-step calibration protocol:
-\begin{enumerate}
-  \item \textbf{GPU SMEM phase calibration:} Run paired single-warp microbenchmarks (with and without the bit-5 $m \gg 5$ swizzle term) under NVIDIA Nsight Compute, querying \texttt{l1tex\_\_\allowbreak data\_\allowbreak bank\_\allowbreak conflicts\_\allowbreak pipe\_lsu\_\allowbreak mem\_shared\_\allowbreak op\_ld} and \texttt{l1tex\_\_\allowbreak data\_\allowbreak pipe\_lsu\_\allowbreak wavefronts\_\allowbreak mem\_shared\_\allowbreak op\_ld} to empirically identify $\Phi$ and fit $(\alpha_{\mathrm{mem}}, \alpha_{\mathrm{sram}})$.
-  \item \textbf{Multi-channel PIM and silicon HBM deployment:} Having validated single-channel JEDEC HBM timing and refresh behavior with \texttt{DRAMsim3}~\cite{Li2020DRAMsim3} in \S\ref{sec:hbm}--\S\ref{sec:eval}, full-stack deployment extends trace replay across 8--16 stacked channels and PIM command-bus protocols (\texttt{Ramulator2}/RTL) to incorporate intra-channel all-bank broadcast overhead.
-  \item \textbf{MLIR compiler integration:} Lower $\mathcal{J}^*$-selected tiles through \texttt{linalg.pack}/\texttt{linalg.unpack} (NPU/CPU) or \texttt{memref} affine+XOR \texttt{nvgpu} descriptors (GPU).
-\end{enumerate}
+Because our evaluation uses single-channel \texttt{DRAMsim3} demand traces and parameterized cycle-weight models rather than full-chip silicon runs, three steps are needed when deploying the model on physical hardware. On GPUs, microarchitecture-specific phase behavior ($\Phi$: single-phase Model~S vs.\ quarter-warp Model~Q on 128-bit loads and \texttt{ldmatrix}/\texttt{wgmma}) and weights $(\alpha_{\mathrm{mem}}, \alpha_{\mathrm{sram}}, c_{\mathrm{pack}})$ should be calibrated using paired single-warp microbenchmarks (toggling the bit-5 $m \gg 5$ swizzle term) while reading Nsight Compute counters \texttt{l1tex\_\_\allowbreak data\_\allowbreak bank\_\allowbreak conflicts\_\allowbreak pipe\_lsu\_\allowbreak mem\_shared\_\allowbreak op\_ld} and \texttt{l1tex\_\_\allowbreak data\_\allowbreak pipe\_lsu\_\allowbreak wavefronts\_\allowbreak mem\_shared\_\allowbreak op\_ld}. For multi-channel HBM-PIM stacks, extending the single-channel trace harness~\cite{Li2020DRAMsim3} of \S\ref{sec:hbm}--\S\ref{sec:eval} across 8--16 channels in \texttt{Ramulator2} or RTL captures inter-channel routing and all-bank broadcast overhead. Finally, inside MLIR-based compilers, $\mathcal{J}^*$-selected tiles can lower through \texttt{linalg.pack}/\texttt{linalg.unpack} (NPU/CPU) or \texttt{memref} affine+XOR \texttt{nvgpu} descriptors (GPU).
 
 % =============================================================================
 \section{Conclusion}
 \label{sec:conclusion}
 
-Twenty-eight years after Moon and Saavedra~\cite{MoonSaavedra1998}, the core principle of hyperblocking---eliminating zero-associativity memory conflicts by construction so data movement becomes predictable and input-size invariant---is more relevant than ever. By repairing the 1998 report's lattice math via Hermite Normal Form, replacing dummy-block bloat with coprime bank-phase rotation and $\mathbb{F}_2$ linear swizzles, and generalizing $CCM^*$ into the unified cost functional $\mathcal{J}^*$, hyperblocking bridges classical compiler loop-and-data optimization with contemporary GPU tensor pipelines, HBM-PIM LLM accelerators, and ragged NPU workloads.
+The zero-associativity conflict behavior that Moon and Saavedra~\cite{MoonSaavedra1998} analyzed on direct-mapped CPU caches reappears directly in modern GPU shared memory, HBM-PIM row buffers, and DMA-managed NPU scratchpads. Repairing the 1998 formulation with column-HNF lattice compression, $\mathbb{F}_2$ intra-tile swizzles with coprime stage rotation, and the $\mathcal{J}^*$ / $M_{\mathrm{crit}}$ cost model removes dummy-array memory waste while preserving conflict freedom and stride invariance. Cycle-accurate \texttt{DRAMsim3} replay confirms that coupled weight/scale capsules and bank-partitioned KV pages sustain $91.0\%$--$91.1\%$ of raw HBM channel peak across dimensions $D$ and scheduler policies, and eliminate the bank-group stalls seen in uncoordinated paged allocation. Profiling GPU and multi-channel PIM silicon implementations to measure end-to-end kernel overlap remains the main next step.
 
 {\small
 \bibliographystyle{plain}

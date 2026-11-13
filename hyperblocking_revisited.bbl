@@ -6,6 +6,7 @@ Vinay Bandishti, Irshad Pananilath, and Uday Bondhugula.
 \newblock In {\em Proceedings of the International Conference for High
   Performance Computing, Networking, Storage and Analysis (SC)}, pages
   40:1--40:11, 2012.
+\newblock \bibdoi{10.1109/SC.2012.107}.
 
 \bibitem{Bilmes1997PHiPAC}
 Jeff Bilmes, Krste Asanovi\'{c}, Chee-Whye Chin, and Jim Demmel.
@@ -13,18 +14,21 @@ Jeff Bilmes, Krste Asanovi\'{c}, Chee-Whye Chin, and Jim Demmel.
   high-performance, {ANSI C} coding methodology.
 \newblock In {\em Proceedings of the 11th International Conference on
   Supercomputing (ICS)}, pages 340--347, 1997.
+\newblock \bibdoi{10.1145/263580.263662}.
 
 \bibitem{Bondhugula2020MLIR}
 Uday Bondhugula.
 \newblock High performance code generation in {MLIR}: An early case study with
   {GEMM}.
 \newblock {\em arXiv preprint arXiv:2003.00532}, 2020.
+\newblock \bibdoi{10.48550/arXiv.2003.00532}.
 
 \bibitem{Bondhugula2008PLUTO}
 Uday Bondhugula, Albert Hartono, J.~Ramanujam, and P.~Sadayappan.
 \newblock A practical automatic polyhedral parallelizer and locality optimizer.
 \newblock In {\em Proceedings of the ACM SIGPLAN Conference on Programming
   Language Design and Implementation (PLDI)}, pages 101--113, 2008.
+\newblock \bibdoi{10.1145/1375581.1375595}.
 
 \bibitem{Chatterjee1999}
 Siddhartha Chatterjee, Vibhor~V. Jain, Alvin~R. Lebeck, Shyam Mundhra, and
@@ -32,6 +36,7 @@ Siddhartha Chatterjee, Vibhor~V. Jain, Alvin~R. Lebeck, Shyam Mundhra, and
 \newblock Nonlinear array layouts for hierarchical memory systems.
 \newblock In {\em Proceedings of the 13th International Conference on
   Supercomputing (ICS)}, pages 444--453, 1999.
+\newblock \bibdoi{10.1145/305138.305231}.
 
 \bibitem{Chen2018TVM}
 Tianqi Chen, Thierry Moreau, Ziheng Jiang, Lianmin Zheng, Eddie Yan, Meghan
@@ -40,18 +45,22 @@ Tianqi Chen, Thierry Moreau, Ziheng Jiang, Lianmin Zheng, Eddie Yan, Meghan
 \newblock {TVM}: An automated end-to-end optimizing compiler for deep learning.
 \newblock In {\em Proceedings of the 13th USENIX Symposium on Operating Systems
   Design and Implementation (OSDI)}, pages 578--594, 2018.
+\newblock \url{https://www.usenix.org/conference/osdi18/presentation/chen};
+  preprint \bibdoi{10.48550/arXiv.1802.04799}.
 
 \bibitem{ColemanMcKinley1995}
 Stephanie Coleman and Kathryn~S. McKinley.
 \newblock Tile size selection using cache organization and data layout.
 \newblock In {\em Proceedings of the ACM SIGPLAN Conference on Programming
   Language Design and Implementation (PLDI)}, pages 279--290, 1995.
+\newblock \bibdoi{10.1145/207110.207162}.
 
 \bibitem{Esseghir1993}
 Karim Esseghir.
 \newblock Improving data locality for caches.
 \newblock Master's thesis, Department of Computer Science, Rice University,
   1993.
+\newblock Handle: \url{https://hdl.handle.net/1911/17049}.
 
 \bibitem{Gareev2018PolyhedralGEMM}
 Roman Gareev, Tobias Grosser, and Michael Kruse.
@@ -59,12 +68,14 @@ Roman Gareev, Tobias Grosser, and Michael Kruse.
   approach.
 \newblock {\em ACM Transactions on Architecture and Code Optimization},
   15(3):34:1--34:27, 2018.
+\newblock \bibdoi{10.1145/3235029}.
 
 \bibitem{GotoVanDeGeijn2008}
 Kazushige Goto and Robert~A. van~de Geijn.
 \newblock Anatomy of high-performance matrix multiplication.
 \newblock {\em ACM Transactions on Mathematical Software}, 34(3):12:1--12:25,
   2008.
+\newblock \bibdoi{10.1145/1356052.1356053}.
 
 \bibitem{Krishnamoorthy2007}
 Sriram Krishnamoorthy, Muthu Baskaran, Uday Bondhugula, J.~Ramanujam, Atanas
@@ -72,6 +83,7 @@ Sriram Krishnamoorthy, Muthu Baskaran, Uday Bondhugula, J.~Ramanujam, Atanas
 \newblock Effective automatic parallelization of stencil computations.
 \newblock In {\em Proceedings of the ACM SIGPLAN Conference on Programming
   Language Design and Implementation (PLDI)}, pages 235--244, 2007.
+\newblock \bibdoi{10.1145/1250734.1250761}.
 
 \bibitem{Kwon2023PagedAttention}
 Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody~Hao Yu,
@@ -80,6 +92,7 @@ Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody~Hao Yu,
   {PagedAttention}.
 \newblock In {\em Proceedings of the 29th Symposium on Operating Systems
   Principles (SOSP)}, pages 611--626, 2023.
+\newblock \bibdoi{10.1145/3600006.3613165}.
 
 \bibitem{Kwon2021FIMDRAM}
 Young-Cheon Kwon, Suk~Han Lee, Jaehoon Lee, Sang-Hyuk Kwon, Je~Min Ryu,
@@ -93,6 +106,7 @@ Young-Cheon Kwon, Suk~Han Lee, Jaehoon Lee, Sang-Hyuk Kwon, Je~Min Ryu,
   machine learning applications.
 \newblock In {\em IEEE International Solid-State Circuits Conference (ISSCC)},
   pages 350--352, 2021.
+\newblock \bibdoi{10.1109/ISSCC42613.2021.9365862}.
 
 \bibitem{LamRothbergWolf1991}
 Monica~S. Lam, Edward~E. Rothberg, and Michael~E. Wolf.
@@ -100,11 +114,13 @@ Monica~S. Lam, Edward~E. Rothberg, and Michael~E. Wolf.
 \newblock In {\em Proceedings of the Fourth International Conference on
   Architectural Support for Programming Languages and Operating Systems
   (ASPLOS)}, pages 63--74, 1991.
+\newblock \bibdoi{10.1145/106972.106981}.
 
 \bibitem{Li2020DRAMsim3}
 Shang Li, Zhiyuan Yang, Dhiraj Reddy, Ankur Srivastava, and Bruce Jacob.
 \newblock {DRAMsim3}: A cycle-accurate, thermal-capable {DRAM} simulator.
 \newblock {\em IEEE Computer Architecture Letters}, 19(2):106--109, 2020.
+\newblock \bibdoi{10.1109/LCA.2020.2973991}.
 
 \bibitem{MoonSaavedra1998}
 Sungdo Moon and Rafael~H. Saavedra.
@@ -119,6 +135,7 @@ Todd~C. Mowry, Monica~S. Lam, and Anoop Gupta.
 \newblock In {\em Proceedings of the Fifth International Conference on
   Architectural Support for Programming Languages and Operating Systems
   (ASPLOS)}, pages 62--73, 1992.
+\newblock \bibdoi{10.1145/143365.143488}.
 
 \bibitem{Park2024AttAcc}
 Jaehyun Park, Jaewan Choi, Kwanhee Kyung, Michael~Jaemin Kim, Yongsuk Kwon,
@@ -128,18 +145,21 @@ Jaehyun Park, Jaewan Choi, Kwanhee Kyung, Michael~Jaemin Kim, Yongsuk Kwon,
 \newblock In {\em Proceedings of the 29th ACM International Conference on
   Architectural Support for Programming Languages and Operating Systems
   (ASPLOS)}, pages 103--119, 2024.
+\newblock \bibdoi{10.1145/3620665.3640422}.
 
 \bibitem{ParkHongPrasanna2003}
 Neungsoo Park, Bo~Hong, and Viktor~K. Prasanna.
 \newblock Tiling, block data layout, and memory hierarchy performance.
 \newblock {\em IEEE Transactions on Parallel and Distributed Systems},
   14(7):640--654, 2003.
+\newblock \bibdoi{10.1109/TPDS.2003.1214317}.
 
 \bibitem{RiveraTseng1998}
 Gabriel Rivera and Chau-Wen Tseng.
 \newblock Data transformations for eliminating conflict misses.
 \newblock In {\em Proceedings of the ACM SIGPLAN Conference on Programming
   Language Design and Implementation (PLDI)}, pages 38--49, 1998.
+\newblock \bibdoi{10.1145/277650.277661}.
 
 \bibitem{Saavedra1996}
 Rafael~H. Saavedra, Weihua Mao, Daeyeon Park, Jacqueline Chame, and Sungdo
@@ -148,12 +168,14 @@ Rafael~H. Saavedra, Weihua Mao, Daeyeon Park, Jacqueline Chame, and Sungdo
   software prefetching.
 \newblock In {\em Proceedings of the Tenth International Parallel Processing
   Symposium (IPPS)}, pages 39--45, 1996.
+\newblock \bibdoi{10.1109/IPPS.1996.508037}.
 
 \bibitem{TemamGranstonJalby1993}
 Olivier Temam, Elana~D. Granston, and William Jalby.
 \newblock To copy or not to copy: A compile-time technique for assessing when
   data copying should be used to eliminate cache conflicts.
 \newblock In {\em Proceedings of Supercomputing}, pages 410--419, 1993.
+\newblock \bibdoi{10.1145/169627.169762}.
 
 \bibitem{Thakkar2023CuTe}
 Vijay Thakkar, Pradeep Ramani, Cris Cecka, Aniket Shivam, Honghao Lu, Ethan
@@ -168,18 +190,21 @@ Vijay Thakkar, Pradeep Ramani, Cris Cecka, Aniket Shivam, Honghao Lu, Ethan
 R.~Clint Whaley and Jack~J. Dongarra.
 \newblock Automatically tuned linear algebra software.
 \newblock In {\em Proceedings of Supercomputing (SC)}, pages 1--27, 1998.
+\newblock \bibdoi{10.1109/SC.1998.10004}.
 
 \bibitem{WolfLam1991}
 Michael~E. Wolf and Monica~S. Lam.
 \newblock A data locality optimizing algorithm.
 \newblock In {\em Proceedings of the ACM SIGPLAN Conference on Programming
   Language Design and Implementation (PLDI)}, pages 30--44, 1991.
+\newblock \bibdoi{10.1145/113445.113449}.
 
 \bibitem{VanZee2015BLIS}
 Field G.~Van Zee and Robert~A. van~de Geijn.
 \newblock {BLIS}: A framework for rapidly instantiating {BLAS} functionality.
 \newblock {\em ACM Transactions on Mathematical Software}, 41(3):14:1--14:33,
   2015.
+\newblock \bibdoi{10.1145/2764454}.
 
 \bibitem{Zhou2025TritonLinearLayouts}
 Keren Zhou, Mario Lezcano-Casado, Adam~P. Goucher, Akhmed Rakhmati, Jeff Niu,
@@ -187,6 +212,9 @@ Keren Zhou, Mario Lezcano-Casado, Adam~P. Goucher, Akhmed Rakhmati, Jeff Niu,
   Zahi Moudallal.
 \newblock Linear layouts: Robust code generation of efficient tensor
   computation using {$\mathbb{F}_2$}.
-\newblock {\em arXiv preprint arXiv:2505.23819}, 2025.
+\newblock In {\em Proceedings of the 31st ACM International Conference on
+  Architectural Support for Programming Languages and Operating Systems, Volume
+  1 (ASPLOS)}, pages 132--146, 2025.
+\newblock \bibdoi{10.1145/3760250.3762221}.
 
 \end{thebibliography}
