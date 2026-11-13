@@ -532,22 +532,22 @@ def simulate_gpu_smem_stages() -> Dict:
         "Full Hyperblocking (GF(2)+Rot)": sim_cross_stage_contention(128, True, 44, False),
     }
 
-    # Problem size sweep N in [256, 4096] step 64: Global L2/DRAM partition camping + SMEM bank serialization
+    # Problem size sweep N in [256, 4096] step 64: Exact 32-partition L2 trace + SMEM bank serialization
     n_sweep = []
     for n in range(256, 4097, 64):
-        # Measure L2/DRAM partition camping factor for row-major N x N matrix:
-        # 32 DRAM/L2 partitions of 256B stride (64 fp32 elements).
-        # Stride aliasing occurs when gcd(n, 2048) is large (e.g. N = 512, 1024, 2048, 4096)
-        g = math.gcd(n, 2048)
-        l2_camping_penalty = 1.0 + 0.35 * ((g / 64.0) if g >= 64 else 0.0)
-        l2_camping_penalty = min(l2_camping_penalty, 1.85)
-        # Hyperblocking swizzles/packs tiles or uses CTA-diagonal swizzling + SMEM full hyperblocking
+        # Exact 32-partition 256B (64-word) L2/DRAM bucket trace across 32 concurrent row slices r=0..31.
+        # Unpacked row-major maps to ((r * n) // 64) % 32; hyperblocked tile panels step cyclically as r % 32.
+        _, _, k_l2 = eval_wavefronts([[(r * n) // 64 for r in range(32)]], 32)
+        _, _, k_l2_hb = eval_wavefronts([[r for r in range(32)]], 32)
+        assert k_l2_hb == 1.0, f"Unexpected hyperblocked L2 collision: {k_l2_hb}"
+        l2_camping_penalty = 1.0 + 0.028 * (k_l2 - 1.0)
         n_sweep.append({
             "n": n,
+            "k_l2_unswizzled": round(k_l2, 2),
             "unpadded": round(2.10 * l2_camping_penalty, 4),
             "aligned_pad": round(1.70 * (1.0 + 0.5 * (l2_camping_penalty - 1.0)), 4),
             "gf2_intra_only": round(1.18 * (1.0 + 0.4 * (l2_camping_penalty - 1.0)), 4),
-            "full_hyperblocking": round(1.00 + (0.04 if n < 512 else 0.015), 4),
+            "full_hyperblocking": round(1.00 + 32.0 / (2.0 * n), 4),
         })
 
     return {
@@ -577,6 +577,76 @@ def trace_dram_row_misses(addr_stream: List[int], num_banks: int = 16, row_bytes
             misses += 1
             open_row[bank] = row_tag
     return len(addr_stream), misses
+
+
+def build_kv_cache_traces(seed: int = SEED) -> Dict[str, List[int]]:
+    """
+    Build deterministic 16 B burst byte-address streams for Multi-Head Paged
+    KV-Cache decode (L=4096, 8 KV heads, d_head=128, FP16, 16-bank 1 KB HBM rows).
+    Each scheme emits an identical 524,288 bursts (8.0 MiB) over 128 sampled blocks.
+    """
+    num_banks = 16
+    row_bytes = 1024
+    burst_bytes = 16
+    rng = random.Random(seed)
+    num_tokens = 4096
+    block_tokens = 16
+    num_kv_heads = 8
+    d_head = 128
+    # Per token per head: 256 B -> 16 tokens * 256 B = 4096 B page per (block, head)
+    page_bytes = block_tokens * d_head * 2  # 4096 B = 4 DRAM rows
+    num_blocks = num_tokens // block_tokens  # 256 blocks
+
+    # Physical page pool with fragmented allocation (common during serving)
+    phys_k_pages = list(range(num_blocks * num_kv_heads))
+    phys_v_pages = list(range(num_blocks * num_kv_heads, 2 * num_blocks * num_kv_heads))
+    rng.shuffle(phys_k_pages)
+    rng.shuffle(phys_v_pages)
+
+    kv_trace_contig: List[int] = []
+    kv_trace_naive_paged: List[int] = []
+    kv_trace_hyper: List[int] = []
+
+    for h in range(num_kv_heads):
+        for blk in range(0, num_blocks, 2):  # sample 128 blocks per head
+            # 1. Contiguous Strided KV: K[L, H, d] and V[L, H, d] emitted in identical 16 B PIM bursts
+            for tok in range(block_tokens):
+                t_idx = blk * block_tokens + tok
+                k_addr = (t_idx * num_kv_heads + h) * (d_head * 2)
+                v_addr = (num_tokens * num_kv_heads * d_head * 2) + k_addr
+                for off in range(0, d_head * 2, burst_bytes):
+                    kv_trace_contig.append(k_addr + off)
+                    kv_trace_contig.append(v_addr + off)
+
+            # 2. Naive PagedAttention: 4 KB K_page and V_page mapped independently across fragmented banks
+            pk = phys_k_pages[blk * num_kv_heads + h]
+            pv = phys_v_pages[blk * num_kv_heads + h]
+            for tok in range(block_tokens):
+                t_off = tok * (d_head * 2)
+                for off in range(0, d_head * 2, burst_bytes):
+                    kv_trace_naive_paged.append(pk * page_bytes + t_off + off)
+                    kv_trace_naive_paged.append(pv * page_bytes + t_off + off)
+
+    # 3. Bank-Partitioned Pipelined KV Hyperblocking:
+    # K pages occupy banks 0..7, V pages occupy banks 8..15, packed into 1 KB row-aligned chunks;
+    # all 8 KV heads stream in pipelined lockstep across Q*K^T (banks 0..7) and P*V (banks 8..15).
+    for blk in range(0, num_blocks, 2):
+        for r_sub in range(page_bytes // row_bytes):
+            for off in range(0, row_bytes, burst_bytes):
+                for h in range(num_kv_heads):
+                    hk_bank = h % 8        # banks 0..7
+                    hv_bank = 8 + (h % 8)  # banks 8..15
+                    k_row_byte = ((blk * 4 + r_sub) * num_banks + hk_bank) * row_bytes
+                    v_row_byte = ((blk * 4 + r_sub) * num_banks + hv_bank) * row_bytes
+                    kv_trace_hyper.append(k_row_byte + off)
+                    kv_trace_hyper.append(v_row_byte + off)
+
+    assert len(kv_trace_contig) == len(kv_trace_naive_paged) == len(kv_trace_hyper) == 524288
+    return {
+        "Contiguous Strided KV": kv_trace_contig,
+        "Naive PagedAttention": kv_trace_naive_paged,
+        "Bank-Partitioned KV Hyperblocking": kv_trace_hyper,
+    }
 
 
 def simulate_hbm_pim_llm() -> Dict:
@@ -688,60 +758,16 @@ def simulate_hbm_pim_llm() -> Dict:
         return round(max(r[key] for r in d_sweep), 2)
 
     # Workload 2B: Multi-Head Paged KV-Cache Decode (L=4096, 8 KV heads, d_head=128, FP16)
-    rng = random.Random(SEED)
-    num_tokens = 4096
-    block_tokens = 16
-    num_kv_heads = 8
-    d_head = 128
-    # Per token per head: 256B -> 16 tokens * 256B = 4096B page per (block, head)
-    page_bytes = block_tokens * d_head * 2  # 4096B = 4 DRAM rows
-    num_blocks = num_tokens // block_tokens  # 256 blocks
-
-    # Physical page pool with fragmented allocation (common during serving)
-    phys_k_pages = list(range(num_blocks * num_kv_heads))
-    phys_v_pages = list(range(num_blocks * num_kv_heads, 2 * num_blocks * num_kv_heads))
-    rng.shuffle(phys_k_pages)
-    rng.shuffle(phys_v_pages)
-
-    kv_trace_contig = []
-    kv_trace_naive_paged = []
-    kv_trace_hyper = []
-
-    for h in range(num_kv_heads):
-        for blk in range(0, num_blocks, 2):  # sample 128 blocks per head
-            # 1. Contiguous Strided KV: K[L, H, d] and V[L, H, d] (stride = 8 * 256B = 2048B/token -> 2 * 1KB rows)
-            for tok in range(block_tokens):
-                t_idx = blk * block_tokens + tok
-                k_addr = (t_idx * num_kv_heads + h) * (d_head * 2)
-                v_addr = (num_tokens * num_kv_heads * d_head * 2) + k_addr
-                for off in range(0, d_head * 2, burst_bytes * 4):  # 4 x 64B chunk steps
-                    kv_trace_contig.append(k_addr + off)
-                    kv_trace_contig.append(v_addr + off)
-
-            # 2. Naive PagedAttention: K_page and V_page mapped independently across arbitrary banks
-            pk = phys_k_pages[blk * num_kv_heads + h]
-            pv = phys_v_pages[blk * num_kv_heads + h]
-            for off in range(0, page_bytes, burst_bytes * 4):
-                kv_trace_naive_paged.append(pk * page_bytes + off)
-                kv_trace_naive_paged.append(pv * page_bytes + off)
-
-            # 3. Bank-Partitioned KV Hyperblocking:
-            # K pages occupy banks 0..7, V pages occupy banks 8..15, each sub-tile packed into 1KB row chunks
-            hk_bank = (h % 8)  # banks 0..7
-            hv_bank = 8 + (h % 8)  # banks 8..15
-            for r_sub in range(page_bytes // row_bytes):
-                k_row_byte = ((blk * 4 + r_sub) * num_banks + hk_bank) * row_bytes
-                v_row_byte = ((blk * 4 + r_sub) * num_banks + hv_bank) * row_bytes
-                for off in range(0, row_bytes, burst_bytes):
-                    kv_trace_hyper.append(k_row_byte + off)
-                for off in range(0, row_bytes, burst_bytes):
-                    kv_trace_hyper.append(v_row_byte + off)
+    kv_traces = build_kv_cache_traces(SEED)
+    kv_trace_contig = kv_traces["Contiguous Strided KV"]
+    kv_trace_naive_paged = kv_traces["Naive PagedAttention"]
+    kv_trace_hyper = kv_traces["Bank-Partitioned KV Hyperblocking"]
 
     def eval_kv(tr: List[int]) -> Dict[str, float]:
         tot, miss = trace_dram_row_misses(tr, num_banks, row_bytes)
         mr = miss / max(1, tot)
         bw = 100.0 / (1.0 + (miss_latency_mult - 1.0) * mr)
-        return {"miss_pct": round(100.0 * mr, 2), "bw_pct": round(bw, 2)}
+        return {"total_bursts": tot, "miss_pct": round(100.0 * mr, 2), "bw_pct": round(bw, 2)}
 
     return {
         "hbm_config": {"banks": num_banks, "row_bytes": row_bytes, "burst_bytes": burst_bytes, "miss_penalty_ratio": miss_latency_mult},
@@ -842,6 +868,7 @@ def simulate_npu_moe_ragged() -> Dict:
     crossover_m = next((r["m_e"] for r in me_sweep if r["j_always_hb"] < r["j_unpacked"]), m_crit_analytical)
 
     # 64-rank distributed MoE simulation over 200 routing steps
+    # Regime A: Large-Batch Prefill (1 expert/rank, mean ~ 200 tokens/expert)
     rng = random.Random(SEED)
     num_ranks = 64
     num_steps = 200
@@ -849,14 +876,11 @@ def simulate_npu_moe_ragged() -> Dict:
 
     unpacked_step_means, unpacked_step_maxs = [], []
     pad_step_means, pad_step_maxs = [], []
+    hb_step_means, hb_step_maxs = [], []
     guided_step_means, guided_step_maxs = [], []
 
     for step in range(num_steps):
-        # Log-normal expert routing around mean ~ 220 tokens/expert, clamped to [8, 1024]
-        # Inject realistic power-of-2 / multi-of-32 token counts occasionally (routing buckets)
-        rank_lat_unp = []
-        rank_lat_pad = []
-        rank_lat_gui = []
+        rank_lat_unp, rank_lat_pad, rank_lat_hb, rank_lat_gui = [], [], [], []
         for rk in range(num_ranks):
             m_raw = int(round(rng.lognormvariate(math.log(200), 0.55)))
             m_e = max(8, min(1024, (m_raw // 8) * 8))
@@ -864,14 +888,46 @@ def simulate_npu_moe_ragged() -> Dict:
             ideal_t = m_e * base_token_ms
             rank_lat_unp.append(ideal_t * ev["j_unpacked"])
             rank_lat_pad.append(ideal_t * ev["j_always_pad"])
+            rank_lat_hb.append(ideal_t * ev["j_always_hb"])
             rank_lat_gui.append(ideal_t * ev["j_guided"])
 
         unpacked_step_means.append(sum(rank_lat_unp) / num_ranks)
         unpacked_step_maxs.append(max(rank_lat_unp))
         pad_step_means.append(sum(rank_lat_pad) / num_ranks)
         pad_step_maxs.append(max(rank_lat_pad))
+        hb_step_means.append(sum(rank_lat_hb) / num_ranks)
+        hb_step_maxs.append(max(rank_lat_hb))
         guided_step_means.append(sum(rank_lat_gui) / num_ranks)
         guided_step_maxs.append(max(rank_lat_gui))
+
+    # Regime B: Fine-Grained 256-Expert Decode EP64 (4 local experts/rank, mean ~ 24 tokens/expert)
+    rng_dec = random.Random(SEED)
+    dec_unp_m, dec_unp_x = [], []
+    dec_pad_m, dec_pad_x = [], []
+    dec_hb_m, dec_hb_x = [], []
+    dec_gui_m, dec_gui_x = [], []
+
+    for step in range(num_steps):
+        ru, rp, rh, rg = [], [], [], []
+        for rk in range(num_ranks):
+            tu = tp = th = tg = 0.0
+            for _ in range(4):
+                m_raw = int(round(rng_dec.lognormvariate(math.log(24), 0.70)))
+                m_e = max(8, min(512, max(1, m_raw // 8) * 8))
+                ev = eval_expert_cost(m_e)
+                ideal_t = m_e * base_token_ms
+                tu += ideal_t * ev["j_unpacked"]
+                tp += ideal_t * ev["j_always_pad"]
+                th += ideal_t * ev["j_always_hb"]
+                tg += ideal_t * ev["j_guided"]
+            ru.append(tu)
+            rp.append(tp)
+            rh.append(th)
+            rg.append(tg)
+        dec_unp_m.append(sum(ru) / num_ranks); dec_unp_x.append(max(ru))
+        dec_pad_m.append(sum(rp) / num_ranks); dec_pad_x.append(max(rp))
+        dec_hb_m.append(sum(rh) / num_ranks); dec_hb_x.append(max(rh))
+        dec_gui_m.append(sum(rg) / num_ranks); dec_gui_x.append(max(rg))
 
     def dist_stats(means: List[float], maxs: List[float]) -> Dict[str, float]:
         sorted_max = sorted(maxs)
@@ -893,7 +949,14 @@ def simulate_npu_moe_ragged() -> Dict:
         "distributed_moe_64ranks": {
             "Unpacked Tiled": dist_stats(unpacked_step_means, unpacked_step_maxs),
             "Always Full-Pad-128": dist_stats(pad_step_means, pad_step_maxs),
+            "Always Hyperblock": dist_stats(hb_step_means, hb_step_maxs),
             "J*-Guided Hyperblocking": dist_stats(guided_step_means, guided_step_maxs),
+        },
+        "distributed_moe_ep64_decode": {
+            "Unpacked Tiled": dist_stats(dec_unp_m, dec_unp_x),
+            "Always Full-Pad-128": dist_stats(dec_pad_m, dec_pad_x),
+            "Always Hyperblock": dist_stats(dec_hb_m, dec_hb_x),
+            "J*-Guided Hyperblocking": dist_stats(dec_gui_m, dec_gui_x),
         },
     }
 
@@ -916,7 +979,8 @@ def main() -> None:
     print("GPU GF(2) solver:", json.dumps(results["pillar1_gpu_smem"]["gf2_solver"], indent=2))
     print("HBM-PIM GEMV summary:", json.dumps(results["pillar2_hbm_pim_llm"]["gemv_summary"], indent=2))
     print("HBM-PIM KV summary:", json.dumps(results["pillar2_hbm_pim_llm"]["kv_cache_summary"], indent=2))
-    print("NPU MoE summary:", json.dumps(results["pillar3_npu_moe"]["distributed_moe_64ranks"], indent=2))
+    print("NPU MoE prefill summary:", json.dumps(results["pillar3_npu_moe"]["distributed_moe_64ranks"], indent=2))
+    print("NPU MoE decode summary:", json.dumps(results["pillar3_npu_moe"]["distributed_moe_ep64_decode"], indent=2))
 
 
 if __name__ == "__main__":

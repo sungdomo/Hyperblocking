@@ -539,38 +539,39 @@ def make_fig4(data: dict) -> None:
     c.line(lx + 6, ly + 20, lx + 22, ly + 20, lw=1.3, rgb=NAVY, dash="5 2"); c.text(lx + 26, ly + 17, "Always Hyperblock", size=7.5)
     c.line(lx + 6, ly + 7, lx + 22, ly + 7, lw=2.0, rgb=CRIMSON); c.text(lx + 26, ly + 4, "J*-Guided Selective", size=7.5, bold=True, rgb=CRIMSON)
 
-    # --- Panel (b): 64-rank MoE step latency (mean rank, barrier max, p99) ---
+    # --- Panel (b): 256-expert EP64 Decode latency (mean rank, barrier max, p99) ---
     bx0, by0, bw, bh = 415, 48, 275, 184
-    c.text(bx0 + bw / 2, 249, "(b) 64-Rank MoE Step & Straggler Tail (ms)", size=10.0, bold=True, align="center")
+    c.text(bx0 + bw / 2, 249, "(b) EP64 Decode Latency (256 Experts, ms)", size=10.0, bold=True, align="center")
 
-    ymax_b = 26.0
-    for yv in [0, 5, 10, 15, 20, 25]:
+    ymax_b = 11.2
+    for yv in [0, 2, 4, 6, 8, 10]:
         py = map_lin(yv, 0, ymax_b, by0, by0 + bh)
         c.line(bx0, py, bx0 + bw, py, lw=0.45, rgb=GRAY_GRID)
         c.text(bx0 - 5, py - 3, str(yv), size=8.0, align="right")
 
-    dist = p3["distributed_moe_64ranks"]
+    dist = p3["distributed_moe_ep64_decode"]
     cats = [
         ("Unpacked Tiled", "Unpacked"),
-        ("Always Full-Pad-128", "Always Pad-128"),
-        ("J*-Guided Hyperblocking", "J*-Guided HT"),
+        ("Always Full-Pad-128", "Pad-128"),
+        ("Always Hyperblock", "Always HT"),
+        ("J*-Guided Hyperblocking", "J*-Guided"),
     ]
     cw = bw / len(cats)
     bw_sub = cw * 0.23
     for i, (k, lbl) in enumerate(cats):
         st = dist[k]
-        gx = bx0 + i * cw + cw * 0.14
+        gx = bx0 + i * cw + cw * 0.12
         items = [
             (st["mean_rank_ms"], TEAL),
             (st["mean_step_barrier_ms"], NAVY),
             (st["p99_straggler_ms"], CRIMSON),
         ]
         for j, (v, col) in enumerate(items):
-            xb = gx + j * (bw_sub + 2.0)
+            xb = gx + j * (bw_sub + 1.8)
             hb = map_lin(v, 0, ymax_b, by0, by0 + bh) - by0
             c.rect(xb, by0, bw_sub, hb, fill=col, stroke=BLACK, lw=0.45)
-            c.text(xb + bw_sub / 2, by0 + hb + 3, f"{v:.1f}", size=7.0, align="center")
-        c.text(bx0 + (i + 0.5) * cw, by0 - 12, lbl, size=8.0, align="center")
+            c.text(xb + bw_sub / 2, by0 + hb + 3, f"{v:.1f}", size=6.6, align="center")
+        c.text(bx0 + (i + 0.5) * cw, by0 - 12, lbl, size=7.6, bold=(k.startswith("J*-Guided")), align="center")
 
     c.rect(bx0, by0, bw, bh, fill=None, stroke=BLACK, lw=0.9)
     c.text(377, by0 + bh / 2, "Execution Time per MoE Layer (ms)", size=9.0, align="center", angle=90)

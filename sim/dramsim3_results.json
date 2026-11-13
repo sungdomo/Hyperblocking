@@ -1,0 +1,604 @@
+{
+  "config": {
+    "simulator": "umd-memsys/DRAMSim3",
+    "protocol": "HBM",
+    "channels": 1,
+    "banks": 16,
+    "bankgroups": 4,
+    "banks_per_group": 4,
+    "row_buffer_bytes": 1024,
+    "burst_bytes": 16,
+    "tCK_ns": 1.0,
+    "raw_channel_peak_gbps": 16.0,
+    "timings_cycles": {
+      "tRP": 14,
+      "tRCDRD": 14,
+      "CL": 14,
+      "tRAS": 34,
+      "tRRD_S": 4,
+      "tRRD_L": 6,
+      "tCCD_S": 1,
+      "tCCD_L": 2,
+      "tFAW": 30,
+      "tREFI": 3900,
+      "tRFC": 260
+    },
+    "address_mapping": "rorababgchco",
+    "policies": {
+      "fifo": {
+        "queue_structure": "PER_BANK",
+        "cmd_queue_size": 1,
+        "trans_queue_size": 1
+      },
+      "frfcfs": {
+        "queue_structure": "PER_BANK",
+        "cmd_queue_size": 8,
+        "trans_queue_size": 32
+      }
+    }
+  },
+  "gemv_mean_2048_4096_8192": {
+    "Separate W+S": {
+      "fifo": {
+        "row_miss_pct": 43.76,
+        "achieved_bw_gbps": 1.44,
+        "pct_of_16gbps_peak": 9.0,
+        "avg_read_latency_cycles": 47.4,
+        "energy_pj_per_byte": 113.5,
+        "speedup_vs_baseline": 1.0
+      },
+      "frfcfs": {
+        "row_miss_pct": 8.63,
+        "achieved_bw_gbps": 8.385,
+        "pct_of_16gbps_peak": 52.4,
+        "avg_read_latency_cycles": 115.24,
+        "energy_pj_per_byte": 39.88,
+        "speedup_vs_baseline": 1.0
+      }
+    },
+    "Tiled Unpacked": {
+      "fifo": {
+        "row_miss_pct": 6.44,
+        "achieved_bw_gbps": 4.615,
+        "pct_of_16gbps_peak": 28.84,
+        "avg_read_latency_cycles": 21.71,
+        "energy_pj_per_byte": 47.21,
+        "speedup_vs_baseline": 3.5
+      },
+      "frfcfs": {
+        "row_miss_pct": 6.3,
+        "achieved_bw_gbps": 9.624,
+        "pct_of_16gbps_peak": 60.15,
+        "avg_read_latency_cycles": 109.15,
+        "energy_pj_per_byte": 37.41,
+        "speedup_vs_baseline": 1.14
+      }
+    },
+    "Single-Array BDL": {
+      "fifo": {
+        "row_miss_pct": 1.93,
+        "achieved_bw_gbps": 6.342,
+        "pct_of_16gbps_peak": 39.64,
+        "avg_read_latency_cycles": 19.12,
+        "energy_pj_per_byte": 38.79,
+        "speedup_vs_baseline": 5.18
+      },
+      "frfcfs": {
+        "row_miss_pct": 1.91,
+        "achieved_bw_gbps": 12.107,
+        "pct_of_16gbps_peak": 75.67,
+        "avg_read_latency_cycles": 76.79,
+        "energy_pj_per_byte": 32.74,
+        "speedup_vs_baseline": 1.55
+      }
+    },
+    "Coupled Hyperblocking": {
+      "fifo": {
+        "row_miss_pct": 1.73,
+        "achieved_bw_gbps": 12.596,
+        "pct_of_16gbps_peak": 78.73,
+        "avg_read_latency_cycles": 19.63,
+        "energy_pj_per_byte": 32.42,
+        "speedup_vs_baseline": 10.29
+      },
+      "frfcfs": {
+        "row_miss_pct": 1.95,
+        "achieved_bw_gbps": 14.558,
+        "pct_of_16gbps_peak": 90.99,
+        "avg_read_latency_cycles": 89.24,
+        "energy_pj_per_byte": 31.65,
+        "speedup_vs_baseline": 1.86
+      }
+    }
+  },
+  "gemv_by_dimension": {
+    "D=2048": {
+      "Separate W+S": {
+        "fifo": {
+          "exact_cycles": 1869734,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 222842,
+          "row_miss_pct": 14.99,
+          "num_act_cmds": 39522,
+          "num_pre_cmds": 39515,
+          "num_ref_cmds": 479,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 2.243,
+          "pct_of_16gbps_peak": 14.02,
+          "avg_read_latency_cycles": 30.25,
+          "energy_pj_per_byte": 68.73,
+          "speedup_vs_baseline": 1.0
+        },
+        "frfcfs": {
+          "exact_cycles": 374959,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 253098,
+          "row_miss_pct": 3.45,
+          "num_act_cmds": 9134,
+          "num_pre_cmds": 9127,
+          "num_ref_cmds": 96,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 11.186,
+          "pct_of_16gbps_peak": 69.91,
+          "avg_read_latency_cycles": 87.43,
+          "energy_pj_per_byte": 34.11,
+          "speedup_vs_baseline": 1.0
+        }
+      },
+      "Tiled Unpacked": {
+        "fifo": {
+          "exact_cycles": 723856,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 253462,
+          "row_miss_pct": 3.31,
+          "num_act_cmds": 8701,
+          "num_pre_cmds": 8687,
+          "num_ref_cmds": 185,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 5.794,
+          "pct_of_16gbps_peak": 36.21,
+          "avg_read_latency_cycles": 19.8,
+          "energy_pj_per_byte": 40.7,
+          "speedup_vs_baseline": 2.58
+        },
+        "frfcfs": {
+          "exact_cycles": 337821,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 253954,
+          "row_miss_pct": 3.12,
+          "num_act_cmds": 8236,
+          "num_pre_cmds": 8220,
+          "num_ref_cmds": 86,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 12.416,
+          "pct_of_16gbps_peak": 77.6,
+          "avg_read_latency_cycles": 85.82,
+          "energy_pj_per_byte": 33.21,
+          "speedup_vs_baseline": 1.11
+        }
+      },
+      "Single-Array BDL": {
+        "fifo": {
+          "exact_cycles": 661357,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 257072,
+          "row_miss_pct": 1.93,
+          "num_act_cmds": 5086,
+          "num_pre_cmds": 5074,
+          "num_ref_cmds": 169,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 6.342,
+          "pct_of_16gbps_peak": 39.64,
+          "avg_read_latency_cycles": 19.12,
+          "energy_pj_per_byte": 38.79,
+          "speedup_vs_baseline": 2.83
+        },
+        "frfcfs": {
+          "exact_cycles": 346441,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 257150,
+          "row_miss_pct": 1.91,
+          "num_act_cmds": 5006,
+          "num_pre_cmds": 4990,
+          "num_ref_cmds": 88,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 12.107,
+          "pct_of_16gbps_peak": 75.67,
+          "avg_read_latency_cycles": 76.79,
+          "energy_pj_per_byte": 32.74,
+          "speedup_vs_baseline": 1.08
+        }
+      },
+      "Coupled Hyperblocking": {
+        "fifo": {
+          "exact_cycles": 332984,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 257620,
+          "row_miss_pct": 1.73,
+          "num_act_cmds": 4682,
+          "num_pre_cmds": 4666,
+          "num_ref_cmds": 85,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 12.596,
+          "pct_of_16gbps_peak": 78.73,
+          "avg_read_latency_cycles": 19.63,
+          "energy_pj_per_byte": 32.42,
+          "speedup_vs_baseline": 5.62
+        },
+        "frfcfs": {
+          "exact_cycles": 288104,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 257024,
+          "row_miss_pct": 1.95,
+          "num_act_cmds": 5176,
+          "num_pre_cmds": 5160,
+          "num_ref_cmds": 73,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 14.558,
+          "pct_of_16gbps_peak": 90.99,
+          "avg_read_latency_cycles": 89.24,
+          "energy_pj_per_byte": 31.65,
+          "speedup_vs_baseline": 1.3
+        }
+      }
+    },
+    "D=4096": {
+      "Separate W+S": {
+        "fifo": {
+          "exact_cycles": 3362975,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 188444,
+          "row_miss_pct": 28.11,
+          "num_act_cmds": 74095,
+          "num_pre_cmds": 74088,
+          "num_ref_cmds": 862,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 1.247,
+          "pct_of_16gbps_peak": 7.8,
+          "avg_read_latency_cycles": 41.64,
+          "energy_pj_per_byte": 104.15,
+          "speedup_vs_baseline": 1.0
+        },
+        "frfcfs": {
+          "exact_cycles": 516498,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 248340,
+          "row_miss_pct": 5.27,
+          "num_act_cmds": 13867,
+          "num_pre_cmds": 13859,
+          "num_ref_cmds": 132,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 8.121,
+          "pct_of_16gbps_peak": 50.75,
+          "avg_read_latency_cycles": 107.18,
+          "energy_pj_per_byte": 37.75,
+          "speedup_vs_baseline": 1.0
+        }
+      },
+      "Tiled Unpacked": {
+        "fifo": {
+          "exact_cycles": 839452,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 249736,
+          "row_miss_pct": 4.73,
+          "num_act_cmds": 12437,
+          "num_pre_cmds": 12430,
+          "num_ref_cmds": 215,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 4.996,
+          "pct_of_16gbps_peak": 31.23,
+          "avg_read_latency_cycles": 20.63,
+          "energy_pj_per_byte": 43.65,
+          "speedup_vs_baseline": 4.01
+        },
+        "frfcfs": {
+          "exact_cycles": 415383,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 250311,
+          "row_miss_pct": 4.51,
+          "num_act_cmds": 11896,
+          "num_pre_cmds": 11882,
+          "num_ref_cmds": 106,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 10.097,
+          "pct_of_16gbps_peak": 63.11,
+          "avg_read_latency_cycles": 95.89,
+          "energy_pj_per_byte": 35.42,
+          "speedup_vs_baseline": 1.24
+        }
+      },
+      "Single-Array BDL": {
+        "fifo": {
+          "exact_cycles": 661357,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 257072,
+          "row_miss_pct": 1.93,
+          "num_act_cmds": 5086,
+          "num_pre_cmds": 5074,
+          "num_ref_cmds": 169,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 6.342,
+          "pct_of_16gbps_peak": 39.64,
+          "avg_read_latency_cycles": 19.12,
+          "energy_pj_per_byte": 38.79,
+          "speedup_vs_baseline": 5.08
+        },
+        "frfcfs": {
+          "exact_cycles": 346441,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 257150,
+          "row_miss_pct": 1.91,
+          "num_act_cmds": 5006,
+          "num_pre_cmds": 4990,
+          "num_ref_cmds": 88,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 12.107,
+          "pct_of_16gbps_peak": 75.67,
+          "avg_read_latency_cycles": 76.79,
+          "energy_pj_per_byte": 32.74,
+          "speedup_vs_baseline": 1.49
+        }
+      },
+      "Coupled Hyperblocking": {
+        "fifo": {
+          "exact_cycles": 332984,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 257620,
+          "row_miss_pct": 1.73,
+          "num_act_cmds": 4682,
+          "num_pre_cmds": 4666,
+          "num_ref_cmds": 85,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 12.596,
+          "pct_of_16gbps_peak": 78.73,
+          "avg_read_latency_cycles": 19.63,
+          "energy_pj_per_byte": 32.42,
+          "speedup_vs_baseline": 10.1
+        },
+        "frfcfs": {
+          "exact_cycles": 288104,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 257024,
+          "row_miss_pct": 1.95,
+          "num_act_cmds": 5176,
+          "num_pre_cmds": 5160,
+          "num_ref_cmds": 73,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 14.558,
+          "pct_of_16gbps_peak": 90.99,
+          "avg_read_latency_cycles": 89.24,
+          "energy_pj_per_byte": 31.65,
+          "speedup_vs_baseline": 1.79
+        }
+      }
+    },
+    "D=8192": {
+      "Separate W+S": {
+        "fifo": {
+          "exact_cycles": 5049383,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 30975,
+          "row_miss_pct": 88.18,
+          "num_act_cmds": 232054,
+          "num_pre_cmds": 232050,
+          "num_ref_cmds": 1294,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 0.831,
+          "pct_of_16gbps_peak": 5.19,
+          "avg_read_latency_cycles": 70.32,
+          "energy_pj_per_byte": 167.63,
+          "speedup_vs_baseline": 1.0
+        },
+        "frfcfs": {
+          "exact_cycles": 717147,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 217102,
+          "row_miss_pct": 17.18,
+          "num_act_cmds": 45219,
+          "num_pre_cmds": 45210,
+          "num_ref_cmds": 183,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 5.849,
+          "pct_of_16gbps_peak": 36.55,
+          "avg_read_latency_cycles": 151.12,
+          "energy_pj_per_byte": 47.78,
+          "speedup_vs_baseline": 1.0
+        }
+      },
+      "Tiled Unpacked": {
+        "fifo": {
+          "exact_cycles": 1373197,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 232541,
+          "row_miss_pct": 11.29,
+          "num_act_cmds": 29700,
+          "num_pre_cmds": 29697,
+          "num_ref_cmds": 352,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 3.054,
+          "pct_of_16gbps_peak": 19.09,
+          "avg_read_latency_cycles": 24.71,
+          "energy_pj_per_byte": 57.28,
+          "speedup_vs_baseline": 3.68
+        },
+        "frfcfs": {
+          "exact_cycles": 659575,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 232617,
+          "row_miss_pct": 11.26,
+          "num_act_cmds": 29646,
+          "num_pre_cmds": 29645,
+          "num_ref_cmds": 169,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 6.359,
+          "pct_of_16gbps_peak": 39.74,
+          "avg_read_latency_cycles": 145.73,
+          "energy_pj_per_byte": 43.61,
+          "speedup_vs_baseline": 1.09
+        }
+      },
+      "Single-Array BDL": {
+        "fifo": {
+          "exact_cycles": 661357,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 257072,
+          "row_miss_pct": 1.93,
+          "num_act_cmds": 5086,
+          "num_pre_cmds": 5074,
+          "num_ref_cmds": 169,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 6.342,
+          "pct_of_16gbps_peak": 39.64,
+          "avg_read_latency_cycles": 19.12,
+          "energy_pj_per_byte": 38.79,
+          "speedup_vs_baseline": 7.63
+        },
+        "frfcfs": {
+          "exact_cycles": 346441,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 257150,
+          "row_miss_pct": 1.91,
+          "num_act_cmds": 5006,
+          "num_pre_cmds": 4990,
+          "num_ref_cmds": 88,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 12.107,
+          "pct_of_16gbps_peak": 75.67,
+          "avg_read_latency_cycles": 76.79,
+          "energy_pj_per_byte": 32.74,
+          "speedup_vs_baseline": 2.07
+        }
+      },
+      "Coupled Hyperblocking": {
+        "fifo": {
+          "exact_cycles": 332984,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 257620,
+          "row_miss_pct": 1.73,
+          "num_act_cmds": 4682,
+          "num_pre_cmds": 4666,
+          "num_ref_cmds": 85,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 12.596,
+          "pct_of_16gbps_peak": 78.73,
+          "avg_read_latency_cycles": 19.63,
+          "energy_pj_per_byte": 32.42,
+          "speedup_vs_baseline": 15.16
+        },
+        "frfcfs": {
+          "exact_cycles": 288104,
+          "num_read_cmds": 262144,
+          "num_read_row_hits": 257024,
+          "row_miss_pct": 1.95,
+          "num_act_cmds": 5176,
+          "num_pre_cmds": 5160,
+          "num_ref_cmds": 73,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 14.558,
+          "pct_of_16gbps_peak": 90.99,
+          "avg_read_latency_cycles": 89.24,
+          "energy_pj_per_byte": 31.65,
+          "speedup_vs_baseline": 2.49
+        }
+      }
+    }
+  },
+  "paged_kv_cache_L4096": {
+    "Contiguous Strided KV": {
+      "fifo": {
+        "exact_cycles": 25558947,
+        "num_read_cmds": 524288,
+        "num_read_row_hits": 0,
+        "row_miss_pct": 100.0,
+        "num_act_cmds": 524288,
+        "num_pre_cmds": 524286,
+        "num_ref_cmds": 6553,
+        "num_refb_cmds": 0,
+        "achieved_bw_gbps": 0.328,
+        "pct_of_16gbps_peak": 2.05,
+        "avg_read_latency_cycles": 112.97,
+        "energy_pj_per_byte": 318.39,
+        "speedup_vs_baseline": 1.0
+      },
+      "frfcfs": {
+        "exact_cycles": 827706,
+        "num_read_cmds": 524288,
+        "num_read_row_hits": 457967,
+        "row_miss_pct": 12.65,
+        "num_act_cmds": 66574,
+        "num_pre_cmds": 66566,
+        "num_ref_cmds": 212,
+        "num_refb_cmds": 0,
+        "achieved_bw_gbps": 10.135,
+        "pct_of_16gbps_peak": 63.34,
+        "avg_read_latency_cycles": 106.07,
+        "energy_pj_per_byte": 39.62,
+        "speedup_vs_baseline": 1.0
+      }
+    },
+    "Naive PagedAttention": {
+      "fifo": {
+        "exact_cycles": 8175157,
+        "num_read_cmds": 524288,
+        "num_read_row_hits": 375064,
+        "row_miss_pct": 28.46,
+        "num_act_cmds": 149807,
+        "num_pre_cmds": 149803,
+        "num_ref_cmds": 2096,
+        "num_refb_cmds": 0,
+        "achieved_bw_gbps": 1.026,
+        "pct_of_16gbps_peak": 6.41,
+        "avg_read_latency_cycles": 45.83,
+        "energy_pj_per_byte": 115.26,
+        "speedup_vs_baseline": 3.13
+      },
+      "frfcfs": {
+        "exact_cycles": 1064365,
+        "num_read_cmds": 524288,
+        "num_read_row_hits": 506802,
+        "row_miss_pct": 3.34,
+        "num_act_cmds": 17583,
+        "num_pre_cmds": 17574,
+        "num_ref_cmds": 272,
+        "num_refb_cmds": 0,
+        "achieved_bw_gbps": 7.881,
+        "pct_of_16gbps_peak": 49.26,
+        "avg_read_latency_cycles": 109.16,
+        "energy_pj_per_byte": 37.04,
+        "speedup_vs_baseline": 0.78
+      }
+    },
+    "Bank-Partitioned KV Hyperblocking": {
+      "fifo": {
+        "exact_cycles": 640345,
+        "num_read_cmds": 524288,
+        "num_read_row_hits": 513648,
+        "row_miss_pct": 2.03,
+        "num_act_cmds": 10656,
+        "num_pre_cmds": 10640,
+        "num_ref_cmds": 164,
+        "num_refb_cmds": 0,
+        "achieved_bw_gbps": 13.1,
+        "pct_of_16gbps_peak": 81.88,
+        "avg_read_latency_cycles": 20.07,
+        "energy_pj_per_byte": 32.31,
+        "speedup_vs_baseline": 39.91
+      },
+      "frfcfs": {
+        "exact_cycles": 575782,
+        "num_read_cmds": 524288,
+        "num_read_row_hits": 513968,
+        "row_miss_pct": 1.97,
+        "num_act_cmds": 10415,
+        "num_pre_cmds": 10399,
+        "num_ref_cmds": 147,
+        "num_refb_cmds": 0,
+        "achieved_bw_gbps": 14.569,
+        "pct_of_16gbps_peak": 91.06,
+        "avg_read_latency_cycles": 90.3,
+        "energy_pj_per_byte": 31.66,
+        "speedup_vs_baseline": 1.44
+      }
+    }
+  }
+}
