@@ -64,6 +64,12 @@ __host__ __device__ __forceinline__ int swizzle_f_bits(int k, int m) {
   return (((k >> 2) & 7) ^ ((m >> 5) & 1)) << 2;
 }
 
+// Pre-folds the m-dependent bit-5 XOR term of Eq. (10):
+//   smem_idx_swizzled(k, m, ld) == k * ld + (pre_swizzle_m(m) ^ (k & 28))
+__host__ __device__ __forceinline__ int pre_swizzle_m(int m) {
+  return m ^ (((m >> 5) & 1) << 2);
+}
+
 __host__ __device__ __forceinline__ int smem_idx_swizzled(int k, int m, int ld = 128) {
   return k * ld + (m ^ swizzle_f_bits(k, m));
 }
@@ -163,6 +169,7 @@ int main() {
       assert((sw & 3) == 0 && "GF(2) swizzle must preserve bits [0..1] (16 B alignment)");
       int idx = hb::smem_idx_swizzled(k, m, 128);
       assert(idx >= 0 && idx < 4096);
+      assert(k * 128 + (hb::pre_swizzle_m(m) ^ (k & 28)) == idx);
       seen[idx]++;
       // Involution check
       int k2 = idx >> 7;
@@ -416,34 +423,59 @@ __global__ void exp1a_smem_cycles_kernel(unsigned long long* out_cycles, float* 
   }
   __syncwarp();
 
-  // 1. Measure transposed A_stage stores: lane writes k = 4*k4 + q, m = m_loc + m_blk
+  // Precompute loop-invariant store values & bank-swizzled m columns
+  const float vals[4] = {
+      acc + 0.0001f,
+      acc + 0.0002f,
+      acc + 0.0003f,
+      acc + 0.0004f,
+  };
+  int m_col[4];
+  #pragma unroll
+  for (int p = 0; p < 4; ++p) {
+    int m = p * 32 + m_loc;
+    m_col[p] = (SCHEME >= 3) ? (hb::pre_swizzle_m(m) ^ (k4 << 2)) : m;
+  }
+
+  // 1. Measure transposed A_stage stores: 16 back-to-back stores per iteration
   unsigned long long t0 = clock64();
   for (int it = 0; it < reps; ++it) {
-    int q = it & 3;
-    int k = 4 * k4 + q;
-    int m = m_loc + (((it >> 2) & 3) * 32);
-    int off = (SCHEME >= 3) ? (k * ld + (m ^ hb::swizzle_f_bits(k, m))) : (k * ld + m);
-    st_shared_f32(&smem[off], acc + static_cast<float>(it & 7) * 0.0001f);
+    #pragma unroll
+    for (int p = 0; p < 4; ++p) {
+      #pragma unroll
+      for (int q = 0; q < 4; ++q) {
+        st_shared_f32(&smem[(4 * k4 + q) * ld + m_col[p]], vals[q]);
+      }
+    }
   }
   __syncwarp();
   unsigned long long t1 = clock64();
 
-  // 2. Measure A_frag loads: 8 * lm + chunk_j*4 (16 B v4 except Odd-Pad ld=129 scalar fallback)
+  // Precompute loop-invariant base m-column for fragment loads
+  const int m_base = 8 * lm;
+  const int m_swz = hb::pre_swizzle_m(m_base);
+
+  // 2. Measure A_frag loads: 32 fragment loads across k=0..31 per iteration
   unsigned long long t2 = clock64();
   for (int it = 0; it < reps; ++it) {
-    int k = it & 31;
-    int m_base = 8 * lm + ((it & 1) * 4);
-    if constexpr (SCHEME == 1) {
-      int base = k * ld + m_base;
-      float f0 = ld_shared_f32(&smem[base + 0]);
-      float f1 = ld_shared_f32(&smem[base + 1]);
-      float f2 = ld_shared_f32(&smem[base + 2]);
-      float f3 = ld_shared_f32(&smem[base + 3]);
-      acc += (f0 + f1 + f2 + f3) * 0.01f;
-    } else {
-      int off = (SCHEME >= 3) ? (k * ld + (m_base ^ hb::swizzle_f_bits(k, m_base))) : (k * ld + m_base);
-      float4 v = ld_shared_v4(reinterpret_cast<const float4*>(&smem[off]));
-      acc += (v.x + v.y + v.z + v.w) * 0.01f;
+    #pragma unroll
+    for (int kg = 0; kg < 8; ++kg) {
+      const int col = (SCHEME >= 3) ? (m_swz ^ (kg << 2)) : m_base;
+      #pragma unroll
+      for (int q = 0; q < 4; ++q) {
+        const int k = 4 * kg + q;
+        if constexpr (SCHEME == 1) {
+          int base = k * ld + m_base;
+          float f0 = ld_shared_f32(&smem[base + 0]);
+          float f1 = ld_shared_f32(&smem[base + 1]);
+          float f2 = ld_shared_f32(&smem[base + 2]);
+          float f3 = ld_shared_f32(&smem[base + 3]);
+          acc += (f0 + f1) + (f2 + f3);
+        } else {
+          float4 v = ld_shared_v4(reinterpret_cast<const float4*>(&smem[k * ld + col]));
+          acc += (v.x + v.y) + (v.z + v.w);
+        }
+      }
     }
   }
   __syncwarp();
@@ -498,7 +530,9 @@ __global__ void exp1b_concurrent_3stage_kernel(const float4* __restrict__ g_in,
 
     if (warp < 2) {
       // Producer: 2 warps filling stage (s+1)%3 with 16 B aligned writes
-      int sub = warp * 32 + lane;
+      const int sub = warp * 32 + lane;
+      const int base_prod = s_prod * 4096;
+      const int rot_prod = s_prod * SHIFT_WORDS;
       #pragma unroll
       for (int c = 0; c < 4; ++c) {
         int chunk_id = c * 64 + sub;  // 0..255 (out of 1024 float4 chunks per stage)
@@ -506,7 +540,8 @@ __global__ void exp1b_concurrent_3stage_kernel(const float4* __restrict__ g_in,
         int k = word_raw >> 7;
         int m = word_raw & 127;
         int sw_word = USE_SWIZZLE ? hb::smem_idx_swizzled(k, m, 128) : word_raw;
-        int dst_word = hb::smem_idx_stage_rot(s_prod, sw_word, SHIFT_WORDS);
+        int dst_word = (SHIFT_WORDS == 0) ? (base_prod + sw_word)
+                                          : (base_prod + ((sw_word + rot_prod) & 4095));
         const float4* src_ptr = &g_in[(step & 3) * 256 + chunk_id];
 #if __CUDA_ARCH__ >= 800
         cp_async_16B(&smem[dst_word], src_ptr);
@@ -521,13 +556,17 @@ __global__ void exp1b_concurrent_3stage_kernel(const float4* __restrict__ g_in,
 #endif
     } else if (warp < 6) {
       // Consumer: 4 warps reading stage s%3 via float4 loads (identical tile phase overlap)
-      int local_tid = (warp - 2) * 32 + lane;
+      const int local_tid = (warp - 2) * 32 + lane;
+      const int base_cons = s_cons * 4096;
+      const int rot_cons = s_cons * SHIFT_WORDS;
+      #pragma unroll
       for (int c = 0; c < 4; ++c) {
         int chunk_id = ((c * 128 + local_tid) * 4) & 4095;
         int k = chunk_id >> 7;
         int m = chunk_id & 127;
         int sw_word = USE_SWIZZLE ? hb::smem_idx_swizzled(k, m, 128) : chunk_id;
-        int src_word = hb::smem_idx_stage_rot(s_cons, sw_word, SHIFT_WORDS);
+        int src_word = (SHIFT_WORDS == 0) ? (base_cons + sw_word)
+                                          : (base_cons + ((sw_word + rot_cons) & 4095));
         float4 v = ld_shared_v4(reinterpret_cast<const float4*>(&smem[src_word]));
         acc.x += v.x;
         acc.y += v.y;
@@ -536,14 +575,18 @@ __global__ void exp1b_concurrent_3stage_kernel(const float4* __restrict__ g_in,
       }
     } else {
       // Epilogue: 2 warps writing 16 B fragments into stage (s+2)%3
-      int sub = (warp - 6) * 32 + lane;
+      const int sub = (warp - 6) * 32 + lane;
+      const int base_epil = s_epil * 4096;
+      const int rot_epil = s_epil * SHIFT_WORDS;
+      #pragma unroll
       for (int c = 0; c < 4; ++c) {
         int chunk_id = c * 64 + sub;
         int word_raw = (chunk_id * 4 + 2048) & 4095;
         int k = word_raw >> 7;
         int m = word_raw & 127;
         int sw_word = USE_SWIZZLE ? hb::smem_idx_swizzled(k, m, 128) : word_raw;
-        int dst_word = hb::smem_idx_stage_rot(s_epil, sw_word, SHIFT_WORDS);
+        int dst_word = (SHIFT_WORDS == 0) ? (base_epil + sw_word)
+                                          : (base_epil + ((sw_word + rot_epil) & 4095));
         st_shared_v4(reinterpret_cast<float4*>(&smem[dst_word]),
                      make_float4(acc.x * 0.001f + 1.0f, acc.y * 0.001f, acc.z * 0.001f, acc.w * 0.001f));
       }
@@ -610,6 +653,16 @@ __global__ void fp32_gemm_128x128_kernel(const float* __restrict__ A,
   const int b_load_k = tid >> 5;            // 0..7
   const int b_load_n = (tid & 31) << 2;     // 0,4,...,124
 
+  // Hoist loop-invariant GF(2) m/n-XOR coordinates outside the kt & k loops
+  const int wm_off = warp_m * 64 + lm * 8;
+  const int wn_off = warp_n * 32 + ln * 8;
+  const int wm_swz0 = hb::pre_swizzle_m(wm_off);
+  const int wm_swz1 = hb::pre_swizzle_m(wm_off + 4);
+  const int wn_swz0 = hb::pre_swizzle_m(wn_off);
+  const int wn_swz1 = hb::pre_swizzle_m(wn_off + 4);
+  const int a_k_xor = ((a_load_k >> 2) & 7) << 2;
+  const int b_n_swz = hb::pre_swizzle_m(b_load_n);
+
   for (int kt = 0; kt < num_k_tiles; ++kt) {
     const int k0 = kt * BK;
 
@@ -623,12 +676,11 @@ __global__ void fp32_gemm_128x128_kernel(const float* __restrict__ A,
         int m_loc = p * 32 + a_load_row0;
         float4 v = Ap_tile[m_loc * 8 + (tid & 7)];
         int k = a_load_k;
+        int m_col = (SCHEME >= 3) ? (hb::pre_swizzle_m(m_loc) ^ a_k_xor) : m_loc;
         float vals[4] = {v.x, v.y, v.z, v.w};
         #pragma unroll
         for (int q = 0; q < 4; ++q) {
-          int off = (SCHEME >= 3) ? ((k + q) * LD + (m_loc ^ hb::swizzle_f_bits(k + q, m_loc)))
-                                  : ((k + q) * LD + m_loc);
-          st_shared_f32(&As[off], vals[q]);
+          st_shared_f32(&As[(k + q) * LD + m_col], vals[q]);
         }
       }
     } else {
@@ -647,12 +699,11 @@ __global__ void fp32_gemm_128x128_kernel(const float* __restrict__ A,
           v.w = (gk + 3 < N) ? A[static_cast<size_t>(gm) * N + gk + 3] : 0.f;
         }
         int k = a_load_k;
+        int m_col = (SCHEME >= 3) ? (hb::pre_swizzle_m(m_loc) ^ a_k_xor) : m_loc;
         float vals[4] = {v.x, v.y, v.z, v.w};
         #pragma unroll
         for (int q = 0; q < 4; ++q) {
-          int off = (SCHEME >= 3) ? ((k + q) * LD + (m_loc ^ hb::swizzle_f_bits(k + q, m_loc)))
-                                  : ((k + q) * LD + m_loc);
-          st_shared_f32(&As[off], vals[q]);
+          st_shared_f32(&As[(k + q) * LD + m_col], vals[q]);
         }
       }
     }
@@ -673,7 +724,7 @@ __global__ void fp32_gemm_128x128_kernel(const float* __restrict__ A,
           st_shared_f32(&Bs[off + 2], v.z);
           st_shared_f32(&Bs[off + 3], v.w);
         } else {
-          int off = (SCHEME >= 3) ? (k * LD + (n ^ hb::swizzle_f_bits(k, n))) : (k * LD + n);
+          int off = (SCHEME >= 3) ? (k * LD + (b_n_swz ^ (k & 28))) : (k * LD + n);
           st_shared_v4(reinterpret_cast<float4*>(&Bs[off]), v);
         }
       }
@@ -700,49 +751,52 @@ __global__ void fp32_gemm_128x128_kernel(const float* __restrict__ A,
           st_shared_f32(&Bs[off + 2], v.z);
           st_shared_f32(&Bs[off + 3], v.w);
         } else {
-          int off = (SCHEME >= 3) ? (k * LD + (n ^ hb::swizzle_f_bits(k, n))) : (k * LD + n);
+          int off = (SCHEME >= 3) ? (k * LD + (b_n_swz ^ (k & 28))) : (k * LD + n);
           st_shared_v4(reinterpret_cast<float4*>(&Bs[off]), v);
         }
       }
     }
     __syncthreads();
 
-    // 3. Inner K-loop: 8x8 outer product per thread (exact A_frag / B_frag offsets)
-    const int wm_off = warp_m * 64 + lm * 8;
-    const int wn_off = warp_n * 32 + ln * 8;
-
+    // 3. Inner K-loop: 8x8 outer product per thread (kg=0..7 x q=0..3 constant offsets)
     #pragma unroll
-    for (int k = 0; k < BK; ++k) {
-      float a_reg[8];
-      float b_reg[8];
-      if constexpr (SCHEME == 1) {
-        int base_a = k * LD + wm_off;
-        int base_b = k * LD + wn_off;
-        #pragma unroll
-        for (int u = 0; u < 8; ++u) {
-          a_reg[u] = ld_shared_f32(&As[base_a + u]);
-          b_reg[u] = ld_shared_f32(&Bs[base_b + u]);
-        }
-      } else {
-        int a0 = (SCHEME >= 3) ? (k * LD + (wm_off ^ hb::swizzle_f_bits(k, wm_off))) : (k * LD + wm_off);
-        int a1 = (SCHEME >= 3) ? (k * LD + ((wm_off + 4) ^ hb::swizzle_f_bits(k, wm_off + 4))) : (k * LD + wm_off + 4);
-        int b0 = (SCHEME >= 3) ? (k * LD + (wn_off ^ hb::swizzle_f_bits(k, wn_off))) : (k * LD + wn_off);
-        int b1 = (SCHEME >= 3) ? (k * LD + ((wn_off + 4) ^ hb::swizzle_f_bits(k, wn_off + 4))) : (k * LD + wn_off + 4);
-        float4 va0 = ld_shared_v4(reinterpret_cast<const float4*>(&As[a0]));
-        float4 va1 = ld_shared_v4(reinterpret_cast<const float4*>(&As[a1]));
-        float4 vb0 = ld_shared_v4(reinterpret_cast<const float4*>(&Bs[b0]));
-        float4 vb1 = ld_shared_v4(reinterpret_cast<const float4*>(&Bs[b1]));
-        a_reg[0] = va0.x; a_reg[1] = va0.y; a_reg[2] = va0.z; a_reg[3] = va0.w;
-        a_reg[4] = va1.x; a_reg[5] = va1.y; a_reg[6] = va1.z; a_reg[7] = va1.w;
-        b_reg[0] = vb0.x; b_reg[1] = vb0.y; b_reg[2] = vb0.z; b_reg[3] = vb0.w;
-        b_reg[4] = vb1.x; b_reg[5] = vb1.y; b_reg[6] = vb1.z; b_reg[7] = vb1.w;
-      }
+    for (int kg = 0; kg < 8; ++kg) {
+      const int k_xor = kg << 2;
+      const int a0_col = (SCHEME >= 3) ? (wm_swz0 ^ k_xor) : wm_off;
+      const int a1_col = (SCHEME >= 3) ? (wm_swz1 ^ k_xor) : (wm_off + 4);
+      const int b0_col = (SCHEME >= 3) ? (wn_swz0 ^ k_xor) : wn_off;
+      const int b1_col = (SCHEME >= 3) ? (wn_swz1 ^ k_xor) : (wn_off + 4);
 
       #pragma unroll
-      for (int i = 0; i < 8; ++i) {
+      for (int q = 0; q < 4; ++q) {
+        const int k = 4 * kg + q;
+        float a_reg[8];
+        float b_reg[8];
+        if constexpr (SCHEME == 1) {
+          int base_a = k * LD + wm_off;
+          int base_b = k * LD + wn_off;
+          #pragma unroll
+          for (int u = 0; u < 8; ++u) {
+            a_reg[u] = ld_shared_f32(&As[base_a + u]);
+            b_reg[u] = ld_shared_f32(&Bs[base_b + u]);
+          }
+        } else {
+          float4 va0 = ld_shared_v4(reinterpret_cast<const float4*>(&As[k * LD + a0_col]));
+          float4 va1 = ld_shared_v4(reinterpret_cast<const float4*>(&As[k * LD + a1_col]));
+          float4 vb0 = ld_shared_v4(reinterpret_cast<const float4*>(&Bs[k * LD + b0_col]));
+          float4 vb1 = ld_shared_v4(reinterpret_cast<const float4*>(&Bs[k * LD + b1_col]));
+          a_reg[0] = va0.x; a_reg[1] = va0.y; a_reg[2] = va0.z; a_reg[3] = va0.w;
+          a_reg[4] = va1.x; a_reg[5] = va1.y; a_reg[6] = va1.z; a_reg[7] = va1.w;
+          b_reg[0] = vb0.x; b_reg[1] = vb0.y; b_reg[2] = vb0.z; b_reg[3] = vb0.w;
+          b_reg[4] = vb1.x; b_reg[5] = vb1.y; b_reg[6] = vb1.z; b_reg[7] = vb1.w;
+        }
+
         #pragma unroll
-        for (int j = 0; j < 8; ++j) {
-          acc[i][j] = fmaf(a_reg[i], b_reg[j], acc[i][j]);
+        for (int i = 0; i < 8; ++i) {
+          #pragma unroll
+          for (int j = 0; j < 8; ++j) {
+            acc[i][j] = fmaf(a_reg[i], b_reg[j], acc[i][j]);
+          }
         }
       }
     }
@@ -750,8 +804,6 @@ __global__ void fp32_gemm_128x128_kernel(const float* __restrict__ A,
   }
 
   // Write C output
-  const int wm_off = warp_m * 64 + lm * 8;
-  const int wn_off = warp_n * 32 + ln * 8;
   #pragma unroll
   for (int i = 0; i < 8; ++i) {
     int gm = row0 + wm_off + i;
@@ -1100,10 +1152,22 @@ __global__ void moe_rect_gemm_kernel(const float* __restrict__ A,
     for (int j = 0; j < RN; ++j)
       acc[i][j] = 0.0f;
 
+  // Hoist loop-invariant GF(2) m/n-XOR coordinates outside the kt & k loops
+  const int a_row0 = tid >> 3;
+  const int a_k = (tid & 7) << 2;
+  const int a_k_xor = ((a_k >> 2) & 7) << 2;
+  constexpr int b_n_mask = (BN == 128) ? 31 : 15;
+  const int b_n = (tid & b_n_mask) << 2;
+  const int b_n_swz = hb::pre_swizzle_m(b_n);
+  const int wm_off = warp_m * (BM / 2) + lm * RM;
+  const int wn_off = warp_n * (BN / 4) + ln * RN;
+  const int wm_swz0 = hb::pre_swizzle_m(wm_off);
+  const int wm_swz1 = hb::pre_swizzle_m(wm_off + 4);
+  const int wn_swz0 = hb::pre_swizzle_m(wn_off);
+  const int wn_swz1 = hb::pre_swizzle_m(wn_off + 4);
+
   for (int kt = 0; kt < K; kt += BK) {
     // Load BM x 32 A into transposed As[k][m]
-    const int a_row0 = tid >> 3;
-    const int a_k = (tid & 7) << 2;
     #pragma unroll
     for (int p = 0; p < BM / 32; ++p) {
       int m_loc = p * 32 + a_row0;
@@ -1111,70 +1175,75 @@ __global__ void moe_rect_gemm_kernel(const float* __restrict__ A,
       if (row0 + m_loc < M_e) {
         v = *reinterpret_cast<const float4*>(&A[static_cast<size_t>(row0 + m_loc) * K + kt + a_k]);
       }
-      As[(a_k + 0) * 128 + (m_loc ^ hb::swizzle_f_bits(a_k + 0, m_loc))] = v.x;
-      As[(a_k + 1) * 128 + (m_loc ^ hb::swizzle_f_bits(a_k + 1, m_loc))] = v.y;
-      As[(a_k + 2) * 128 + (m_loc ^ hb::swizzle_f_bits(a_k + 2, m_loc))] = v.z;
-      As[(a_k + 3) * 128 + (m_loc ^ hb::swizzle_f_bits(a_k + 3, m_loc))] = v.w;
+      int m_col = hb::pre_swizzle_m(m_loc) ^ a_k_xor;
+      As[(a_k + 0) * 128 + m_col] = v.x;
+      As[(a_k + 1) * 128 + m_col] = v.y;
+      As[(a_k + 2) * 128 + m_col] = v.z;
+      As[(a_k + 3) * 128 + m_col] = v.w;
     }
 
     // Load 32 x BN B into Bs[k][n]
     if constexpr (BN == 128) {
       const int b_k = tid >> 5;
-      const int b_n = (tid & 31) << 2;
       #pragma unroll
       for (int p = 0; p < 4; ++p) {
         int k_loc = p * 8 + b_k;
         float4 v = *reinterpret_cast<const float4*>(&B[static_cast<size_t>(kt + k_loc) * N + col0 + b_n]);
-        int off = k_loc * 128 + (b_n ^ hb::swizzle_f_bits(k_loc, b_n));
+        int off = k_loc * 128 + (b_n_swz ^ (k_loc & 28));
         st_shared_v4(reinterpret_cast<float4*>(&Bs[off]), v);
       }
     } else {
       const int b_k = tid >> 4;        // 0..15
-      const int b_n = (tid & 15) << 2; // 0..60
       #pragma unroll
       for (int p = 0; p < 2; ++p) {
         int k_loc = p * 16 + b_k;
         float4 v = *reinterpret_cast<const float4*>(&B[static_cast<size_t>(kt + k_loc) * N + col0 + b_n]);
-        int off = k_loc * 128 + (b_n ^ hb::swizzle_f_bits(k_loc, b_n));
+        int off = k_loc * 128 + (b_n_swz ^ (k_loc & 28));
         st_shared_v4(reinterpret_cast<float4*>(&Bs[off]), v);
       }
     }
     __syncthreads();
 
-    const int wm_off = warp_m * (BM / 2) + lm * RM;
-    const int wn_off = warp_n * (BN / 4) + ln * RN;
     #pragma unroll
-    for (int k = 0; k < BK; ++k) {
-      float ar[RM], br[RN];
-      if constexpr (RM == 8) {
-        float4 va0 = ld_shared_v4(reinterpret_cast<const float4*>(&As[k * 128 + (wm_off ^ hb::swizzle_f_bits(k, wm_off))]));
-        float4 va1 = ld_shared_v4(reinterpret_cast<const float4*>(&As[k * 128 + ((wm_off + 4) ^ hb::swizzle_f_bits(k, wm_off + 4))]));
-        ar[0] = va0.x; ar[1] = va0.y; ar[2] = va0.z; ar[3] = va0.w;
-        ar[4] = va1.x; ar[5] = va1.y; ar[6] = va1.z; ar[7] = va1.w;
-      } else {
-        float4 va0 = ld_shared_v4(reinterpret_cast<const float4*>(&As[k * 128 + (wm_off ^ hb::swizzle_f_bits(k, wm_off))]));
-        ar[0] = va0.x; ar[1] = va0.y; ar[2] = va0.z; ar[3] = va0.w;
-      }
-      if constexpr (RN == 8) {
-        float4 vb0 = ld_shared_v4(reinterpret_cast<const float4*>(&Bs[k * 128 + (wn_off ^ hb::swizzle_f_bits(k, wn_off))]));
-        float4 vb1 = ld_shared_v4(reinterpret_cast<const float4*>(&Bs[k * 128 + ((wn_off + 4) ^ hb::swizzle_f_bits(k, wn_off + 4))]));
-        br[0] = vb0.x; br[1] = vb0.y; br[2] = vb0.z; br[3] = vb0.w;
-        br[4] = vb1.x; br[5] = vb1.y; br[6] = vb1.z; br[7] = vb1.w;
-      } else {
-        float4 vb0 = ld_shared_v4(reinterpret_cast<const float4*>(&Bs[k * 128 + (wn_off ^ hb::swizzle_f_bits(k, wn_off))]));
-        br[0] = vb0.x; br[1] = vb0.y; br[2] = vb0.z; br[3] = vb0.w;
-      }
+    for (int kg = 0; kg < 8; ++kg) {
+      const int k_xor = kg << 2;
+      const int a0_col = wm_swz0 ^ k_xor;
+      const int a1_col = wm_swz1 ^ k_xor;
+      const int b0_col = wn_swz0 ^ k_xor;
+      const int b1_col = wn_swz1 ^ k_xor;
+
       #pragma unroll
-      for (int i = 0; i < RM; ++i)
+      for (int q = 0; q < 4; ++q) {
+        const int k = 4 * kg + q;
+        float ar[RM], br[RN];
+        if constexpr (RM == 8) {
+          float4 va0 = ld_shared_v4(reinterpret_cast<const float4*>(&As[k * 128 + a0_col]));
+          float4 va1 = ld_shared_v4(reinterpret_cast<const float4*>(&As[k * 128 + a1_col]));
+          ar[0] = va0.x; ar[1] = va0.y; ar[2] = va0.z; ar[3] = va0.w;
+          ar[4] = va1.x; ar[5] = va1.y; ar[6] = va1.z; ar[7] = va1.w;
+        } else {
+          float4 va0 = ld_shared_v4(reinterpret_cast<const float4*>(&As[k * 128 + a0_col]));
+          ar[0] = va0.x; ar[1] = va0.y; ar[2] = va0.z; ar[3] = va0.w;
+        }
+        if constexpr (RN == 8) {
+          float4 vb0 = ld_shared_v4(reinterpret_cast<const float4*>(&Bs[k * 128 + b0_col]));
+          float4 vb1 = ld_shared_v4(reinterpret_cast<const float4*>(&Bs[k * 128 + b1_col]));
+          br[0] = vb0.x; br[1] = vb0.y; br[2] = vb0.z; br[3] = vb0.w;
+          br[4] = vb1.x; br[5] = vb1.y; br[6] = vb1.z; br[7] = vb1.w;
+        } else {
+          float4 vb0 = ld_shared_v4(reinterpret_cast<const float4*>(&Bs[k * 128 + b0_col]));
+          br[0] = vb0.x; br[1] = vb0.y; br[2] = vb0.z; br[3] = vb0.w;
+        }
         #pragma unroll
-        for (int j = 0; j < RN; ++j)
-          acc[i][j] = fmaf(ar[i], br[j], acc[i][j]);
+        for (int i = 0; i < RM; ++i)
+          #pragma unroll
+          for (int j = 0; j < RN; ++j)
+            acc[i][j] = fmaf(ar[i], br[j], acc[i][j]);
+      }
     }
     __syncthreads();
   }
 
-  const int wm_off = warp_m * (BM / 2) + lm * RM;
-  const int wn_off = warp_n * (BN / 4) + ln * RN;
   #pragma unroll
   for (int i = 0; i < RM; ++i) {
     int gm = row0 + wm_off + i;
@@ -1246,6 +1315,33 @@ int main(int argc, char** argv) {
     return median_of(times);
   };
 
+  // GPU P0 boost-clock warm-up (>= 250 ms) before Exp 1
+  {
+    const int Nw = 1024;
+    float *d_wA = nullptr, *d_wB = nullptr, *d_wC = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_wA, static_cast<size_t>(Nw) * Nw * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&d_wB, static_cast<size_t>(Nw) * Nw * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&d_wC, static_cast<size_t>(Nw) * Nw * sizeof(float)));
+    fill_device_pattern(d_wA, static_cast<size_t>(Nw) * Nw, 0.01f);
+    fill_device_pattern(d_wB, static_cast<size_t>(Nw) * Nw, 0.01f);
+    dim3 gr_w((Nw + 127) / 128, (Nw + 127) / 128);
+    int k_tiles_w = (Nw + 31) / 32;
+    double elapsed_ms = 0.0;
+    for (int batch = 0; batch < 80 && elapsed_ms < 250.0; ++batch) {
+      CUDA_CHECK(cudaEventRecord(ev_start));
+      for (int j = 0; j < 4; ++j) {
+        fp32_gemm_128x128_kernel<0, false><<<gr_w, 256>>>(d_wA, d_wB, d_wC, Nw, k_tiles_w);
+      }
+      CUDA_CHECK(cudaEventRecord(ev_stop));
+      CUDA_CHECK(cudaEventSynchronize(ev_stop));
+      float ms = 0.f;
+      CUDA_CHECK(cudaEventElapsedTime(&ms, ev_start, ev_stop));
+      elapsed_ms += static_cast<double>(ms);
+    }
+    CUDA_CHECK(cudaDeviceSynchronize());
+    CUDA_CHECK(cudaFree(d_wA)); CUDA_CHECK(cudaFree(d_wB)); CUDA_CHECK(cudaFree(d_wC));
+  }
+
   // ---------------------------------------------------------------------------
   // Exp 1A: Single-CTA SMEM clock64() Serialization Cycles (Table 2)
   // ---------------------------------------------------------------------------
@@ -1275,7 +1371,7 @@ int main(int argc, char** argv) {
   };
   std::vector<Exp1Row> exp1_rows(5);
 
-  const int smem_reps = 256;
+  const int smem_reps = 64;
   auto run_exp1a = [&](int s) {
     std::vector<double> st_v, fr_v;
     for (int r = 0; r < 7; ++r) {
@@ -1287,8 +1383,8 @@ int main(int argc, char** argv) {
       CUDA_CHECK(cudaDeviceSynchronize());
       unsigned long long h_cyc[2]{};
       CUDA_CHECK(cudaMemcpy(h_cyc, d_cyc, sizeof(h_cyc), cudaMemcpyDeviceToHost));
-      st_v.push_back(static_cast<double>(h_cyc[0]) / smem_reps);
-      fr_v.push_back(static_cast<double>(h_cyc[1]) / smem_reps);
+      st_v.push_back(static_cast<double>(h_cyc[0]) / (smem_reps * 16.0));
+      fr_v.push_back(static_cast<double>(h_cyc[1]) / (smem_reps * 32.0));
     }
     exp1_rows[s].name = scheme_names[s];
     exp1_rows[s].waste_pct = waste_pct[s];
@@ -1400,7 +1496,7 @@ int main(int argc, char** argv) {
         else if (s == 2) fp32_gemm_128x128_kernel<2, false><<<gr, 256>>>(d_A, d_B, d_C, N, k_tiles);
         else if (s == 3) fp32_gemm_128x128_kernel<3, false><<<gr, 256>>>(d_A, d_B, d_C, N, k_tiles);
         else fp32_gemm_128x128_kernel<4, true><<<gr, 256>>>(d_Ap, d_Bp, d_C, N, k_tiles);
-      }, 2, 7);
+      }, 3, 9);
       exp1_rows[s].gemm_2048_ms = ms;
       exp1_rows[s].gemm_2048_tflops = (flops / (ms * 1.0e-3)) / 1.0e12;
     }
@@ -1661,17 +1757,21 @@ int main(int argc, char** argv) {
     }, 2, 11);
 
     int M_pad64 = ((M_e + 63) / 64) * 64;
+    int ctas_128 = ((moe_N + 127) / 128) * (M_pad128 / 128);
+    bool use_128_hb = (M_e >= 128) && (ctas_128 >= prop.multiProcessorCount);
+    int M_pad_hb = use_128_hb ? M_pad128 : M_pad64;
+
     double ms_pack = measure_ms([&]() {
-      moe_gather_pack_kernel<<<prop.multiProcessorCount * 2, 256>>>(d_Xpool, d_tok_ids, d_Xpack, M_e, M_pad64, moe_K);
+      moe_gather_pack_kernel<<<prop.multiProcessorCount * 2, 256>>>(d_Xpool, d_tok_ids, d_Xpack, M_e, M_pad_hb, moe_K);
     }, 2, 11);
     double ms_hb = measure_ms([&]() {
-      moe_gather_pack_kernel<<<prop.multiProcessorCount * 2, 256>>>(d_Xpool, d_tok_ids, d_Xpack, M_e, M_pad64, moe_K);
-      if (M_e < 128) {
-        dim3 gr_hb((moe_N + 63) / 64, (M_pad64 + 63) / 64);
-        moe_rect_gemm_kernel<64, 64><<<gr_hb, 256>>>(d_Xpack, d_Wmoe, d_Y_hb, M_e, moe_K, moe_N);
-      } else {
-        dim3 gr_hb((moe_N + 127) / 128, (M_pad128 + 127) / 128);
+      moe_gather_pack_kernel<<<prop.multiProcessorCount * 2, 256>>>(d_Xpool, d_tok_ids, d_Xpack, M_e, M_pad_hb, moe_K);
+      if (use_128_hb) {
+        dim3 gr_hb((moe_N + 127) / 128, M_pad128 / 128);
         moe_rect_gemm_kernel<128, 128><<<gr_hb, 256>>>(d_Xpack, d_Wmoe, d_Y_hb, M_e, moe_K, moe_N);
+      } else {
+        dim3 gr_hb((moe_N + 63) / 64, M_pad64 / 64);
+        moe_rect_gemm_kernel<64, 64><<<gr_hb, 256>>>(d_Xpack, d_Wmoe, d_Y_hb, M_e, moe_K, moe_N);
       }
     }, 2, 11);
 

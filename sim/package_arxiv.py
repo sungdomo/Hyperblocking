@@ -47,7 +47,8 @@ def verify_autotex(tar_path: Path) -> None:
                 ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "hyperblocking_revisited.tex"],
                 cwd=tmp,
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=False,
             )
             if proc.returncode != 0:
