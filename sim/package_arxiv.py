@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT_TAR = ROOT / "arxiv_submission.tar.gz"
 FILES = [
     "hyperblocking_revisited.tex",
+    "neurips_2025.sty",
     "hyperblocking_revisited.bbl",
     "figures/fig1_unified_contour.pdf",
     "figures/fig2_gpu_stages.pdf",

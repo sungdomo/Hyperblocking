@@ -30,8 +30,8 @@ Research archive and modernized continuation of the 1998 USC Computer Science te
 ## Repository Structure
 
 - [`original.pdf`](original.pdf) — Original 1998 USC Computer Science Technical Report (`USC-CS-98-671`).
-- [`hyperblocking_revisited.pdf`](hyperblocking_revisited.pdf) — Compiled 12-page, two-column PDF of the 2026 unified paper.
-- [`hyperblocking_revisited.tex`](hyperblocking_revisited.tex), [`hyperblocking_revisited.bbl`](hyperblocking_revisited.bbl), & [`references.bib`](references.bib) — LaTeX source, pre-compiled arXiv bibliography (`.bbl`), and BibTeX bibliography.
+- [`hyperblocking_revisited.pdf`](hyperblocking_revisited.pdf) — Compiled 14-page, single-column (NeurIPS-style) PDF of the 2026 unified paper.
+- [`hyperblocking_revisited.tex`](hyperblocking_revisited.tex), [`neurips_2025.sty`](neurips_2025.sty), [`hyperblocking_revisited.bbl`](hyperblocking_revisited.bbl), & [`references.bib`](references.bib) — LaTeX source, NeurIPS preprint style file, pre-compiled arXiv bibliography (`.bbl`), and BibTeX bibliography.
 - [`hyperblocking_revisited.md`](hyperblocking_revisited.md) — Standalone GitHub-Flavored Markdown edition with embedded figures.
 - [`sim/hyperblocking_sim.py`](sim/hyperblocking_sim.py) & [`sim/results_summary.json`](sim/results_summary.json) — Pure-Python 3 analytical and address-trace ZAPM simulator and deterministic output (`seed = 42`).
 - [`sim/run_dramsim3_validation.py`](sim/run_dramsim3_validation.py), [`sim/dramsim3_runner.cc`](sim/dramsim3_runner.cc), `sim/hbm2_pim_1ch_{fifo,frfcfs}.ini`, & [`sim/dramsim3_results.json`](sim/dramsim3_results.json) — Cycle-accurate JEDEC HBM2/HBM-PIM validation harness (`DRAMsim3`) and verified outputs.
