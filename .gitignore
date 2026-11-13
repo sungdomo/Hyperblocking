@@ -1,0 +1,35 @@
+# Note: *.pdf, *.eps, *.png, and *.json are tracked deliverables
+# (original.pdf, hyperblocking_revisited.pdf, figures/*, sim/results_summary.json)
+# and are intentionally NOT ignored.
+
+# LaTeX auxiliary and build files
+*.aux
+*.log
+*.out
+*.bbl
+*.blg
+*.toc
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.nav
+*.snm
+*.vrb
+
+# Python bytecode and virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# OS and editor temporary files
+.DS_Store
+Thumbs.db
+*~
+*.swp
+*.swo
+.vscode/
+.idea/
