@@ -14,6 +14,7 @@ Usage:
   modal run sim/run_modal_gpu.py --gpu L4
   modal run sim/run_modal_gpu.py --gpu A100
   modal run sim/run_modal_gpu.py --gpu H100
+  modal run sim/run_modal_gpu.py --gpu A100,H100
 """
 
 from __future__ import annotations
@@ -30,7 +31,32 @@ CUDA_IMAGE = modal.Image.from_registry(
     add_python="3.12",
 )
 
+GPU_SPEC_MAP = {
+    "A100": "A100-80GB",
+    "H100": "H100!",
+}
+
 app = modal.App(APP_NAME)
+
+
+def _run_ncu_probe(bin_path: Path) -> dict:
+    """Optionally capture Nsight Compute SMEM bank conflict & wavefront counters."""
+    metrics = ",".join([
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum",
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_st.sum",
+        "l1tex__data_pipe_lsu_wavefronts_mem_shared_op_ld.sum",
+        "l1tex__data_pipe_lsu_wavefronts_mem_shared_op_st.sum",
+    ])
+    cmd = ["ncu", "--csv", "--metrics", metrics, str(bin_path), "--ncu-probe"]
+    try:
+        proc = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=90)
+        return {
+            "returncode": proc.returncode,
+            "stdout": proc.stdout.strip(),
+            "stderr": proc.stderr.strip(),
+        }
+    except Exception as exc:
+        return {"returncode": -1, "stdout": "", "stderr": str(exc)}
 
 
 @app.function(image=CUDA_IMAGE, gpu="T4", timeout=600)
@@ -72,9 +98,13 @@ def run_silicon_bench(cu_source: str) -> dict:
     if run_res.stderr:
         print(run_res.stderr)
 
+    results = json.loads(out_path.read_text(encoding="utf-8"))
+    results["ncu_probe"] = _run_ncu_probe(bin_path)
+    print(f"[modal] ncu_probe returncode={results['ncu_probe']['returncode']}")
+
     return {
         "stdout": run_res.stdout,
-        "results": json.loads(out_path.read_text(encoding="utf-8")),
+        "results": results,
     }
 
 
@@ -83,12 +113,17 @@ def main(gpu: str = "T4") -> None:
     cu_path = Path(__file__).resolve().with_name("cuda_silicon_bench.cu")
     cu_source = cu_path.read_text(encoding="utf-8")
 
-    gpu_norm = gpu.strip()
-    print(f"[local] Submitting {cu_path.name} to Modal GPU='{gpu_norm}'...")
-    fn = run_silicon_bench.with_options(gpu=gpu_norm)
-    payload = fn.remote(cu_source)
+    targets = [g.strip() for g in gpu.split(",") if g.strip()]
+    jobs = []
+    for raw_gpu in targets:
+        modal_gpu = GPU_SPEC_MAP.get(raw_gpu, raw_gpu)
+        tag = "".join(c.lower() if c.isalnum() else "_" for c in raw_gpu.rstrip("!"))
+        print(f"[local] Spawning {cu_path.name} on Modal gpu='{modal_gpu}' (tag='{tag}')...")
+        handle = run_silicon_bench.with_options(gpu=modal_gpu).spawn(cu_source)
+        jobs.append((raw_gpu, modal_gpu, tag, handle))
 
-    tag = "".join(c.lower() if c.isalnum() else "_" for c in gpu_norm)
-    local_out = cu_path.parent / f"silicon_results_{tag}.json"
-    local_out.write_text(json.dumps(payload["results"], indent=2), encoding="utf-8")
-    print(f"[local] Saved verified silicon results to {local_out}")
+    for raw_gpu, modal_gpu, tag, handle in jobs:
+        payload = handle.get()
+        local_out = cu_path.parent / f"silicon_results_{tag}.json"
+        local_out.write_text(json.dumps(payload["results"], indent=2), encoding="utf-8")
+        print(f"[local] Saved {raw_gpu} ({modal_gpu}) silicon results to {local_out}")

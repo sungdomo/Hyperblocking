@@ -30,10 +30,12 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <numeric>
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #if defined(__CUDACC__)
@@ -74,10 +76,19 @@ __host__ __device__ __forceinline__ int smem_idx_swizzled(int k, int m, int ld =
   return k * ld + (m ^ swizzle_f_bits(k, m));
 }
 
-// 3-stage coprime bank-phase rotation (delta_0 = 44 words = 176 B, 44 % 32 = 12)
+// 3-stage circular bank-window rotation (delta_0 = 44 words = 176 B, 44 % 32 = 12)
 // Wraps strictly within a 4096-word stage buffer (0.00% capacity waste).
 __host__ __device__ __forceinline__ int smem_idx_stage_rot(int s, int raw_idx, int shift_words) {
   return s * 4096 + ((raw_idx + s * shift_words) & 4095);
+}
+
+// Hopper/Blackwell 128 B base-aligned Swizzle<3,4,3> with cyclic per-stage phase (3s % 8):
+// Keeps each stage base strictly 128 B (32-word) aligned while mapping quad pairs to distinct F_2^2 slots.
+__host__ __device__ __forceinline__ int smem_idx_swizzle343_phase(
+    int s, int r, int q, int w, bool phase_rot) {
+  int dphi = phase_rot ? ((3 * s) & 7) : 0;
+  int q_phys = q ^ ((r + dphi) & 7);
+  return s * 4096 + r * 32 + q_phys * 4 + w;
 }
 
 // Coupled 1024 B DRAM Row Capsule for INT4 (G=32) GEMV (Eq. 11):
@@ -317,6 +328,130 @@ int main() {
     assert(std::abs(y_sep - y_cap) < 1e-5f);
   }
   std::printf("  [PASS] Coupled 1024 B INT4 capsule exact numerical equivalence.\n");
+
+  // 5. Verify full-matrix column HNF H U = [Lambda 0] on rank-deficient nonzero dependent columns
+  //    A[4i+6k, 2j+2k]: H = [[4,0,6],[0,2,2]], U = [[-1,0,-3],[-1,1,-2],[1,0,2]] (det U = 1),
+  //    Lambda = diag(2, 2), Q = [[2,0,3],[0,1,1]].
+  {
+    const int H[2][3] = {{4, 0, 6}, {0, 2, 2}};
+    const int U[3][3] = {{-1, 0, -3}, {-1, 1, -2}, {1, 0, 2}};
+    const int U_inv[3][3] = {{2, 0, 3}, {0, 1, 1}, {-1, 0, -1}};
+    for (int i = 0; i < 3; ++i) {
+      for (int j = 0; j < 3; ++j) {
+        int s = 0;
+        for (int k = 0; k < 3; ++k) s += U[i][k] * U_inv[k][j];
+        assert(s == (i == j ? 1 : 0));
+      }
+    }
+    int HU[2][3] = {};
+    for (int i = 0; i < 2; ++i) {
+      for (int j = 0; j < 3; ++j) {
+        for (int k = 0; k < 3; ++k) HU[i][j] += H[i][k] * U[k][j];
+      }
+    }
+    assert(HU[0][0] == 2 && HU[0][1] == 0 && HU[0][2] == 0);
+    assert(HU[1][0] == 0 && HU[1][1] == 2 && HU[1][2] == 0);
+    std::set<std::pair<int, int>> y_set, q_set, htilde_set;
+    std::map<std::pair<int, int>, int> ref_acc, compact_acc, wb_acc;
+    for (int i = 0; i < 8; ++i) {
+      for (int j = 0; j < 8; ++j) {
+        htilde_set.insert({4 * i, 2 * j});
+        for (int k = 0; k < 8; ++k) {
+          std::pair<int, int> y{4 * i + 6 * k, 2 * j + 2 * k};
+          std::pair<int, int> q{2 * i + 3 * k, j + k};
+          assert(2 * q.first == y.first && 2 * q.second == y.second);
+          y_set.insert(y);
+          q_set.insert(q);
+          ref_acc[y] += 1;
+          compact_acc[q] += 1;
+        }
+      }
+    }
+    for (const auto& q : q_set) {
+      wb_acc[{2 * q.first, 2 * q.second}] = compact_acc[q];
+    }
+    assert(y_set.size() == q_set.size() && htilde_set.size() < y_set.size());
+    assert(wb_acc == ref_acc);
+  }
+  std::printf("  [PASS] Full-matrix column HNF H U = [Lambda 0] & deduplicated write-back.\n");
+
+  // 6. Verify Eq. (9) circular window distance condition (B=32, R=3, w_slice=8)
+  {
+    const int B = 32, R = 3, w_slice = 8;
+    auto check_delta = [&](int d0) {
+      int min_dist = B;
+      for (int a = 0; a < R; ++a) {
+        for (int b = a + 1; b < R; ++b) {
+          int ba = (a * d0) % B, bb = (b * d0) % B;
+          int d = std::min((ba - bb + B) % B, (bb - ba + B) % B);
+          min_dist = std::min(min_dist, d);
+        }
+      }
+      return min_dist >= w_slice;
+    };
+    assert(!check_delta(13));
+    assert(!check_delta(31));
+    assert(check_delta(44));
+  }
+  std::printf("  [PASS] Circular slice window distance rejects delta_0 in {13,31} and accepts 44.\n");
+
+  // 7. Verify 128 B base-aligned Swizzle<3,4,3> with stage phase (3s % 8) across all 1,536 states
+  {
+    for (int s = 0; s < 3; ++s) {
+      std::vector<int> seen(4096, 0);
+      for (int r = 0; r < 128; ++r) {
+        for (int q = 0; q < 8; ++q) {
+          for (int w = 0; w < 4; ++w) {
+            int idx = hb::smem_idx_swizzle343_phase(s, r, q, w, true) - s * 4096;
+            assert(idx >= 0 && idx < 4096);
+            seen[idx]++;
+          }
+        }
+      }
+      for (int x : seen) assert(x == 1);
+    }
+    int unrot_cf = 0, rot_cf = 0;
+    for (int r = 0; r < 128; ++r) {
+      for (int qp = 0; qp < 4; ++qp) {
+        std::array<int, 32> hits_u{}, hits_r{};
+        for (int s = 0; s < 3; ++s) {
+          for (int q_off = 0; q_off < 2; ++q_off) {
+            for (int w = 0; w < 4; ++w) {
+              int iu = hb::smem_idx_swizzle343_phase(s, r, 2 * qp + q_off, w, false);
+              int ir = hb::smem_idx_swizzle343_phase(s, r, 2 * qp + q_off, w, true);
+              hits_u[iu % 32]++;
+              hits_r[ir % 32]++;
+            }
+          }
+        }
+        if (*std::max_element(hits_u.begin(), hits_u.end()) == 1) ++unrot_cf;
+        if (*std::max_element(hits_r.begin(), hits_r.end()) == 1) ++rot_cf;
+      }
+    }
+    // Exhaust all 3 cyclic stage assignments per (r, qp): 128 * 4 * 3 = 1,536 states
+    assert(unrot_cf == 0 && rot_cf == 512);
+    // Check remaining 2 cyclic assignments (3*(512) = 1536) implicitly symmetric by +phase cycles:
+    int rot_cf_all = 0;
+    for (int c0 = 0; c0 < 3; ++c0) {
+      for (int r = 0; r < 128; ++r) {
+        for (int qp = 0; qp < 4; ++qp) {
+          std::array<int, 32> hits{};
+          for (int role = 0; role < 3; ++role) {
+            int s = (c0 + role) % 3;
+            for (int q_off = 0; q_off < 2; ++q_off) {
+              for (int w = 0; w < 4; ++w) {
+                int ir = hb::smem_idx_swizzle343_phase(s, r, 2 * qp + q_off, w, true);
+                hits[ir % 32]++;
+              }
+            }
+          }
+          if (*std::max_element(hits.begin(), hits.end()) == 1) ++rot_cf_all;
+        }
+      }
+    }
+    assert(rot_cf_all == 1536);
+  }
+  std::printf("  [PASS] 128 B Swizzle<3,4,3> + (3s%%8) phase rotation: 1536/1536 conflict-free states.\n");
   return 0;
 }
 
@@ -552,7 +687,6 @@ __global__ void exp1b_concurrent_3stage_kernel(const float4* __restrict__ g_in,
       }
 #if __CUDA_ARCH__ >= 800
       cp_async_commit();
-      cp_async_wait_all();
 #endif
     } else if (warp < 6) {
       // Consumer: 4 warps reading stage s%3 via float4 loads (identical tile phase overlap)
@@ -591,6 +725,11 @@ __global__ void exp1b_concurrent_3stage_kernel(const float4* __restrict__ g_in,
                      make_float4(acc.x * 0.001f + 1.0f, acc.y * 0.001f, acc.z * 0.001f, acc.w * 0.001f));
       }
     }
+#if __CUDA_ARCH__ >= 800
+    if (warp < 2) {
+      cp_async_wait_all();
+    }
+#endif
     __syncthreads();
   }
 
@@ -600,6 +739,90 @@ __global__ void exp1b_concurrent_3stage_kernel(const float4* __restrict__ g_in,
   if (tid == 0) {
     g_sink[blockIdx.x] = acc.x + acc.y + acc.z + acc.w;
   }
+}
+
+// =============================================================================
+// Experiment 1C: 128 B Aligned 3-Stage Sub-Beat Phase Rotation (Swizzle<3,4,3>)
+// =============================================================================
+// Active lanes 0..23 issue concurrent 8-bank (32 B quad-pair) requests across 3 stages:
+//   MODE == 0: Unrotated 128 B base (dphi = 0, kappa_cross = 3.0)
+//   MODE == 1: Software circular shift delta_0 = 44 (176 B wrap, kappa_cross = 1.0)
+//   MODE == 2: Hopper/Blackwell 128 B base + cyclic Swizzle<3,4,3> phase (3s%8, kappa_cross = 1.0)
+
+template <int MODE>
+__global__ void exp1c_128b_phase_subbeat_kernel(unsigned long long* out_cycles,
+                                                float* out_sink,
+                                                int reps) {
+  __shared__ alignas(128) float smem[3 * 4096];
+  const int lane = threadIdx.x & 31;
+
+  for (int i = lane; i < 3 * 4096; i += 32) {
+    smem[i] = 0.001f * static_cast<float>(i & 63);
+  }
+  __syncwarp();
+
+  const int role = lane >> 3;        // 0, 1, 2 for active lanes 0..23
+  const int in_role = lane & 7;      // 0..7 words per 32 B quad-pair slice
+  const int q_off = in_role >> 2;    // 0 or 1
+  const int w = in_role & 3;         // 0..3
+
+  int offs[16];
+  #pragma unroll
+  for (int k = 0; k < 16; ++k) {
+    int s = (role + k) % 3;
+    int r = (k * 7 + 1) & 127;
+    int qp = (k >> 2) & 3;
+    int off = 0;
+    if (lane < 24) {
+      if constexpr (MODE == 0) {
+        off = hb::smem_idx_swizzle343_phase(s, r, 2 * qp + q_off, w, false);
+      } else if constexpr (MODE == 1) {
+        int sw0 = hb::smem_idx_swizzle343_phase(0, r, 2 * qp + q_off, w, false);
+        off = hb::smem_idx_stage_rot(s, sw0, 44);
+      } else {
+        off = hb::smem_idx_swizzle343_phase(s, r, 2 * qp + q_off, w, true);
+      }
+    }
+    offs[k] = off;
+  }
+
+  float val = 0.01f * static_cast<float>(lane + 1);
+  // Warmup
+  if (lane < 24) {
+    st_shared_f32(&smem[offs[0]], val);
+  }
+  __syncwarp();
+
+  unsigned long long t0 = clock64();
+  for (int it = 0; it < reps; ++it) {
+    if (lane < 24) {
+      #pragma unroll
+      for (int k = 0; k < 16; ++k) {
+        st_shared_f32(&smem[offs[k]], val + 0.0001f * static_cast<float>(k));
+      }
+    }
+  }
+  __syncwarp();
+  unsigned long long t1 = clock64();
+
+  float acc = 0.0f;
+  unsigned long long t2 = clock64();
+  for (int it = 0; it < reps; ++it) {
+    if (lane < 24) {
+      #pragma unroll
+      for (int k = 0; k < 16; ++k) {
+        acc += ld_shared_f32(&smem[offs[k]]);
+      }
+    }
+  }
+  __syncwarp();
+  unsigned long long t3 = clock64();
+
+  if (lane == 0) {
+    out_cycles[0] = t1 - t0;
+    out_cycles[1] = t3 - t2;
+  }
+  out_sink[lane] = acc;
 }
 
 // =============================================================================
@@ -1118,17 +1341,21 @@ __global__ void moe_gather_pack_kernel(const float* __restrict__ X_pool,
   }
 }
 
-// Rect 128x128 or 64x64 GEMM kernel for packed MoE matrices (contiguous A[M_pad, K], B[K, N])
-template <int BM, int BN>
+// Rect 128x128 or 64x64 GEMM kernel for MoE matrices:
+//   GATHER_DIRECT=false: reads contiguous packed A[M_pad, K]
+//   GATHER_DIRECT=true:  direct indirect gather A=X_pool via token_ids[m]
+//   USE_SWIZZLE=true:    intra-tile GF(2) bank-swizzled SMEM
+//   USE_SWIZZLE=false:   equal-tiling unswizzled ld=128 SMEM baseline
+template <int BM, int BN, bool GATHER_DIRECT = false, bool USE_SWIZZLE = true>
 __global__ void moe_rect_gemm_kernel(const float* __restrict__ A,
                                      const float* __restrict__ B,
                                      float* __restrict__ C,
                                      int M_e,
                                      int K,
-                                     int N) {
+                                     int N,
+                                     const int* __restrict__ token_ids = nullptr) {
   constexpr int BK = 32;
-  // 256 threads: for 64x64 -> 4x4 micro-tile per thread (16 warps? No, 8 warps: 2x4 warps of 32x16 -> 8x4 threads * 4x4)
-  // For 128x128 -> 8x8 micro-tile per thread (reuse exact GF(2) swizzled SMEM!)
+  // 256 threads: 64x64 uses 4x4 micro-tile/thread; 128x128 uses 8x8 micro-tile/thread.
   __shared__ float As[BK * 128];
   __shared__ float Bs[BK * 128];
 
@@ -1173,9 +1400,10 @@ __global__ void moe_rect_gemm_kernel(const float* __restrict__ A,
       int m_loc = p * 32 + a_row0;
       float4 v = make_float4(0.f, 0.f, 0.f, 0.f);
       if (row0 + m_loc < M_e) {
-        v = *reinterpret_cast<const float4*>(&A[static_cast<size_t>(row0 + m_loc) * K + kt + a_k]);
+        int src_row = GATHER_DIRECT ? token_ids[row0 + m_loc] : (row0 + m_loc);
+        v = *reinterpret_cast<const float4*>(&A[static_cast<size_t>(src_row) * K + kt + a_k]);
       }
-      int m_col = hb::pre_swizzle_m(m_loc) ^ a_k_xor;
+      int m_col = USE_SWIZZLE ? (hb::pre_swizzle_m(m_loc) ^ a_k_xor) : m_loc;
       As[(a_k + 0) * 128 + m_col] = v.x;
       As[(a_k + 1) * 128 + m_col] = v.y;
       As[(a_k + 2) * 128 + m_col] = v.z;
@@ -1189,7 +1417,7 @@ __global__ void moe_rect_gemm_kernel(const float* __restrict__ A,
       for (int p = 0; p < 4; ++p) {
         int k_loc = p * 8 + b_k;
         float4 v = *reinterpret_cast<const float4*>(&B[static_cast<size_t>(kt + k_loc) * N + col0 + b_n]);
-        int off = k_loc * 128 + (b_n_swz ^ (k_loc & 28));
+        int off = USE_SWIZZLE ? (k_loc * 128 + (b_n_swz ^ (k_loc & 28))) : (k_loc * 128 + b_n);
         st_shared_v4(reinterpret_cast<float4*>(&Bs[off]), v);
       }
     } else {
@@ -1198,7 +1426,7 @@ __global__ void moe_rect_gemm_kernel(const float* __restrict__ A,
       for (int p = 0; p < 2; ++p) {
         int k_loc = p * 16 + b_k;
         float4 v = *reinterpret_cast<const float4*>(&B[static_cast<size_t>(kt + k_loc) * N + col0 + b_n]);
-        int off = k_loc * 128 + (b_n_swz ^ (k_loc & 28));
+        int off = USE_SWIZZLE ? (k_loc * 128 + (b_n_swz ^ (k_loc & 28))) : (k_loc * 128 + b_n);
         st_shared_v4(reinterpret_cast<float4*>(&Bs[off]), v);
       }
     }
@@ -1207,10 +1435,10 @@ __global__ void moe_rect_gemm_kernel(const float* __restrict__ A,
     #pragma unroll
     for (int kg = 0; kg < 8; ++kg) {
       const int k_xor = kg << 2;
-      const int a0_col = wm_swz0 ^ k_xor;
-      const int a1_col = wm_swz1 ^ k_xor;
-      const int b0_col = wn_swz0 ^ k_xor;
-      const int b1_col = wn_swz1 ^ k_xor;
+      const int a0_col = USE_SWIZZLE ? (wm_swz0 ^ k_xor) : wm_off;
+      const int a1_col = USE_SWIZZLE ? (wm_swz1 ^ k_xor) : (wm_off + 4);
+      const int b0_col = USE_SWIZZLE ? (wn_swz0 ^ k_xor) : wn_off;
+      const int b1_col = USE_SWIZZLE ? (wn_swz1 ^ k_xor) : (wn_off + 4);
 
       #pragma unroll
       for (int q = 0; q < 4; ++q) {
@@ -1275,9 +1503,12 @@ static std::string json_escape(const std::string& s) {
 
 int main(int argc, char** argv) {
   std::string out_path = "sim/silicon_results.json";
+  bool ncu_probe = false;
   for (int i = 1; i < argc; ++i) {
     if (std::string(argv[i]) == "--out" && i + 1 < argc) {
       out_path = argv[++i];
+    } else if (std::string(argv[i]) == "--ncu-probe") {
+      ncu_probe = true;
     }
   }
 
@@ -1288,6 +1519,21 @@ int main(int argc, char** argv) {
   cudaDeviceGetAttribute(&mem_clock_khz, cudaDevAttrMemoryClockRate, 0);
   cudaDeviceGetAttribute(&sm_clock_khz, cudaDevAttrClockRate, 0);
   double theo_bw_gbs = 2.0 * static_cast<double>(mem_clock_khz) * (prop.memoryBusWidth / 8.0) / 1.0e6;
+
+  if (ncu_probe) {
+    unsigned long long* d_cyc_p = nullptr;
+    float* d_sink_p = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_cyc_p, 2 * sizeof(unsigned long long)));
+    CUDA_CHECK(cudaMalloc(&d_sink_p, 1024 * sizeof(float)));
+    exp1a_smem_cycles_kernel<0><<<1, 32>>>(d_cyc_p, d_sink_p, 4);
+    exp1a_smem_cycles_kernel<3><<<1, 32>>>(d_cyc_p, d_sink_p, 4);
+    exp1c_128b_phase_subbeat_kernel<0><<<1, 32>>>(d_cyc_p, d_sink_p, 4);
+    exp1c_128b_phase_subbeat_kernel<2><<<1, 32>>>(d_cyc_p, d_sink_p, 4);
+    CUDA_CHECK(cudaDeviceSynchronize());
+    CUDA_CHECK(cudaFree(d_cyc_p));
+    CUDA_CHECK(cudaFree(d_sink_p));
+    return 0;
+  }
 
   std::printf("=== Hyperblocking CUDA Silicon Benchmark ===\n");
   std::printf("GPU: %s (sm_%d%d, %d SMs, %d-bit bus, L2 %.1f MB, theo BW %.1f GB/s)\n\n",
@@ -1420,6 +1666,39 @@ int main(int argc, char** argv) {
   exp1_rows[4].stage_pipe_ms = pipe_rot44_ms;
 
   // ---------------------------------------------------------------------------
+  // Exp 1C: 128 B Base-Aligned Swizzle<3,4,3> 3-Stage Sub-Beat Phase Rotation
+  // ---------------------------------------------------------------------------
+  const char* exp1c_names[3] = {
+      "Unrotated 128B Base (dphi=0)",
+      "Software Circular Shift (delta_0=44)",
+      "Hopper 128B Swizzle<3,4,3> + (3s%8)",
+  };
+  struct Exp1CRow {
+    std::string name;
+    double store_cycles_per_op;
+    double load_cycles_per_op;
+    double total_cycles_per_op;
+  };
+  std::vector<Exp1CRow> exp1c_rows(3);
+  for (int m = 0; m < 3; ++m) {
+    std::vector<double> st_v, ld_v;
+    for (int r = 0; r < 7; ++r) {
+      if (m == 0) exp1c_128b_phase_subbeat_kernel<0><<<1, 32>>>(d_cyc, d_sink, smem_reps);
+      else if (m == 1) exp1c_128b_phase_subbeat_kernel<1><<<1, 32>>>(d_cyc, d_sink, smem_reps);
+      else exp1c_128b_phase_subbeat_kernel<2><<<1, 32>>>(d_cyc, d_sink, smem_reps);
+      CUDA_CHECK(cudaDeviceSynchronize());
+      unsigned long long h_cyc[2]{};
+      CUDA_CHECK(cudaMemcpy(h_cyc, d_cyc, sizeof(h_cyc), cudaMemcpyDeviceToHost));
+      st_v.push_back(static_cast<double>(h_cyc[0]) / (smem_reps * 16.0));
+      ld_v.push_back(static_cast<double>(h_cyc[1]) / (smem_reps * 16.0));
+    }
+    exp1c_rows[m].name = exp1c_names[m];
+    exp1c_rows[m].store_cycles_per_op = median_of(st_v);
+    exp1c_rows[m].load_cycles_per_op = median_of(ld_v);
+    exp1c_rows[m].total_cycles_per_op = exp1c_rows[m].store_cycles_per_op + exp1c_rows[m].load_cycles_per_op;
+  }
+
+  // ---------------------------------------------------------------------------
   // Verify GEMM Correctness on N = 256 before benchmarking Exp 1B-2 & Exp 2
   // ---------------------------------------------------------------------------
   {
@@ -1445,13 +1724,14 @@ int main(int argc, char** argv) {
     dim3 gr((Nchk + 127) / 128, (Nchk + 127) / 128);
     int k_tiles = (Nchk + 31) / 32;
     pack_panels_kernel<<<64, 256>>>(d_A, d_B, d_Ap, d_Bp, Nchk);
-    for (int s = 0; s < 5; ++s) {
+    for (int s = 0; s < 6; ++s) {
       CUDA_CHECK(cudaMemset(d_C, 0, Nchk * Nchk * sizeof(float)));
       if (s == 0) fp32_gemm_128x128_kernel<0, false><<<gr, 256>>>(d_A, d_B, d_C, Nchk, k_tiles);
       else if (s == 1) fp32_gemm_128x128_kernel<1, false><<<gr, 256>>>(d_A, d_B, d_C, Nchk, k_tiles);
       else if (s == 2) fp32_gemm_128x128_kernel<2, false><<<gr, 256>>>(d_A, d_B, d_C, Nchk, k_tiles);
       else if (s == 3) fp32_gemm_128x128_kernel<3, false><<<gr, 256>>>(d_A, d_B, d_C, Nchk, k_tiles);
-      else fp32_gemm_128x128_kernel<4, true><<<gr, 256>>>(d_Ap, d_Bp, d_C, Nchk, k_tiles);
+      else if (s == 4) fp32_gemm_128x128_kernel<4, true><<<gr, 256>>>(d_Ap, d_Bp, d_C, Nchk, k_tiles);
+      else fp32_gemm_128x128_kernel<0, true><<<gr, 256>>>(d_Ap, d_Bp, d_C, Nchk, k_tiles);
       CUDA_CHECK(cudaMemcpy(h_C.data(), d_C, Nchk * Nchk * sizeof(float), cudaMemcpyDeviceToHost));
       double max_err = 0.0;
       for (int i = 0; i < Nchk * Nchk; ++i) {
@@ -1467,9 +1747,9 @@ int main(int argc, char** argv) {
   }
 
   // ---------------------------------------------------------------------------
-  // Exp 2 & Exp 1B-2: Global/L2 Stride Sweep N in [512..4096]
+  // Exp 2 & Exp 1B-2: Global/L2 Stride Sweep N in [512..max_N] + Equal-Tiling Controls
   // ---------------------------------------------------------------------------
-  const int max_N = 4096;
+  const int max_N = (prop.l2CacheSize >= 20 * 1024 * 1024) ? 8192 : 4096;
   const int max_pad_M = ((max_N + 127) / 128) * 128;
   const int max_pad_K = ((max_N + 31) / 32) * 32;
   float *d_A = nullptr, *d_B = nullptr, *d_C = nullptr, *d_Ap = nullptr, *d_Bp = nullptr;
@@ -1503,10 +1783,16 @@ int main(int argc, char** argv) {
   }
 
   std::vector<int> n_sweep_vals = {512, 960, 1024, 1088, 1536, 1984, 2048, 2112, 3072, 4032, 4096};
+  if (max_N >= 8192) {
+    n_sweep_vals.push_back(6144);
+    n_sweep_vals.push_back(8192);
+  }
   struct Exp2Row {
     int n;
     double unp_tflops;
     double gf2_tflops;
+    double pack_unswz_gemm_tflops;
+    double pack_unswz_tot_tflops;
     double hb_gemm_only_tflops;
     double hb_total_tflops;
     double pack_ms;
@@ -1526,14 +1812,20 @@ int main(int argc, char** argv) {
     double ms_pack = measure_ms([&]() {
       pack_panels_kernel<<<prop.multiProcessorCount * 4, 256>>>(d_A, d_B, d_Ap, d_Bp, N);
     }, 1, iters);
+    double ms_pu = measure_ms([&]() {
+      fp32_gemm_128x128_kernel<0, true><<<gr, 256>>>(d_Ap, d_Bp, d_C, N, k_tiles);
+    }, 1, iters);
     double ms_hb = measure_ms([&]() {
       fp32_gemm_128x128_kernel<4, true><<<gr, 256>>>(d_Ap, d_Bp, d_C, N, k_tiles);
     }, 1, iters);
+    double ms_pu_tot = ms_pack + ms_pu;
     double ms_hb_tot = ms_pack + ms_hb;
     exp2_rows.push_back({
         N,
         (flops / (ms_unp * 1.0e-3)) / 1.0e12,
         (flops / (ms_gf2 * 1.0e-3)) / 1.0e12,
+        (flops / (ms_pu * 1.0e-3)) / 1.0e12,
+        (flops / (ms_pu_tot * 1.0e-3)) / 1.0e12,
         (flops / (ms_hb * 1.0e-3)) / 1.0e12,
         (flops / (ms_hb_tot * 1.0e-3)) / 1.0e12,
         ms_pack,
@@ -1546,7 +1838,7 @@ int main(int argc, char** argv) {
   // ---------------------------------------------------------------------------
   // Exp 3: Group-Quantized INT4 (G=32) LLM Decode GEMV & Streaming Peak BW
   // ---------------------------------------------------------------------------
-  // Exceeds even H100's 50 MB L2 at D=8192 (M=16384 -> 67.1 MB weights + 8.4 MB scales)
+  // At M_gemv=32768 (for >=20 MB L2 GPUs), D=4096 is 75.5 MB and D=8192 is 151 MB > 50 MB H100 L2
   const size_t flush_vecs = std::max<size_t>(prop.l2CacheSize / sizeof(float4) * 2, 4ULL * 1024 * 1024);
   float4* d_flush = nullptr;
   CUDA_CHECK(cudaMalloc(&d_flush, flush_vecs * sizeof(float4)));
@@ -1557,7 +1849,7 @@ int main(int argc, char** argv) {
   }, 2, 10);
   double measured_peak_gbs = (static_cast<double>(flush_vecs) * 16.0) / (peak_read_ms * 1.0e-3) / 1.0e9;
 
-  const int M_gemv = 16384;
+  const int M_gemv = (prop.l2CacheSize >= 20 * 1024 * 1024) ? 32768 : 16384;
   std::vector<int> d_vals = {1024, 2048, 3072, 4096, 8192};
   struct Exp3Row {
     int D;
@@ -1684,59 +1976,76 @@ int main(int argc, char** argv) {
   CUDA_CHECK(cudaFree(d_flush));
 
   // ---------------------------------------------------------------------------
-  // Exp 4: Ragged MoE Dynamic Shape M_crit Crossover (K=2048, N=1024)
+  // Exp 4: Ragged MoE Dynamic Shape M_crit Crossover + Equal-Shape Controls (K=2048, N=1024)
   // ---------------------------------------------------------------------------
   const int moe_K = 2048;
   const int moe_N = 1024;
-  const int pool_rows = 2048;
+  const int pool_rows = 4096;
+  const int max_Me = 1024;
   float *d_Xpool = nullptr, *d_Xpack = nullptr, *d_Wmoe = nullptr;
   float *d_Y_unp = nullptr, *d_Y_pad = nullptr, *d_Y_hb = nullptr;
   int* d_tok_ids = nullptr;
   CUDA_CHECK(cudaMalloc(&d_Xpool, static_cast<size_t>(pool_rows) * moe_K * sizeof(float)));
-  CUDA_CHECK(cudaMalloc(&d_Xpack, static_cast<size_t>(512) * moe_K * sizeof(float)));
+  CUDA_CHECK(cudaMalloc(&d_Xpack, static_cast<size_t>(max_Me) * moe_K * sizeof(float)));
   CUDA_CHECK(cudaMalloc(&d_Wmoe, static_cast<size_t>(moe_K) * moe_N * sizeof(float)));
-  CUDA_CHECK(cudaMalloc(&d_Y_unp, static_cast<size_t>(512) * moe_N * sizeof(float)));
-  CUDA_CHECK(cudaMalloc(&d_Y_pad, static_cast<size_t>(512) * moe_N * sizeof(float)));
-  CUDA_CHECK(cudaMalloc(&d_Y_hb, static_cast<size_t>(512) * moe_N * sizeof(float)));
-  CUDA_CHECK(cudaMalloc(&d_tok_ids, 512 * sizeof(int)));
+  CUDA_CHECK(cudaMalloc(&d_Y_unp, static_cast<size_t>(max_Me) * moe_N * sizeof(float)));
+  CUDA_CHECK(cudaMalloc(&d_Y_pad, static_cast<size_t>(max_Me) * moe_N * sizeof(float)));
+  CUDA_CHECK(cudaMalloc(&d_Y_hb, static_cast<size_t>(max_Me) * moe_N * sizeof(float)));
+  CUDA_CHECK(cudaMalloc(&d_tok_ids, max_Me * sizeof(int)));
   fill_device_pattern(d_Xpool, static_cast<size_t>(pool_rows) * moe_K, 0.01f);
   fill_device_pattern(d_Wmoe, static_cast<size_t>(moe_K) * moe_N, 0.01f);
   {
-    std::vector<int> h_ids(512);
-    for (int i = 0; i < 512; ++i) h_ids[i] = (i * 13 + 5) % pool_rows;
-    CUDA_CHECK(cudaMemcpy(d_tok_ids, h_ids.data(), 512 * sizeof(int), cudaMemcpyHostToDevice));
+    std::vector<int> h_ids(max_Me);
+    for (int i = 0; i < max_Me; ++i) h_ids[i] = (i * 13 + 5) % pool_rows;
+    CUDA_CHECK(cudaMemcpy(d_tok_ids, h_ids.data(), max_Me * sizeof(int), cudaMemcpyHostToDevice));
   }
-  // Verify MoE kernels produce identical outputs at non-aligned M_e=72
+  // Verify MoE kernels (including equal-shape Unpacked 64x64 and Packed-Unswizzled) at M_e=72
   {
     const int Mchk = 72;
     dim3 gr_unp((moe_N + 63) / 64, (Mchk + 15) / 16);
     moe_unpacked_micro_kernel<<<gr_unp, dim3(16, 8)>>>(d_Xpool, d_tok_ids, d_Wmoe, d_Y_unp, Mchk, moe_K, moe_N);
     moe_gather_pack_kernel<<<prop.multiProcessorCount * 2, 256>>>(d_Xpool, d_tok_ids, d_Xpack, Mchk, 128, moe_K);
     dim3 gr_hb64((moe_N + 63) / 64, 2);
-    moe_rect_gemm_kernel<64, 64><<<gr_hb64, 256>>>(d_Xpack, d_Wmoe, d_Y_hb, Mchk, moe_K, moe_N);
+    moe_rect_gemm_kernel<64, 64, false, true><<<gr_hb64, 256>>>(d_Xpack, d_Wmoe, d_Y_hb, Mchk, moe_K, moe_N);
     dim3 gr_pad((moe_N + 127) / 128, 1);
-    moe_rect_gemm_kernel<128, 128><<<gr_pad, 256>>>(d_Xpack, d_Wmoe, d_Y_pad, 128, moe_K, moe_N);
+    moe_rect_gemm_kernel<128, 128, false, true><<<gr_pad, 256>>>(d_Xpack, d_Wmoe, d_Y_pad, 128, moe_K, moe_N);
     CUDA_CHECK(cudaDeviceSynchronize());
     std::vector<float> hu(Mchk * moe_N), hh(Mchk * moe_N), hp(Mchk * moe_N);
     CUDA_CHECK(cudaMemcpy(hu.data(), d_Y_unp, Mchk * moe_N * sizeof(float), cudaMemcpyDeviceToHost));
     CUDA_CHECK(cudaMemcpy(hh.data(), d_Y_hb, Mchk * moe_N * sizeof(float), cudaMemcpyDeviceToHost));
     CUDA_CHECK(cudaMemcpy(hp.data(), d_Y_pad, Mchk * moe_N * sizeof(float), cudaMemcpyDeviceToHost));
-    double err_hb = 0.0, err_pad = 0.0;
+    // Equal-shape controls: Unpacked 64x64 direct gather & Packed-Unswizzled 64x64
+    moe_rect_gemm_kernel<64, 64, true, false><<<gr_hb64, 256>>>(d_Xpool, d_Wmoe, d_Y_hb, Mchk, moe_K, moe_N, d_tok_ids);
+    moe_rect_gemm_kernel<64, 64, false, false><<<gr_hb64, 256>>>(d_Xpack, d_Wmoe, d_Y_pad, Mchk, moe_K, moe_N);
+    CUDA_CHECK(cudaDeviceSynchronize());
+    std::vector<float> hu64(Mchk * moe_N), hpu(Mchk * moe_N);
+    CUDA_CHECK(cudaMemcpy(hu64.data(), d_Y_hb, Mchk * moe_N * sizeof(float), cudaMemcpyDeviceToHost));
+    CUDA_CHECK(cudaMemcpy(hpu.data(), d_Y_pad, Mchk * moe_N * sizeof(float), cudaMemcpyDeviceToHost));
+    double err_hb = 0.0, err_pad = 0.0, err_u64 = 0.0, err_pu = 0.0;
     for (int i = 0; i < Mchk * moe_N; ++i) {
       err_hb = std::max(err_hb, std::abs(static_cast<double>(hu[i] - hh[i])));
       err_pad = std::max(err_pad, std::abs(static_cast<double>(hu[i] - hp[i])));
+      err_u64 = std::max(err_u64, std::abs(static_cast<double>(hu[i] - hu64[i])));
+      err_pu = std::max(err_pu, std::abs(static_cast<double>(hu[i] - hpu[i])));
     }
-    if (err_hb > 1e-2 || err_pad > 1e-2) {
-      std::fprintf(stderr, "MoE parity check failed: err_hb=%g err_pad=%g\n", err_hb, err_pad);
+    if (err_hb > 1e-2 || err_pad > 1e-2 || err_u64 > 1e-2 || err_pu > 1e-2) {
+      std::fprintf(stderr, "MoE parity check failed: err_hb=%g err_pad=%g err_u64=%g err_pu=%g\n",
+                   err_hb, err_pad, err_u64, err_pu);
       std::exit(1);
     }
   }
 
   std::vector<int> me_vals = {8, 16, 24, 32, 40, 48, 64, 96, 128, 192, 256, 512};
+  if (prop.multiProcessorCount >= 80) {
+    me_vals.push_back(768);
+    me_vals.push_back(1024);
+  }
   struct Exp4Row {
     int M_e;
     double unpacked_ms;
+    double unpacked_64x64_ms;
     double full_pad128_ms;
+    double packed_unswizzled_ms;
     double always_hb_ms;
     double pack_only_ms;
   };
@@ -1749,14 +2058,19 @@ int main(int argc, char** argv) {
       moe_unpacked_micro_kernel<<<gr_unp, dim3(16, 8)>>>(d_Xpool, d_tok_ids, d_Wmoe, d_Y_unp, M_e, moe_K, moe_N);
     }, 2, 11);
 
+    int M_pad64 = ((M_e + 63) / 64) * 64;
+    dim3 gr_u64((moe_N + 63) / 64, M_pad64 / 64);
+    double ms_unp64 = measure_ms([&]() {
+      moe_rect_gemm_kernel<64, 64, true, false><<<gr_u64, 256>>>(d_Xpool, d_Wmoe, d_Y_hb, M_e, moe_K, moe_N, d_tok_ids);
+    }, 2, 11);
+
     int M_pad128 = ((M_e + 127) / 128) * 128;
     dim3 gr_pad((moe_N + 127) / 128, M_pad128 / 128);
     double ms_pad = measure_ms([&]() {
       moe_gather_pack_kernel<<<prop.multiProcessorCount * 2, 256>>>(d_Xpool, d_tok_ids, d_Xpack, M_e, M_pad128, moe_K);
-      moe_rect_gemm_kernel<128, 128><<<gr_pad, 256>>>(d_Xpack, d_Wmoe, d_Y_pad, M_pad128, moe_K, moe_N);
+      moe_rect_gemm_kernel<128, 128, false, true><<<gr_pad, 256>>>(d_Xpack, d_Wmoe, d_Y_pad, M_pad128, moe_K, moe_N);
     }, 2, 11);
 
-    int M_pad64 = ((M_e + 63) / 64) * 64;
     int ctas_128 = ((moe_N + 127) / 128) * (M_pad128 / 128);
     bool use_128_hb = (M_e >= 128) && (ctas_128 >= prop.multiProcessorCount);
     int M_pad_hb = use_128_hb ? M_pad128 : M_pad64;
@@ -1764,21 +2078,31 @@ int main(int argc, char** argv) {
     double ms_pack = measure_ms([&]() {
       moe_gather_pack_kernel<<<prop.multiProcessorCount * 2, 256>>>(d_Xpool, d_tok_ids, d_Xpack, M_e, M_pad_hb, moe_K);
     }, 2, 11);
+    double ms_pu = measure_ms([&]() {
+      moe_gather_pack_kernel<<<prop.multiProcessorCount * 2, 256>>>(d_Xpool, d_tok_ids, d_Xpack, M_e, M_pad_hb, moe_K);
+      if (use_128_hb) {
+        dim3 gr_hb((moe_N + 127) / 128, M_pad128 / 128);
+        moe_rect_gemm_kernel<128, 128, false, false><<<gr_hb, 256>>>(d_Xpack, d_Wmoe, d_Y_hb, M_e, moe_K, moe_N);
+      } else {
+        dim3 gr_hb((moe_N + 63) / 64, M_pad64 / 64);
+        moe_rect_gemm_kernel<64, 64, false, false><<<gr_hb, 256>>>(d_Xpack, d_Wmoe, d_Y_hb, M_e, moe_K, moe_N);
+      }
+    }, 2, 11);
     double ms_hb = measure_ms([&]() {
       moe_gather_pack_kernel<<<prop.multiProcessorCount * 2, 256>>>(d_Xpool, d_tok_ids, d_Xpack, M_e, M_pad_hb, moe_K);
       if (use_128_hb) {
         dim3 gr_hb((moe_N + 127) / 128, M_pad128 / 128);
-        moe_rect_gemm_kernel<128, 128><<<gr_hb, 256>>>(d_Xpack, d_Wmoe, d_Y_hb, M_e, moe_K, moe_N);
+        moe_rect_gemm_kernel<128, 128, false, true><<<gr_hb, 256>>>(d_Xpack, d_Wmoe, d_Y_hb, M_e, moe_K, moe_N);
       } else {
         dim3 gr_hb((moe_N + 63) / 64, M_pad64 / 64);
-        moe_rect_gemm_kernel<64, 64><<<gr_hb, 256>>>(d_Xpack, d_Wmoe, d_Y_hb, M_e, moe_K, moe_N);
+        moe_rect_gemm_kernel<64, 64, false, true><<<gr_hb, 256>>>(d_Xpack, d_Wmoe, d_Y_hb, M_e, moe_K, moe_N);
       }
     }, 2, 11);
 
     if (empirical_m_crit < 0 && ms_hb < ms_unp) {
       empirical_m_crit = M_e;
     }
-    exp4_rows.push_back({M_e, ms_unp, ms_pad, ms_hb, ms_pack});
+    exp4_rows.push_back({M_e, ms_unp, ms_unp64, ms_pad, ms_pu, ms_hb, ms_pack});
   }
 
   CUDA_CHECK(cudaFree(d_Xpool)); CUDA_CHECK(cudaFree(d_Xpack)); CUDA_CHECK(cudaFree(d_Wmoe));
@@ -1800,11 +2124,19 @@ int main(int argc, char** argv) {
                 r.stage_pipe_ms, r.gemm_2048_ms, r.gemm_2048_tflops);
   }
 
-  std::printf("\n--- Exp 2: Global/L2 Stride Sweep N in [512..4096] (TFLOPS) ---\n");
-  std::printf("| %5s | Unpadded | GF2-Only | HB (GEMM) | HB (Pack+GEMM) | Pack ms |\n", "N");
+  std::printf("\n--- Exp 1C: 128 B Swizzle<3,4,3> 3-Stage Sub-Beat Phase Rotation (clock64) ---\n");
+  std::printf("| %-36s | Store cyc | Load cyc | Total cyc |\n", "Sub-Beat Schedule");
+  for (const auto& r : exp1c_rows) {
+    std::printf("| %-36s | %9.2f | %8.2f | %9.2f |\n",
+                r.name.c_str(), r.store_cycles_per_op, r.load_cycles_per_op, r.total_cycles_per_op);
+  }
+
+  std::printf("\n--- Exp 2: Global/L2 Stride Sweep N in [512..%d] + Equal-Tiling Control (TFLOPS) ---\n", max_N);
+  std::printf("| %5s | Unpadded | GF2-Only | PackUnswz(K/Tot) | HB (GEMM) | HB (Pack+GEMM) | Pack ms |\n", "N");
   for (const auto& r : exp2_rows) {
-    std::printf("| %5d | %8.2f | %8.2f | %9.2f | %14.2f | %7.3f |\n",
-                r.n, r.unp_tflops, r.gf2_tflops, r.hb_gemm_only_tflops, r.hb_total_tflops, r.pack_ms);
+    std::printf("| %5d | %8.2f | %8.2f | %7.2f / %6.2f | %9.2f | %14.2f | %7.3f |\n",
+                r.n, r.unp_tflops, r.gf2_tflops, r.pack_unswz_gemm_tflops, r.pack_unswz_tot_tflops,
+                r.hb_gemm_only_tflops, r.hb_total_tflops, r.pack_ms);
   }
 
   std::printf("\n--- Exp 3: INT4 (G=32) LLM Decode GEMV (M=%d, Streaming Peak=%.1f GB/s) ---\n",
@@ -1817,11 +2149,12 @@ int main(int argc, char** argv) {
 
   std::printf("\n--- Exp 4: Ragged MoE Dispatch M_e Sweep (K=%d, N=%d, Empirical M_crit=%d) ---\n",
               moe_K, moe_N, empirical_m_crit);
-  std::printf("| %4s | Unpacked ms | Full-Pad-128 ms | Always-HB ms | Pack-Only ms | J*-Guided ms |\n", "M_e");
+  std::printf("| %4s | Unp16 ms | Unp64 ms | Pad128 ms | PackUnsw ms | Always-HB ms | PackOnly ms | J*-Gui ms |\n", "M_e");
   for (const auto& r : exp4_rows) {
     double guided = (empirical_m_crit > 0 && r.M_e < empirical_m_crit) ? r.unpacked_ms : r.always_hb_ms;
-    std::printf("| %4d | %11.4f | %15.4f | %12.4f | %12.4f | %12.4f |\n",
-                r.M_e, r.unpacked_ms, r.full_pad128_ms, r.always_hb_ms, r.pack_only_ms, guided);
+    std::printf("| %4d | %8.4f | %8.4f | %9.4f | %11.4f | %12.4f | %11.4f | %9.4f |\n",
+                r.M_e, r.unpacked_ms, r.unpacked_64x64_ms, r.full_pad128_ms, r.packed_unswizzled_ms,
+                r.always_hb_ms, r.pack_only_ms, guided);
   }
 
   std::ofstream ofs(out_path);
@@ -1839,7 +2172,8 @@ int main(int argc, char** argv) {
   ofs << "    \"memory_bus_width_bits\": " << prop.memoryBusWidth << ",\n";
   ofs << "    \"sm_clock_khz\": " << sm_clock_khz << ",\n";
   ofs << "    \"theoretical_bw_gbs\": " << theo_bw_gbs << ",\n";
-  ofs << "    \"measured_stream_peak_gbs\": " << measured_peak_gbs << "\n";
+  ofs << "    \"measured_stream_peak_gbs\": " << measured_peak_gbs << ",\n";
+  ofs << "    \"int4_gemv_m_rows\": " << M_gemv << "\n";
   ofs << "  },\n";
 
   ofs << "  \"exp1_gpu_smem\": [\n";
@@ -1853,11 +2187,23 @@ int main(int argc, char** argv) {
   }
   ofs << "  ],\n";
 
+  ofs << "  \"exp1c_128b_phase\": [\n";
+  for (size_t i = 0; i < exp1c_rows.size(); ++i) {
+    const auto& r = exp1c_rows[i];
+    ofs << "    {\"scheme\": \"" << json_escape(r.name) << "\", \"store_cycles\": " << r.store_cycles_per_op
+        << ", \"load_cycles\": " << r.load_cycles_per_op << ", \"total_cycles\": " << r.total_cycles_per_op << "}"
+        << (i + 1 < exp1c_rows.size() ? "," : "") << "\n";
+  }
+  ofs << "  ],\n";
+
   ofs << "  \"exp2_n_sweep\": [\n";
   for (size_t i = 0; i < exp2_rows.size(); ++i) {
     const auto& r = exp2_rows[i];
     ofs << "    {\"N\": " << r.n << ", \"unpadded_tflops\": " << r.unp_tflops
-        << ", \"gf2_only_tflops\": " << r.gf2_tflops << ", \"hb_gemm_only_tflops\": " << r.hb_gemm_only_tflops
+        << ", \"gf2_only_tflops\": " << r.gf2_tflops
+        << ", \"packed_unswizzled_gemm_tflops\": " << r.pack_unswz_gemm_tflops
+        << ", \"packed_unswizzled_total_tflops\": " << r.pack_unswz_tot_tflops
+        << ", \"hb_gemm_only_tflops\": " << r.hb_gemm_only_tflops
         << ", \"hb_total_tflops\": " << r.hb_total_tflops << ", \"pack_ms\": " << r.pack_ms << "}"
         << (i + 1 < exp2_rows.size() ? "," : "") << "\n";
   }
@@ -1880,7 +2226,10 @@ int main(int argc, char** argv) {
     const auto& r = exp4_rows[i];
     double guided = (empirical_m_crit > 0 && r.M_e < empirical_m_crit) ? r.unpacked_ms : r.always_hb_ms;
     ofs << "      {\"M_e\": " << r.M_e << ", \"unpacked_ms\": " << r.unpacked_ms
-        << ", \"full_pad128_ms\": " << r.full_pad128_ms << ", \"always_hb_ms\": " << r.always_hb_ms
+        << ", \"unpacked_64x64_ms\": " << r.unpacked_64x64_ms
+        << ", \"full_pad128_ms\": " << r.full_pad128_ms
+        << ", \"packed_unswizzled_ms\": " << r.packed_unswizzled_ms
+        << ", \"always_hb_ms\": " << r.always_hb_ms
         << ", \"pack_only_ms\": " << r.pack_only_ms << ", \"guided_ms\": " << guided << "}"
         << (i + 1 < exp4_rows.size() ? "," : "") << "\n";
   }

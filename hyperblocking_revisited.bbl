@@ -30,6 +30,13 @@ Uday Bondhugula, Albert Hartono, J.~Ramanujam, and P.~Sadayappan.
   Language Design and Implementation (PLDI)}, pages 101--113, 2008.
 \newblock \bibdoi{10.1145/1375581.1375595}.
 
+\bibitem{Bose2026TMA}
+Christin~David Bose, Cesar~Avalos Baddouh, Junrui Pan, and Timothy~G. Rogers.
+\newblock When and why to use {TMA}: A workload-grounded characterization of
+  tensor memory acceleration on {NVIDIA} {Hopper} {GPUs}.
+\newblock {\em arXiv preprint arXiv:2610.34907}, 2026.
+\newblock \bibdoi{10.48550/arXiv.2610.34907}.
+
 \bibitem{Chatterjee1999}
 Siddhartha Chatterjee, Vibhor~V. Jain, Alvin~R. Lebeck, Shyam Mundhra, and
   Mithuna Thottethodi.
@@ -55,6 +62,14 @@ Stephanie Coleman and Kathryn~S. McKinley.
   Language Design and Implementation (PLDI)}, pages 279--290, 1995.
 \newblock \bibdoi{10.1145/207110.207162}.
 
+\bibitem{Cui2026MoEOverlap}
+Minyu Cui, Anna Wingkvist, and Morgan Ericsson.
+\newblock Fine-grained computation-communication overlap via tile-level
+  signaling and scheduling for mixture-of-experts.
+\newblock In {\em Proceedings of the 55th International Conference on Parallel
+  Processing (ICPP)}, 2026.
+\newblock \bibdoi{10.1145/3832810.3832907}.
+
 \bibitem{Esseghir1993}
 Karim Esseghir.
 \newblock Improving data locality for caches.
@@ -76,6 +91,25 @@ Kazushige Goto and Robert~A. van~de Geijn.
 \newblock {\em ACM Transactions on Mathematical Software}, 34(3):12:1--12:25,
   2008.
 \newblock \bibdoi{10.1145/1356052.1356053}.
+
+\bibitem{Horga2022BankConflicts}
+Adrian Horga, Ahmed Rezine, Sudipta Chattopadhyay, Petru Eles, and Zebo Peng.
+\newblock Symbolic identification of shared memory based bank conflicts for
+  {GPUs}.
+\newblock {\em Journal of Systems Architecture}, 127:102518, 2022.
+\newblock \bibdoi{10.1016/j.sysarc.2022.102518}.
+
+\bibitem{Jung2026RHPlus}
+Yongchan Jung, Shafayat~Mowla Anik, Byeong~Kil Lee, and Jeeho Ryoo.
+\newblock {RH+}: Row-hit-optimized scheduling for {PIM}-based {LLM} inference.
+\newblock {\em arXiv preprint arXiv:2606.05511}, 2026.
+\newblock \bibdoi{10.48550/arXiv.2606.05511}.
+
+\bibitem{Kim2026PATTON}
+Hangyeol Kim, Sanghyun Lee, Teokkyu Suh, and Joo-Young Kim.
+\newblock {PATTON}: Enabling commodity {PIM} for production {LLM} serving.
+\newblock {\em arXiv preprint arXiv:2609.11392}, 2026.
+\newblock \bibdoi{10.48550/arXiv.2609.11392}.
 
 \bibitem{Krishnamoorthy2007}
 Sriram Krishnamoorthy, Muthu Baskaran, Uday Bondhugula, J.~Ramanujam, Atanas
@@ -122,6 +156,21 @@ Shang Li, Zhiyuan Yang, Dhiraj Reddy, Ankur Srivastava, and Bruce Jacob.
 \newblock {\em IEEE Computer Architecture Letters}, 19(2):106--109, 2020.
 \newblock \bibdoi{10.1109/LCA.2020.2973991}.
 
+\bibitem{Meister2023GPUPrimitives}
+Daniel Meister, Atsushi Yoshimura, and Chih-Chen Kao.
+\newblock {GPU} programming primitives for computer graphics.
+\newblock In {\em SIGGRAPH Asia 2023 Courses}, 2023.
+\newblock \bibdoi{10.1145/3610538.3614632}.
+
+\bibitem{Mo2026TileSight}
+Zhiwen Mo, Yu~Cheng, Lei Wang, Zhengju Tang, Lei Xu, Guoyu Li, Yuqi Dong,
+  Lingxiao Ma, Yuqing Xia, Jilong Xue, Fan Yang, Luo Mai, Zhi Yang, Wayne Luk,
+  and Hongxiang Fan.
+\newblock {TileSight}: A first-principles tile-centric analytical {GPU}
+  performance model from cores to clusters.
+\newblock {\em arXiv preprint arXiv:2607.22432}, 2026.
+\newblock \bibdoi{10.48550/arXiv.2607.22432}.
+
 \bibitem{MoonSaavedra1998}
 Sungdo Moon and Rafael~H. Saavedra.
 \newblock Hyperblocking: A data reorganization method to eliminate cache
@@ -129,13 +178,12 @@ Sungdo Moon and Rafael~H. Saavedra.
 \newblock Technical Report USC--CS--98--671, Computer Science Department,
   University of Southern California, Los Angeles, CA, 1998.
 
-\bibitem{MowryLamGupta1992}
-Todd~C. Mowry, Monica~S. Lam, and Anoop Gupta.
-\newblock Design and evaluation of a compiler algorithm for prefetching.
-\newblock In {\em Proceedings of the Fifth International Conference on
-  Architectural Support for Programming Languages and Operating Systems
-  (ASPLOS)}, pages 62--73, 1992.
-\newblock \bibdoi{10.1145/143365.143488}.
+\bibitem{Mullin2026MachineShape}
+Lenore~M. Mullin.
+\newblock Machine shape and hierarchical blocking: A mathematics of arrays
+  formalization, with an open problem in hierarchical shape occupancy.
+\newblock {\em arXiv preprint arXiv:2608.10119}, 2026.
+\newblock \bibdoi{10.48550/arXiv.2608.10119}.
 
 \bibitem{Park2024AttAcc}
 Jaehyun Park, Jaewan Choi, Kwanhee Kyung, Michael~Jaemin Kim, Yongsuk Kwon,
@@ -161,14 +209,26 @@ Gabriel Rivera and Chau-Wen Tseng.
   Language Design and Implementation (PLDI)}, pages 38--49, 1998.
 \newblock \bibdoi{10.1145/277650.277661}.
 
-\bibitem{Saavedra1996}
-Rafael~H. Saavedra, Weihua Mao, Daeyeon Park, Jacqueline Chame, and Sungdo
-  Moon.
-\newblock The combined effectiveness of unimodular transformations, tiling, and
-  software prefetching.
-\newblock In {\em Proceedings of the Tenth International Parallel Processing
-  Symposium (IPPS)}, pages 39--45, 1996.
-\newblock \bibdoi{10.1109/IPPS.1996.508037}.
+\bibitem{Saab2026ExactMoE}
+Amjad Saab.
+\newblock Every expert counts: {ExactMoE} for memory-efficient {W4A16}
+  inference.
+\newblock {\em arXiv preprint arXiv:2608.15383}, 2026.
+\newblock \bibdoi{10.48550/arXiv.2608.15383}.
+
+\bibitem{Sharma2026RaMP}
+Vyom Sharma and Debajyoti Datta.
+\newblock {RaMP}: Runtime-aware megakernel polymorphism for mixture-of-experts.
+\newblock {\em arXiv preprint arXiv:2604.26039}, 2026.
+\newblock \bibdoi{10.48550/arXiv.2604.26039}.
+
+\bibitem{Spector2025ThunderKittens}
+Benjamin~F. Spector, Simran Arora, Aaryan Singhal, Daniel~Y. Fu, and
+  Christopher R\'{e}.
+\newblock {ThunderKittens}: Simple, fast, and adorable {AI} kernels.
+\newblock In {\em International Conference on Learning Representations (ICLR)},
+  2025.
+\newblock arXiv:2410.20399; \bibdoi{10.48550/arXiv.2410.20399}.
 
 \bibitem{TemamGranstonJalby1993}
 Olivier Temam, Elana~D. Granston, and William Jalby.
@@ -186,6 +246,15 @@ Vijay Thakkar, Pradeep Ramani, Cris Cecka, Aniket Shivam, Honghao Lu, Ethan
   tensor linear algebra.
 \newblock \url{https://github.com/NVIDIA/cutlass}, 2023.
 
+\bibitem{Wang2026BuddyMoE}
+Yun Wang, Lingyun Yang, Senhao Yu, Yixiao Wang, Ruixing Li, Zhixiang Wei, James
+  Yen, and Zhengwei Qi.
+\newblock {BuddyMoE}: Exploiting expert redundancy to accelerate
+  memory-constrained mixture-of-experts inference.
+\newblock In {\em Proceedings of the ACM SIGPLAN Symposium on Principles and
+  Practice of Parallel Programming (PPoPP)}, 2026.
+\newblock arXiv:2511.10054; \bibdoi{10.48550/arXiv.2511.10054}.
+
 \bibitem{WhaleyDongarra1998ATLAS}
 R.~Clint Whaley and Jack~J. Dongarra.
 \newblock Automatically tuned linear algebra software.
@@ -199,12 +268,30 @@ Michael~E. Wolf and Monica~S. Lam.
   Language Design and Implementation (PLDI)}, pages 30--44, 1991.
 \newblock \bibdoi{10.1145/113445.113449}.
 
+\bibitem{Yuan2026TileMind}
+Shihan Yuan, Zuoyan Zhang, Guanghui Song, Jun Peng, Fang Wang, Zhuo Tang, Kenli
+  Li, and Jie Zhao.
+\newblock A decoupled analytical model for tile size selection in affine
+  programs.
+\newblock {\em ACM Transactions on Architecture and Code Optimization},
+  23(2):20:1--20:25, 2026.
+\newblock \bibdoi{10.1145/3806056}.
+
 \bibitem{VanZee2015BLIS}
 Field G.~Van Zee and Robert~A. van~de Geijn.
 \newblock {BLIS}: A framework for rapidly instantiating {BLAS} functionality.
 \newblock {\em ACM Transactions on Mathematical Software}, 41(3):14:1--14:33,
   2015.
 \newblock \bibdoi{10.1145/2764454}.
+
+\bibitem{Zhang2026Hexcute}
+Xiao Zhang, Yaoyao Ding, Bolin Sun, Yang Hu, Tatiana Shpeisman, and Gennady
+  Pekhimenko.
+\newblock Hexcute: A compiler framework for automating layout synthesis in
+  {GPU} programs.
+\newblock In {\em Proceedings of the IEEE/ACM International Symposium on Code
+  Generation and Optimization (CGO)}, 2026.
+\newblock \bibdoi{10.1109/CGO68049.2026.11395194}.
 
 \bibitem{Zhou2025TritonLinearLayouts}
 Keren Zhou, Mario Lezcano-Casado, Adam~P. Goucher, Akhmed Rakhmati, Jeff Niu,
@@ -214,7 +301,7 @@ Keren Zhou, Mario Lezcano-Casado, Adam~P. Goucher, Akhmed Rakhmati, Jeff Niu,
   computation using {$\mathbb{F}_2$}.
 \newblock In {\em Proceedings of the 31st ACM International Conference on
   Architectural Support for Programming Languages and Operating Systems, Volume
-  1 (ASPLOS)}, pages 132--146, 2025.
+  1 (ASPLOS)}, pages 132--146, 2026.
 \newblock \bibdoi{10.1145/3760250.3762221}.
 
 \end{thebibliography}

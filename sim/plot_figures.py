@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Pure-Python vector EPS figure generator for Hyperblocking Revisited.
-Reads sim/results_summary.json, emits publication-quality EPS figures in figures/,
+Reads sim/results_summary.json, sim/dramsim3_results.json, and
+sim/silicon_results_t4.json, emits publication-quality EPS figures in figures/,
 and compiles lossless vector PDF + 250-DPI PNG via Ghostscript (`gs`).
 """
 
@@ -11,11 +12,13 @@ import json
 import math
 import subprocess
 from pathlib import Path
-from typing import Callable, List, Sequence, Tuple
+from typing import List, Sequence, Tuple
 
 
 ROOT = Path(__file__).resolve().parent.parent
 SIM_JSON = ROOT / "sim" / "results_summary.json"
+DRAM_JSON = ROOT / "sim" / "dramsim3_results.json"
+T4_JSON = ROOT / "sim" / "silicon_results_t4.json"
 FIG_DIR = ROOT / "figures"
 
 # Colorblind-friendly Okabe-Ito / publication palette (RGB in 0..1)
@@ -102,7 +105,9 @@ class EPSCanvas:
         show_cmd = {"left": "show", "center": "cshow", "right": "rshow"}[align]
         self.cmds.append(f"{size:.1f} {font_cmd}")
         if abs(angle) > 0.1:
-            self.cmds.append(f"gsave {x:.2f} {y:.2f} translate {angle:.1f} rotate 0 0 moveto ({ps_escape(txt)}) {show_cmd} grestore")
+            self.cmds.append(
+                f"gsave {x:.2f} {y:.2f} translate {angle:.1f} rotate 0 0 moveto ({ps_escape(txt)}) {show_cmd} grestore"
+            )
         else:
             self.cmds.append(f"{x:.2f} {y:.2f} moveto ({ps_escape(txt)}) {show_cmd}")
 
@@ -110,13 +115,10 @@ class EPSCanvas:
         self.set_color(rgb)
         self.cmds.append("[] 0 setdash")
         self.cmds.append(f"{lw:.2f} setlinewidth")
-        if kind in ("circ", "fillcirc"):
-            self.cmds.append(f"gsave {x:.2f} {y:.2f} 0 0 pop pop")
-            self.cmds.pop()
-            if kind == "circ":
-                self.cmds.append(f"newpath {x:.2f} {y:.2f} 2.6 0 360 arc stroke")
-            else:
-                self.cmds.append(f"newpath {x:.2f} {y:.2f} 3.0 0 360 arc fill")
+        if kind == "circ":
+            self.cmds.append(f"newpath {x:.2f} {y:.2f} 2.6 0 360 arc stroke")
+        elif kind == "fillcirc":
+            self.cmds.append(f"newpath {x:.2f} {y:.2f} 3.0 0 360 arc fill")
         else:
             self.cmds.append(f"gsave {x:.2f} {y:.2f} translate marker_{kind} grestore")
 
@@ -135,12 +137,12 @@ class EPSCanvas:
         subprocess.run(
             ["gs", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dEPSCrop", "-sDEVICE=pdfwrite",
              f"-sOutputFile={pdf_path}", str(eps_path)],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         subprocess.run(
             ["gs", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dEPSCrop", "-sDEVICE=png16m",
              "-r250", f"-sOutputFile={png_path}", str(eps_path)],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         print(f"Generated {stem}.{{eps,pdf,png}}")
 
@@ -154,7 +156,7 @@ def map_log(val: float, v0: float, v1: float, p0: float, p1: float) -> float:
 
 
 # =============================================================================
-# Figure 1: 1998 CCM* Contour Map + 2026 Unified J* Contour Map
+# Figure 1: Analytical 1998 CCM* Surface + Analytical Cost Envelope J*
 # =============================================================================
 
 def make_fig1(data: dict) -> None:
@@ -163,7 +165,7 @@ def make_fig1(data: dict) -> None:
 
     # --- Panel (a): 1998 CCM*(eps, rho) on log-log [1, 256] x [1, 256] ---
     ax0, ay0, aw, ah = 54, 44, 275, 196
-    c.text(ax0 + aw / 2, 256, "(a) 1998 CCM* Diagnostic Map (N = 128..512)", size=10.5, bold=True, align="center")
+    c.text(ax0 + aw / 2, 256, "(a) Analytical 1998 CCM* Surface (N = 128..512)", size=10.0, bold=True, align="center")
 
     ticks = [1, 2, 4, 8, 16, 32, 64, 128, 256]
     for tv in ticks:
@@ -175,11 +177,8 @@ def make_fig1(data: dict) -> None:
         c.text(ax0 - 5, ty - 3, str(tv), size=8.0, align="right")
 
     c.clip_begin(ax0, ay0, aw, ah)
-    # Draw analytic CCM* contour curves: rho = solve(ccm*(eps, rho) = target)
-    # Solve (rho + 1) / sqrt(rho) = 4 * target * sqrt(eps) / (eps + 1) = K
-    # rho - K*sqrt(rho) + 1 = 0 => sqrt(rho) = (K +/- sqrt(K^2 - 4)) / 2
     contour_levels = [1.05, 1.25, 1.75, 3.0, 6.0]
-    for idx, tgt in enumerate(contour_levels):
+    for tgt in contour_levels:
         upper_pts = []
         lower_pts = []
         for i in range(200):
@@ -195,7 +194,6 @@ def make_fig1(data: dict) -> None:
                     upper_pts.append((map_log(eps, 1, 256, ax0, ax0 + aw), map_log(r_hi, 1, 256, ay0, ay0 + ah)))
                 if 1.0 <= r_lo <= 256.0:
                     lower_pts.append((map_log(eps, 1, 256, ax0, ax0 + aw), map_log(r_lo, 1, 256, ay0, ay0 + ah)))
-        # Combine branch seamlessly
         col = (0.76, 0.36, 0.36) if tgt != 1.25 else (0.65, 0.15, 0.15)
         dash = "3 2" if tgt > 1.25 else ""
         if upper_pts:
@@ -203,7 +201,6 @@ def make_fig1(data: dict) -> None:
         if lower_pts:
             c.polyline(lower_pts, lw=0.85, rgb=col, dash=dash)
 
-    # Plot ESS, LRW, TSS samples
     for pt in p0["ess_sample"]:
         px = map_log(min(256.0, max(1.0, pt["epsilon"])), 1, 256, ax0, ax0 + aw)
         py = map_log(min(256.0, max(1.0, pt["rho"])), 1, 256, ay0, ay0 + ah)
@@ -217,14 +214,12 @@ def make_fig1(data: dict) -> None:
         py = map_log(min(256.0, max(1.0, pt["rho"])), 1, 256, ay0, ay0 + ah)
         c.marker("plus", px, py, AMBER, lw=0.95)
 
-    # 1998 HT point (eps=1, rho=4) and 2026 Zero-waste HT (eps=1, rho=1.33)
     hx = map_log(1.05, 1, 256, ax0, ax0 + aw)
     hy_98 = map_log(4.0, 1, 256, ay0, ay0 + ah)
     c.marker("fillcirc", hx + 2, hy_98, CRIMSON)
     c.text(hx + 8, hy_98 - 2, "HT-98 (1.25)", size=7.8, bold=True, rgb=CRIMSON)
     c.clip_end()
 
-    # Label contour levels cleanly along top/right inside panel
     c.text(map_log(2.2, 1, 256, ax0, ax0 + aw), map_log(2.0, 1, 256, ay0, ay0 + ah), "1.25", size=7.2, rgb=CRIMSON)
     c.text(map_log(8.0, 1, 256, ax0, ax0 + aw), map_log(7.5, 1, 256, ay0, ay0 + ah), "1.75", size=7.2, rgb=(0.65, 0.25, 0.25))
     c.text(map_log(22.0, 1, 256, ax0, ax0 + aw), map_log(22.0, 1, 256, ay0, ay0 + ah), "3.0", size=7.2, rgb=(0.65, 0.25, 0.25))
@@ -234,7 +229,6 @@ def make_fig1(data: dict) -> None:
     c.text(ax0 + aw / 2, 14, "Tile Eccentricity (epsilon = max/min)", size=9.0, align="center")
     c.text(18, ay0 + ah / 2, "Inverse Working Set (rho = C / W)", size=9.0, align="center", angle=90)
 
-    # Legend for Panel (a) in top-right
     lx, ly, lw_b, lh_b = ax0 + aw - 104, ay0 + ah - 68, 98, 62
     c.rect(lx, ly, lw_b, lh_b, fill=WHITE, stroke=SLATE, lw=0.6)
     c.marker("sq", lx + 12, ly + 50, NAVY); c.text(lx + 22, ly + 47, "ESS (mean 5.47)", size=7.8)
@@ -242,9 +236,9 @@ def make_fig1(data: dict) -> None:
     c.marker("plus", lx + 12, ly + 22, AMBER); c.text(lx + 22, ly + 19, "TSS (mean 1.30)", size=7.8)
     c.marker("fillcirc", lx + 12, ly + 9, CRIMSON); c.text(lx + 22, ly + 6, "HT-98 (fixed 1.25)", size=7.8)
 
-    # --- Panel (b): 2026 Unified J*(epsilon, kappa) ---
+    # --- Panel (b): Analytical Cost Envelope J*(epsilon, kappa) ---
     bx0, by0, bw, bh = 415, 44, 275, 196
-    c.text(bx0 + bw / 2, 256, "(b) Unified J*(eps, kappa) Design Space", size=10.5, bold=True, align="center")
+    c.text(bx0 + bw / 2, 256, "(b) Analytical Cost Envelope J*(eps, kappa)", size=10.0, bold=True, align="center")
 
     eps_ticks = [1, 2, 4, 8, 16, 32]
     kap_ticks = [1, 2, 4, 8]
@@ -258,8 +252,6 @@ def make_fig1(data: dict) -> None:
         c.text(bx0 - 5, ty - 3, str(kv), size=8.0, align="right")
 
     c.clip_begin(bx0, by0, bw, bh)
-    # J*(eps, kappa) contours with rho=1, omega=0, alpha_mem=alpha_sram=1:
-    # J* = 0.5 * ((eps+1)/(2*sqrt(eps)) + kappa) => kappa = 2*J* - (eps+1)/(2*sqrt(eps))
     for j_tgt in [1.25, 1.5, 2.0, 3.0, 4.5]:
         pts = []
         for i in range(180):
@@ -269,12 +261,10 @@ def make_fig1(data: dict) -> None:
                 pts.append((map_log(eps, 1, 32, bx0, bx0 + bw), map_log(kap, 1, 10, by0, by0 + bh)))
         if pts:
             c.polyline(pts, lw=0.85, rgb=(0.68, 0.30, 0.30), dash="3 2")
-            # Put label near mid-right of curve (avoid bottom-left operating point labels)
-            idx_lbl = int(len(pts) * 0.72) if j_tgt <= 1.5 else len(pts) // 2
+            idx_lbl = int(len(pts) * 0.85) if j_tgt <= 1.26 else (int(len(pts) * 0.72) if j_tgt <= 1.5 else len(pts) // 2)
             mid_pt = pts[idx_lbl]
-            c.text(mid_pt[0] + 2, mid_pt[1] + 3, f"J*={j_tgt:.2g}", size=7.2, rgb=(0.55, 0.18, 0.18))
+            c.text(mid_pt[0] + 2, mid_pt[1] + 3, f"J*={j_tgt:g}", size=7.2, rgb=(0.55, 0.18, 0.18))
 
-    # Plot operating points from data
     ops = p0["unified_operating_points"]
     style_map = {
         "Unpadded PoT": ("fillsq", SLATE, (8, -11), "Unpadded PoT (J*=4.50)"),
@@ -294,7 +284,6 @@ def make_fig1(data: dict) -> None:
             c.line(px + 2, py, px + dx - 2, py + dy + 2, lw=0.6, rgb=col)
         c.text(px + dx, py + dy, lbl, size=7.4, bold=(op["name"] == "Gen. Hyperblocking"), rgb=col)
 
-    # Trajectory arrow: Unpadded -> Aligned Pad -> Gen. HT
     x_unp = map_log(1.03, 1, 32, bx0, bx0 + bw)
     y_unp = map_log(8.0, 1, 10, by0, by0 + bh)
     y_pad = map_log(4.0, 1, 10, by0, by0 + bh)
@@ -311,22 +300,23 @@ def make_fig1(data: dict) -> None:
 
 
 # =============================================================================
-# Figure 2: GPU Shared Memory / TMEM Stage Contention & N-Sweep
+# Figure 2: GPU SMEM Wavefronts (incl. CuTe/Triton) + Measured T4 GEMM N-Sweep
 # =============================================================================
 
-def make_fig2(data: dict) -> None:
+def make_fig2(data: dict, t4_data: dict) -> None:
     p1 = data["pillar1_gpu_smem"]
-    c = EPSCanvas(720, 270)
+    c = EPSCanvas(720, 275)
 
-    # --- Panel (a): Grouped bar chart of Wavefront Serialization ---
-    ax0, ay0, aw, ah = 54, 52, 285, 182
-    c.text(ax0 + aw / 2, 250, "(a) SMEM Wavefront Serialization (128x128x32 fp32)", size=10.0, bold=True, align="center")
+    # --- Panel (a): Grouped bar chart of Wavefront Serialization (6 schemes) ---
+    ax0, ay0, aw, ah = 54, 52, 296, 184
+    c.text(ax0 + aw / 2, 253, "(a) SMEM Wavefront Serialization (128x128x32 fp32)", size=9.8, bold=True, align="center")
 
     scheme_order = [
-        ("Unpadded (ld=128)", "Unpadded"),
-        ("Odd-Pad (ld=129, scalar)", "Odd-Pad"),
-        ("Aligned Pad (ld=132)", "Pad-132"),
-        ("GF(2) Intra-Swizzle Only", "GF(2) Only"),
+        ("Unpadded (ld=128)", "Unpad"),
+        ("Odd-Pad (ld=129, scalar)", "OddPad"),
+        ("Aligned Pad (ld=132)", "Pad132"),
+        ("CuTe Swizzle<3,2,3>", "CuTe"),
+        ("GF(2) Intra-Swizzle Only", "TritonF2"),
         ("Full Hyperblocking (GF(2)+Rot)", "Full HT"),
     ]
     y_max = 8.5
@@ -334,227 +324,268 @@ def make_fig2(data: dict) -> None:
         py = map_lin(yv, 0, y_max, ay0, ay0 + ah)
         c.line(ax0, py, ax0 + aw, py, lw=0.45, rgb=GRAY_GRID)
         c.text(ax0 - 5, py - 3, f"{yv}x", size=8.0, align="right")
-    # Ideal line at 1.0x
     py1 = map_lin(1.0, 0, y_max, ay0, ay0 + ah)
     c.line(ax0, py1, ax0 + aw, py1, lw=0.9, rgb=CRIMSON, dash="3 2")
 
     grp_w = aw / len(scheme_order)
-    bar_w = grp_w * 0.25
+    bar_w = grp_w * 0.24
     for idx, (key, short) in enumerate(scheme_order):
         sc = p1["schemes"][key]
-        gx = ax0 + idx * grp_w + grp_w * 0.14
+        gx = ax0 + idx * grp_w + grp_w * 0.12
         v_intra = sc["intra"]["total_wf_S"] / 1280.0
         v_cross = sc["kappa_cross_port"]
         v_eff = sc["kappa_effective_concurrent"]
         vals = [(v_intra, NAVY), (v_cross, AMBER), (v_eff, TEAL)]
         for b_i, (val, col) in enumerate(vals):
-            bx = gx + b_i * (bar_w + 1.5)
-            bh = map_lin(val, 0, y_max, ay0, ay0 + ah) - ay0
-            c.rect(bx, ay0, bar_w, bh, fill=col, stroke=BLACK, lw=0.4)
+            bx = gx + b_i * (bar_w + 1.2)
+            bh_val = map_lin(val, 0, y_max, ay0, ay0 + ah) - ay0
+            c.rect(bx, ay0, bar_w, bh_val, fill=col, stroke=BLACK, lw=0.4)
             if val >= 1.0:
-                c.text(bx + bar_w / 2, ay0 + bh + 3, f"{val:.1f}", size=6.5, align="center")
-        c.text(ax0 + (idx + 0.5) * grp_w, ay0 - 12, short, size=8.0, align="center")
+                c.text(bx + bar_w / 2, ay0 + bh_val + 3, f"{val:.1f}", size=6.0, align="center")
+        c.text(ax0 + (idx + 0.5) * grp_w, ay0 - 12, short, size=7.4, bold=(short == "Full HT"), align="center")
 
     c.rect(ax0, ay0, aw, ah, fill=None, stroke=BLACK, lw=0.9)
     c.text(18, ay0 + ah / 2, "Normalized Wavefront Penalty (x Ideal)", size=9.0, align="center", angle=90)
 
-    # Legend inside top-right of Panel (a)
     lx, ly = ax0 + aw - 118, ay0 + ah - 50
     c.rect(lx, ly, 112, 44, fill=WHITE, stroke=SLATE, lw=0.6)
     c.rect(lx + 6, ly + 31, 9, 7, fill=NAVY, stroke=BLACK, lw=0.3); c.text(lx + 19, ly + 31, "Intra-Tile (Model S)", size=7.5)
     c.rect(lx + 6, ly + 18, 9, 7, fill=AMBER, stroke=BLACK, lw=0.3); c.text(lx + 19, ly + 18, "Cross-Stage Port", size=7.5)
     c.rect(lx + 6, ly + 5, 9, 7, fill=TEAL, stroke=BLACK, lw=0.3); c.text(lx + 19, ly + 5, "Concurrent Total", size=7.5)
 
-    # --- Panel (b): Problem-size N sweep (256..4096) ---
-    bx0, by0, bw, bh = 415, 52, 275, 182
-    c.text(bx0 + bw / 2, 250, "(b) Memory + SMEM Cost vs. Problem Size N", size=10.0, bold=True, align="center")
+    # --- Panel (b): Measured Tesla T4 Silicon FP32 GEMM Throughput vs. N ---
+    bx0, by0, bw, bh = 420, 52, 275, 184
+    c.text(bx0 + bw / 2, 253, "(b) Measured Tesla T4 FP32 GEMM vs. N", size=9.8, bold=True, align="center")
 
     for xv in [512, 1024, 2048, 3072, 4096]:
-        px = map_lin(xv, 256, 4096, bx0, bx0 + bw)
+        px = map_lin(xv, 400, 4220, bx0, bx0 + bw)
         c.line(px, by0, px, by0 + bh, lw=0.45, rgb=GRAY_GRID)
         c.text(px, by0 - 12, str(xv), size=8.0, align="center")
-    for yv in [1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0]:
-        py = map_lin(yv, 0.8, 4.85, by0, by0 + bh)
+    for yv in [1.0, 2.0, 3.0, 4.0, 5.0]:
+        py = map_lin(yv, 1.0, 5.1, by0, by0 + bh)
         c.line(bx0, py, bx0 + bw, py, lw=0.45, rgb=GRAY_GRID)
-        c.text(bx0 - 5, py - 3, f"{yv:.1f}x", size=8.0, align="right")
+        c.text(bx0 - 5, py - 3, f"{yv:.0f}", size=8.0, align="right")
 
-    sweep = p1["n_sweep"]
+    sweep = t4_data["exp2_n_sweep"]
     c.clip_begin(bx0, by0, bw, bh)
+    x_l2 = map_lin(3072, 400, 4220, bx0, bx0 + bw)
+    c.line(x_l2, by0, x_l2, by0 + bh, lw=0.9, rgb=AMBER, dash="3 2")
+    c.text(x_l2 - 4, map_lin(2.85, 1.0, 5.1, by0, by0 + bh), "A+B > 4 MB L2", size=7.2, bold=True, align="right", rgb=AMBER)
+
     series = [
-        ("unpadded", SLATE, "1 0", 1.1),
-        ("aligned_pad", AMBER, "3 2", 1.2),
-        ("gf2_intra_only", NAVY, "5 2", 1.3),
-        ("full_hyperblocking", CRIMSON, "", 1.8),
+        ("unpadded_tflops", SLATE, "", 1.2, "sq"),
+        ("gf2_only_tflops", NAVY, "4 2", 1.25, "circ"),
+        ("hb_gemm_only_tflops", TEAL, "2 2", 1.35, "tri"),
+        ("hb_total_tflops", CRIMSON, "", 1.8, "fillcirc"),
     ]
-    for key, col, dash, lw in series:
-        pts = [(map_lin(r["n"], 256, 4096, bx0, bx0 + bw), map_lin(r[key], 0.8, 4.85, by0, by0 + bh)) for r in sweep]
+    for key, col, dash, lw, mk in series:
+        pts = [(map_lin(r["N"], 400, 4220, bx0, bx0 + bw), map_lin(r[key], 1.0, 5.1, by0, by0 + bh)) for r in sweep]
         c.polyline(pts, lw=lw, rgb=col, dash=dash)
+        for px, py in pts:
+            c.marker(mk, px, py, col, lw=0.9)
     c.clip_end()
 
     c.rect(bx0, by0, bw, bh, fill=None, stroke=BLACK, lw=0.9)
-    c.text(bx0 + bw / 2, 18, "Matrix Dimension N", size=9.0, align="center")
-    c.text(377, by0 + bh / 2, "Normalized Kernel Memory Cost", size=9.0, align="center", angle=90)
+    c.text(bx0 + bw / 2, 18, "Square Matrix Dimension N (Tesla T4 Silicon)", size=9.0, align="center")
+    c.text(382, by0 + bh / 2, "Achieved Throughput (TFLOPS)", size=9.0, align="center", angle=90)
 
-    lx2, ly2 = bx0 + bw - 134, by0 + bh - 62
-    c.rect(lx2, ly2, 128, 56, fill=WHITE, stroke=SLATE, lw=0.6)
-    c.line(lx2 + 6, ly2 + 46, lx2 + 22, ly2 + 46, lw=1.2, rgb=SLATE); c.text(lx2 + 26, ly2 + 43, "Unpadded (ld=128)", size=7.5)
-    c.line(lx2 + 6, ly2 + 33, lx2 + 22, ly2 + 33, lw=1.2, rgb=AMBER, dash="3 2"); c.text(lx2 + 26, ly2 + 30, "Aligned Pad (ld=132)", size=7.5)
-    c.line(lx2 + 6, ly2 + 20, lx2 + 22, ly2 + 20, lw=1.3, rgb=NAVY, dash="5 2"); c.text(lx2 + 26, ly2 + 17, "GF(2) Swizzle Only", size=7.5)
-    c.line(lx2 + 6, ly2 + 7, lx2 + 22, ly2 + 7, lw=1.8, rgb=CRIMSON); c.text(lx2 + 26, ly2 + 4, "Full Hyperblocking", size=7.5, bold=True, rgb=CRIMSON)
+    lx2, ly2 = bx0 + bw - 148, by0 + 8
+    c.rect(lx2, ly2, 142, 58, fill=WHITE, stroke=SLATE, lw=0.6)
+    c.line(lx2 + 6, ly2 + 48, lx2 + 22, ly2 + 48, lw=1.2, rgb=SLATE); c.marker("sq", lx2 + 14, ly2 + 48, SLATE, 0.8); c.text(lx2 + 26, ly2 + 45, "Unpadded (ld=128)", size=7.3)
+    c.line(lx2 + 6, ly2 + 35, lx2 + 22, ly2 + 35, lw=1.2, rgb=NAVY, dash="4 2"); c.marker("circ", lx2 + 14, ly2 + 35, NAVY, 0.8); c.text(lx2 + 26, ly2 + 32, "GF(2) Swizzle Only", size=7.3)
+    c.line(lx2 + 6, ly2 + 22, lx2 + 22, ly2 + 22, lw=1.3, rgb=TEAL, dash="2 2"); c.marker("tri", lx2 + 14, ly2 + 22, TEAL, 0.8); c.text(lx2 + 26, ly2 + 19, "Packed+HT (Kernel)", size=7.3)
+    c.line(lx2 + 6, ly2 + 9, lx2 + 22, ly2 + 9, lw=1.8, rgb=CRIMSON); c.marker("fillcirc", lx2 + 14, ly2 + 9, CRIMSON, 0.8); c.text(lx2 + 26, ly2 + 6, "Packed+HT (End-to-End)", size=7.3, bold=True, rgb=CRIMSON)
 
     c.save_and_convert("fig2_gpu_stages")
 
 
 # =============================================================================
-# Figure 3: HBM-PIM DRAM Row-Buffer Conflicts & Decode Bandwidth
+# Figure 3: Cycle-Accurate DRAMsim3 HBM Replay (1-Ch & 8-Ch vs Practitioner Baselines)
 # =============================================================================
 
-def make_fig3(data: dict) -> None:
-    p2 = data["pillar2_hbm_pim_llm"]
-    c = EPSCanvas(720, 275)
+def make_fig3(dram_data: dict) -> None:
+    c = EPSCanvas(720, 294)
 
-    # --- Panel (a): Row-buffer conflict rate vs D in [1024, 8192] ---
-    ax0, ay0, aw, ah = 54, 48, 290, 188
-    c.text(ax0 + aw / 2, 253, "(a) HBM-PIM Row-Buffer Conflict Rate (INT4 GEMV)", size=10.0, bold=True, align="center")
+    gm1 = dram_data["gemv_mean_2048_4096_8192"]
+    kv1 = dram_data["paged_kv_cache_L4096"]
+    st8 = dram_data["multi_channel_8ch_stack"]
+    gm8 = st8["gemv_mean_2048_4096_8192"]
+    kv8 = st8["paged_kv_cache_L4096"]
 
-    for xv in [1024, 2048, 4096, 6144, 8192]:
-        px = map_lin(xv, 1024, 8192, ax0, ax0 + aw)
-        c.line(px, ay0, px, ay0 + ah, lw=0.45, rgb=GRAY_GRID)
-        c.text(px, ay0 - 12, str(xv), size=8.0, align="center")
-    for yv in [0, 15, 30, 45, 60, 75]:
-        py = map_lin(yv, 0, 75, ay0, ay0 + ah)
+    # --- Panel (a): 1-Channel DRAMsim3 FR-FCFS & FIFO Bandwidth (% of 16 GB/s Peak) ---
+    ax0, ay0, aw, ah = 54, 48, 295, 182
+    c.text(ax0 + aw / 2, 274, "(a) 1-Ch DRAMsim3 Bandwidth (% of 16 GB/s)", size=9.8, bold=True, align="center")
+
+    # 1-line horizontal legend above Panel (a) frame
+    c.rect(ax0 + 22, ay0 + ah + 8, 9, 7, fill=NAVY, stroke=BLACK, lw=0.3)
+    c.text(ax0 + 34, ay0 + ah + 8, "FR-FCFS (Out-of-Order)", size=7.4)
+    c.rect(ax0 + 158, ay0 + ah + 8, 9, 7, fill=TEAL, stroke=BLACK, lw=0.3)
+    c.text(ax0 + 170, ay0 + ah + 8, "FIFO (In-Order)", size=7.4)
+
+    for yv in [0, 20, 40, 60, 80, 100]:
+        py = map_lin(yv, 0, 118, ay0, ay0 + ah)
         c.line(ax0, py, ax0 + aw, py, lw=0.45, rgb=GRAY_GRID)
         c.text(ax0 - 5, py - 3, f"{yv}%", size=8.0, align="right")
 
-    c.clip_begin(ax0, ay0, aw, ah)
-    ds = p2["d_sweep"]
-    for key, col, dash, lw in [
-        ("separate_miss_pct", SLATE, "2 2", 1.2),
-        ("tiled_miss_pct", NAVY, "", 1.15),
-        ("bdl_miss_pct", TEAL, "4 2", 1.4),
-        ("hyper_miss_pct", CRIMSON, "", 2.0),
-    ]:
-        pts = [(map_lin(r["D"], 1024, 8192, ax0, ax0 + aw), map_lin(r[key], 0, 75, ay0, ay0 + ah)) for r in ds]
-        c.polyline(pts, lw=lw, rgb=col, dash=dash)
-    c.clip_end()
+    bars_1ch = [
+        ("Sep", gm1["Separate W+S"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Separate W+S"]["fifo"]["pct_of_16gbps_peak"], False),
+        ("1DBDL", gm1["Single-Array BDL"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Single-Array BDL"]["fifo"]["pct_of_16gbps_peak"], False),
+        ("WavBDL", gm1["Wave-Striped BDL"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Wave-Striped BDL"]["fifo"]["pct_of_16gbps_peak"], False),
+        ("HT-G", gm1["Coupled Hyperblocking"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Coupled Hyperblocking"]["fifo"]["pct_of_16gbps_peak"], True),
+        ("Contig", kv1["Contiguous Strided KV"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Contiguous Strided KV"]["fifo"]["pct_of_16gbps_peak"], False),
+        ("4KBClr", kv1["Bank-Colored 4KB PagedAttn"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Bank-Colored 4KB PagedAttn"]["fifo"]["pct_of_16gbps_peak"], False),
+        ("1KBXOR", kv1["Bank-XOR 1KB Sub-Paged KV"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Bank-XOR 1KB Sub-Paged KV"]["fifo"]["pct_of_16gbps_peak"], False),
+        ("HT-KV", kv1["Bank-Partitioned KV Hyperblocking"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Bank-Partitioned KV Hyperblocking"]["fifo"]["pct_of_16gbps_peak"], True),
+    ]
+    sep_x = ax0 + aw * 0.5
+    c.line(sep_x, ay0, sep_x, ay0 + ah, lw=0.8, rgb=SLATE, dash="3 2")
+    c.text(ax0 + aw * 0.25, ay0 + ah - 12, "INT4 GEMV", size=8.0, bold=True, align="center", rgb=NAVY)
+    c.text(ax0 + aw * 0.75, ay0 + ah - 12, "Paged KV-Cache", size=8.0, bold=True, align="center", rgb=NAVY)
+
+    slot_w = aw / len(bars_1ch)
+    bw_p = slot_w * 0.34
+    for i, (lbl, v_fr, v_fi, is_ht) in enumerate(bars_1ch):
+        gx = ax0 + i * slot_w + slot_w * 0.14
+        h_fr = map_lin(v_fr, 0, 118, ay0, ay0 + ah) - ay0
+        h_fi = map_lin(v_fi, 0, 118, ay0, ay0 + ah) - ay0
+        c.rect(gx, ay0, bw_p, h_fr, fill=NAVY, stroke=BLACK, lw=0.45)
+        c.rect(gx + bw_p + 1.0, ay0, bw_p, h_fi, fill=TEAL, stroke=BLACK, lw=0.45)
+        c.text(gx + bw_p / 2, ay0 + h_fr + 3, f"{v_fr:.0f}", size=6.2, bold=is_ht, align="center")
+        c.text(gx + bw_p * 1.5 + 1.0, ay0 + h_fi + 3, f"{v_fi:.0f}", size=6.0, bold=is_ht, align="center")
+        c.text(ax0 + (i + 0.5) * slot_w, ay0 - 12, lbl, size=6.8, bold=is_ht, align="center")
 
     c.rect(ax0, ay0, aw, ah, fill=None, stroke=BLACK, lw=0.9)
-    c.text(ax0 + aw / 2, 16, "LLM Hidden Dimension D", size=9.0, align="center")
-    c.text(16, ay0 + ah / 2, "DRAM Row-Buffer Miss Rate (%)", size=9.0, align="center", angle=90)
+    c.text(16, ay0 + ah / 2, "Achieved HBM Bus BW (% Peak)", size=9.0, align="center", angle=90)
 
-    lx, ly = ax0 + 8, ay0 + ah - 62
-    c.rect(lx, ly, 138, 56, fill=WHITE, stroke=SLATE, lw=0.6)
-    c.line(lx + 6, ly + 46, lx + 22, ly + 46, lw=1.2, rgb=SLATE, dash="2 2"); c.text(lx + 26, ly + 43, "Separate W + S", size=7.5)
-    c.line(lx + 6, ly + 33, lx + 22, ly + 33, lw=1.2, rgb=NAVY); c.text(lx + 26, ly + 30, "Tiled Unpacked", size=7.5)
-    c.line(lx + 6, ly + 20, lx + 22, ly + 20, lw=1.4, rgb=TEAL, dash="4 2"); c.text(lx + 26, ly + 17, "Single-Array BDL", size=7.5)
-    c.line(lx + 6, ly + 7, lx + 22, ly + 7, lw=2.0, rgb=CRIMSON); c.text(lx + 26, ly + 4, "Coupled Hyperblocking", size=7.5, bold=True, rgb=CRIMSON)
+    # --- Panel (b): 8-Channel DRAMsim3 Stack Bandwidth (rorababgchco vs rochrababgco FR-FCFS) ---
+    bx0, by0, bw, bh = 418, 48, 282, 182
+    c.text(bx0 + bw / 2, 274, "(b) 8-Ch DRAMsim3 Stack (% of 128 GB/s FR-FCFS)", size=9.8, bold=True, align="center")
 
-    # --- Panel (b): Effective HBM-PIM Bandwidth (% of peak) ---
-    bx0, by0, bw, bh = 415, 48, 275, 188
-    c.text(bx0 + bw / 2, 253, "(b) Effective Decode Bandwidth (% of Peak)", size=10.0, bold=True, align="center")
+    # 1-line horizontal legend above Panel (b) frame
+    c.rect(bx0 + 12, by0 + bh + 8, 9, 7, fill=NAVY, stroke=BLACK, lw=0.3)
+    c.text(bx0 + 24, by0 + bh + 8, "rorababgchco (Fine Ch.)", size=7.2)
+    c.rect(bx0 + 140, by0 + bh + 8, 9, 7, fill=CRIMSON, stroke=BLACK, lw=0.3)
+    c.text(bx0 + 152, by0 + bh + 8, "rochrababgco (Coarse PIM)", size=7.2)
 
     for yv in [0, 20, 40, 60, 80, 100]:
-        py = map_lin(yv, 0, 120, by0, by0 + bh)
+        py = map_lin(yv, 0, 118, by0, by0 + bh)
         c.line(bx0, py, bx0 + bw, py, lw=0.45, rgb=GRAY_GRID)
         c.text(bx0 - 5, py - 3, f"{yv}%", size=8.0, align="right")
 
-    gs = p2["gemv_summary"]
-    kvs = p2["kv_cache_summary"]
-    bars = [
-        ("Sep W+S", gs["separate_mean_bw_pct"], SLATE),
-        ("Tiled", gs["tiled_mean_bw_pct"], NAVY),
-        ("1D BDL", gs["bdl_mean_bw_pct"], TEAL),
-        ("HT-GEMV", gs["hyper_mean_bw_pct"], CRIMSON),
-        ("Contig KV", kvs["Contiguous Strided KV"]["bw_pct"], SLATE),
-        ("Paged KV", kvs["Naive PagedAttention"]["bw_pct"], AMBER),
-        ("HT-KV", kvs["Bank-Partitioned KV Hyperblocking"]["bw_pct"], CRIMSON),
+    bars_8ch = [
+        ("Sep", gm8["Separate W+S"]["frfcfs_8ch"]["pct_of_peak"], gm8["Separate W+S"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
+        ("1DBDL", gm8["Single-Array BDL"]["frfcfs_8ch"]["pct_of_peak"], gm8["Single-Array BDL"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
+        ("WavBDL", gm8["Wave-Striped BDL"]["frfcfs_8ch"]["pct_of_peak"], gm8["Wave-Striped BDL"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
+        ("HT-G", gm8["Coupled Hyperblocking"]["frfcfs_8ch"]["pct_of_peak"], gm8["Coupled Hyperblocking"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], True),
+        ("Contig", kv8["Contiguous Strided KV"]["frfcfs_8ch"]["pct_of_peak"], kv8["Contiguous Strided KV"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
+        ("4KBClr", kv8["Bank-Colored 4KB PagedAttn"]["frfcfs_8ch"]["pct_of_peak"], kv8["Bank-Colored 4KB PagedAttn"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
+        ("1KBXOR", kv8["Bank-XOR 1KB Sub-Paged KV"]["frfcfs_8ch"]["pct_of_peak"], kv8["Bank-XOR 1KB Sub-Paged KV"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
+        ("HT-KV", kv8["Bank-Partitioned KV Hyperblocking"]["frfcfs_8ch"]["pct_of_peak"], kv8["Bank-Partitioned KV Hyperblocking"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], True),
     ]
-    # Vertical separator between GEMV (first 4) and KV (last 3)
-    sep_x = bx0 + bw * (4.0 / 7.0)
-    c.line(sep_x, by0, sep_x, by0 + bh, lw=0.8, rgb=SLATE, dash="3 2")
-    c.text(bx0 + bw * (2.0 / 7.0), by0 + bh - 13, "INT4 GEMV", size=8.2, bold=True, align="center", rgb=NAVY)
-    c.text(bx0 + bw * (5.5 / 7.0), by0 + bh - 13, "Paged KV-Cache", size=8.2, bold=True, align="center", rgb=NAVY)
+    sep_x2 = bx0 + bw * 0.5
+    c.line(sep_x2, by0, sep_x2, by0 + bh, lw=0.8, rgb=SLATE, dash="3 2")
+    c.text(bx0 + bw * 0.25, by0 + bh - 12, "INT4 GEMV", size=8.0, bold=True, align="center", rgb=NAVY)
+    c.text(bx0 + bw * 0.75, by0 + bh - 12, "Paged KV-Cache", size=8.0, bold=True, align="center", rgb=NAVY)
 
-    slot_w = bw / len(bars)
-    for i, (lbl, val, col) in enumerate(bars):
-        x_b = bx0 + i * slot_w + slot_w * 0.2
-        w_b = slot_w * 0.6
-        h_b = map_lin(val, 0, 120, by0, by0 + bh) - by0
-        c.rect(x_b, by0, w_b, h_b, fill=col, stroke=BLACK, lw=0.5)
-        c.text(x_b + w_b / 2, by0 + h_b + 4, f"{val:.1f}%", size=7.0, bold=("HT" in lbl), align="center")
-        c.text(x_b + w_b / 2, by0 - 12, lbl, size=7.3, align="center")
+    slot_w2 = bw / len(bars_8ch)
+    bw_p2 = slot_w2 * 0.34
+    for i, (lbl, v_ro, v_ch, is_ht) in enumerate(bars_8ch):
+        gx = bx0 + i * slot_w2 + slot_w2 * 0.14
+        h_ro = map_lin(v_ro, 0, 118, by0, by0 + bh) - by0
+        h_ch = map_lin(v_ch, 0, 118, by0, by0 + bh) - by0
+        c.rect(gx, by0, bw_p2, h_ro, fill=NAVY, stroke=BLACK, lw=0.45)
+        c.rect(gx + bw_p2 + 1.0, by0, bw_p2, h_ch, fill=CRIMSON, stroke=BLACK, lw=0.45)
+        c.text(gx + bw_p2 / 2, by0 + h_ro + 3, f"{v_ro:.0f}", size=6.2, bold=is_ht, align="center")
+        c.text(gx + bw_p2 * 1.5 + 1.0, by0 + h_ch + 3, f"{v_ch:.0f}", size=6.0, bold=is_ht, align="center")
+        c.text(bx0 + (i + 0.5) * slot_w2, by0 - 12, lbl, size=6.8, bold=is_ht, align="center")
 
     c.rect(bx0, by0, bw, bh, fill=None, stroke=BLACK, lw=0.9)
-    c.text(377, by0 + bh / 2, "Effective HBM Bandwidth (% Peak)", size=9.0, align="center", angle=90)
+    c.text(380, by0 + bh / 2, "8-Ch Stack BW (% Peak)", size=9.0, align="center", angle=90)
 
     c.save_and_convert("fig3_hbm_pim_llm")
 
 
 # =============================================================================
-# Figure 4: NPU Ragged MoE Crossover M_crit & 64-Rank Straggler Latency
+# Figure 4: Measured Tesla T4 Ragged MoE Curve + T4-Driven EP64 Replay
 # =============================================================================
 
-def make_fig4(data: dict) -> None:
-    p3 = data["pillar3_npu_moe"]
-    c = EPSCanvas(720, 270)
+def make_fig4(data: dict, t4_data: dict) -> None:
+    c = EPSCanvas(720, 275)
 
-    # --- Panel (a): Normalized per-expert cost J*(M_e) ---
-    ax0, ay0, aw, ah = 54, 48, 285, 184
-    c.text(ax0 + aw / 2, 249, "(a) Ragged MoE Expert Cost & Crossover M_crit", size=10.0, bold=True, align="center")
+    # --- Panel (a): Measured Tesla T4 Silicon MoE Kernel Latency vs M_e ---
+    ax0, ay0, aw, ah = 54, 48, 290, 184
+    c.text(ax0 + aw / 2, 250, "(a) Measured Tesla T4 MoE Latency vs. M_e", size=9.8, bold=True, align="center")
 
-    for xv in [16, 64, 128, 256, 512, 1024]:
-        px = map_log(xv, 8, 1024, ax0, ax0 + aw)
+    for xv in [8, 16, 32, 64, 128, 256, 512]:
+        px = map_log(xv, 7.0, 580.0, ax0, ax0 + aw)
         c.line(px, ay0, px, ay0 + ah, lw=0.45, rgb=GRAY_GRID)
         c.text(px, ay0 - 12, str(xv), size=8.0, align="center")
-    for yv in [1.0, 1.5, 2.0, 2.5, 3.0]:
-        py = map_lin(yv, 0.9, 3.2, ay0, ay0 + ah)
+    for yv in [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]:
+        py = map_lin(yv, 0.0, 1.06, ay0, ay0 + ah)
         c.line(ax0, py, ax0 + aw, py, lw=0.45, rgb=GRAY_GRID)
         c.text(ax0 - 5, py - 3, f"{yv:.1f}", size=8.0, align="right")
 
-    c.clip_begin(ax0, ay0, aw, ah)
-    sw = p3["me_sweep"]
-    for key, col, dash, lw in [
-        ("j_unpacked", SLATE, "", 1.15),
-        ("j_always_pad", AMBER, "3 2", 1.3),
-        ("j_always_hb", NAVY, "5 2", 1.25),
-        ("j_guided", CRIMSON, "", 2.0),
-    ]:
-        pts = [(map_log(r["m_e"], 8, 1024, ax0, ax0 + aw), map_lin(min(3.15, r[key]), 0.9, 3.2, ay0, ay0 + ah)) for r in sw]
-        c.polyline(pts, lw=lw, rgb=col, dash=dash)
+    rows = t4_data["exp4_moe_ragged"]["rows"]
+    m_hat = data["pillar3_t4_silicon_moe_ep64"]["m_crit_prospective_t4"]
+    m_emp = t4_data["exp4_moe_ragged"]["empirical_m_crit"]
 
-    mc = p3["m_crit_analytical"]
-    mc_x = map_log(mc, 8, 1024, ax0, ax0 + aw)
-    c.line(mc_x, ay0, mc_x, ay0 + ah, lw=1.0, rgb=TEAL, dash="2 2")
-    c.text(mc_x + 4, ay0 + ah - 18, f"M_crit = {mc}", size=8.0, bold=True, rgb=TEAL)
+    c.clip_begin(ax0, ay0, aw, ah)
+    for key, col, dash, lw, mk in [
+        ("unpacked_ms", SLATE, "", 1.2, "sq"),
+        ("full_pad128_ms", AMBER, "3 2", 1.3, "plus"),
+        ("always_hb_ms", NAVY, "5 2", 1.25, "circ"),
+    ]:
+        pts = [(map_log(r["M_e"], 7.0, 580.0, ax0, ax0 + aw), map_lin(r[key], 0.0, 1.06, ay0, ay0 + ah)) for r in rows]
+        c.polyline(pts, lw=lw, rgb=col, dash=dash)
+        for px, py in pts:
+            c.marker(mk, px, py, col, lw=0.85)
+
+    pts_gui = [
+        (
+            map_log(r["M_e"], 7.0, 580.0, ax0, ax0 + aw),
+            map_lin(r["unpacked_ms"] if r["M_e"] < m_hat else r["always_hb_ms"], 0.0, 1.06, ay0, ay0 + ah),
+        )
+        for r in rows
+    ]
+    c.polyline(pts_gui, lw=2.0, rgb=CRIMSON)
+    for px, py in pts_gui:
+        c.marker("fillcirc", px, py, CRIMSON)
+
+    emp_x = map_log(m_emp, 7.0, 580.0, ax0, ax0 + aw)
+    hat_x = map_log(m_hat, 7.0, 580.0, ax0, ax0 + aw)
+    c.line(emp_x, ay0, emp_x, ay0 + ah, lw=0.85, rgb=SLATE, dash="2 2")
+    c.line(hat_x, ay0, hat_x, ay0 + ah, lw=1.0, rgb=TEAL, dash="4 2")
+    c.text(emp_x - 3, map_lin(0.76, 0.0, 1.06, ay0, ay0 + ah), f"Emp={m_emp}", size=7.3, align="right", rgb=SLATE)
+    c.text(hat_x + 4, map_lin(0.86, 0.0, 1.06, ay0, ay0 + ah), f"Prosp={m_hat}", size=7.5, bold=True, rgb=TEAL)
     c.clip_end()
 
     c.rect(ax0, ay0, aw, ah, fill=None, stroke=BLACK, lw=0.9)
-    c.text(ax0 + aw / 2, 16, "Dynamic Expert Token Count M_e (log scale)", size=9.0, align="center")
-    c.text(16, ay0 + ah / 2, "Normalized Cost Ratio J*(M_e)", size=9.0, align="center", angle=90)
+    c.text(ax0 + aw / 2, 16, "Dynamic Expert Token Count M_e (log scale, T4)", size=9.0, align="center")
+    c.text(16, ay0 + ah / 2, "Measured Kernel Latency (ms)", size=9.0, align="center", angle=90)
 
-    lx, ly = ax0 + aw - 128, ay0 + ah - 62
-    c.rect(lx, ly, 122, 56, fill=WHITE, stroke=SLATE, lw=0.6)
-    c.line(lx + 6, ly + 46, lx + 22, ly + 46, lw=1.2, rgb=SLATE); c.text(lx + 26, ly + 43, "Unpacked Tiled", size=7.5)
-    c.line(lx + 6, ly + 33, lx + 22, ly + 33, lw=1.3, rgb=AMBER, dash="3 2"); c.text(lx + 26, ly + 30, "Always Pad-128", size=7.5)
-    c.line(lx + 6, ly + 20, lx + 22, ly + 20, lw=1.3, rgb=NAVY, dash="5 2"); c.text(lx + 26, ly + 17, "Always Hyperblock", size=7.5)
-    c.line(lx + 6, ly + 7, lx + 22, ly + 7, lw=2.0, rgb=CRIMSON); c.text(lx + 26, ly + 4, "J*-Guided Selective", size=7.5, bold=True, rgb=CRIMSON)
+    lx, ly = ax0 + 8, ay0 + ah - 64
+    c.rect(lx, ly, 128, 58, fill=WHITE, stroke=SLATE, lw=0.6)
+    c.line(lx + 6, ly + 48, lx + 22, ly + 48, lw=1.2, rgb=SLATE); c.text(lx + 26, ly + 45, "Unpacked (16x64)", size=7.3)
+    c.line(lx + 6, ly + 35, lx + 22, ly + 35, lw=1.3, rgb=AMBER, dash="3 2"); c.text(lx + 26, ly + 32, "Full-Pad-128", size=7.3)
+    c.line(lx + 6, ly + 22, lx + 22, ly + 22, lw=1.3, rgb=NAVY, dash="5 2"); c.text(lx + 26, ly + 19, "Always-HB (64x64)", size=7.3)
+    c.line(lx + 6, ly + 9, lx + 22, ly + 9, lw=2.0, rgb=CRIMSON); c.text(lx + 26, ly + 6, "J*-Guided (M_hat=116)", size=7.3, bold=True, rgb=CRIMSON)
 
-    # --- Panel (b): 256-expert EP64 Decode latency (mean rank, barrier max, p99) ---
-    bx0, by0, bw, bh = 415, 48, 275, 184
-    c.text(bx0 + bw / 2, 249, "(b) EP64 Decode Latency (256 Experts, ms)", size=10.0, bold=True, align="center")
+    # --- Panel (b): T4-Driven EP64 Decode Latency (25 Seeds, ms) ---
+    bx0, by0, bw, bh = 420, 48, 275, 184
+    c.text(bx0 + bw / 2, 250, "(b) T4-Driven EP64 Decode (25 Seeds, ms)", size=9.8, bold=True, align="center")
 
-    ymax_b = 11.2
-    for yv in [0, 2, 4, 6, 8, 10]:
+    ymax_b = 2.15
+    for yv in [0.0, 0.5, 1.0, 1.5, 2.0]:
         py = map_lin(yv, 0, ymax_b, by0, by0 + bh)
         c.line(bx0, py, bx0 + bw, py, lw=0.45, rgb=GRAY_GRID)
-        c.text(bx0 - 5, py - 3, str(yv), size=8.0, align="right")
+        c.text(bx0 - 5, py - 3, f"{yv:.1f}", size=8.0, align="right")
 
-    dist = p3["distributed_moe_ep64_decode"]
+    dist = data["pillar3_t4_silicon_moe_ep64"]["decode_256exp_ep64"]
     cats = [
-        ("Unpacked Tiled", "Unpacked"),
-        ("Always Full-Pad-128", "Pad-128"),
-        ("Always Hyperblock", "Always HT"),
-        ("J*-Guided Hyperblocking", "J*-Guided"),
+        ("unp", "Unpacked"),
+        ("pad", "Pad-128"),
+        ("hb", "Always HT"),
+        ("gui", "J*-Guided"),
     ]
     cw = bw / len(cats)
     bw_sub = cw * 0.23
@@ -562,24 +593,24 @@ def make_fig4(data: dict) -> None:
         st = dist[k]
         gx = bx0 + i * cw + cw * 0.12
         items = [
-            (st["mean_rank_ms"], TEAL),
-            (st["mean_step_barrier_ms"], NAVY),
-            (st["p99_straggler_ms"], CRIMSON),
+            (st["mean_rank"]["mean"], TEAL),
+            (st["max_rank"]["mean"], NAVY),
+            (st["p99"]["mean"], CRIMSON),
         ]
         for j, (v, col) in enumerate(items):
             xb = gx + j * (bw_sub + 1.8)
             hb = map_lin(v, 0, ymax_b, by0, by0 + bh) - by0
             c.rect(xb, by0, bw_sub, hb, fill=col, stroke=BLACK, lw=0.45)
-            c.text(xb + bw_sub / 2, by0 + hb + 3, f"{v:.1f}", size=6.6, align="center")
-        c.text(bx0 + (i + 0.5) * cw, by0 - 12, lbl, size=7.6, bold=(k.startswith("J*-Guided")), align="center")
+            c.text(xb + bw_sub / 2, by0 + hb + 3, f"{v:.2f}", size=6.2, align="center")
+        c.text(bx0 + (i + 0.5) * cw, by0 - 12, lbl, size=7.6, bold=(k == "gui"), align="center")
 
     c.rect(bx0, by0, bw, bh, fill=None, stroke=BLACK, lw=0.9)
-    c.text(377, by0 + bh / 2, "Execution Time per MoE Layer (ms)", size=9.0, align="center", angle=90)
+    c.text(382, by0 + bh / 2, "T4-Driven EP64 Layer Latency (ms)", size=9.0, align="center", angle=90)
 
-    lx2, ly2 = bx0 + bw - 120, by0 + bh - 50
-    c.rect(lx2, ly2, 114, 44, fill=WHITE, stroke=SLATE, lw=0.6)
+    lx2, ly2 = bx0 + bw - 122, by0 + bh - 50
+    c.rect(lx2, ly2, 116, 44, fill=WHITE, stroke=SLATE, lw=0.6)
     c.rect(lx2 + 6, ly2 + 31, 9, 7, fill=TEAL, stroke=BLACK, lw=0.3); c.text(lx2 + 19, ly2 + 31, "Mean Rank Time", size=7.5)
-    c.rect(lx2 + 6, ly2 + 18, 9, 7, fill=NAVY, stroke=BLACK, lw=0.3); c.text(lx2 + 19, ly2 + 18, "Mean Barrier (Max)", size=7.5)
+    c.rect(lx2 + 6, ly2 + 18, 9, 7, fill=NAVY, stroke=BLACK, lw=0.3); c.text(lx2 + 19, ly2 + 18, "Max-Rank Barrier", size=7.5)
     c.rect(lx2 + 6, ly2 + 5, 9, 7, fill=CRIMSON, stroke=BLACK, lw=0.3); c.text(lx2 + 19, ly2 + 5, "p99 Straggler", size=7.5)
 
     c.save_and_convert("fig4_npu_moe_ragged")
@@ -587,10 +618,12 @@ def make_fig4(data: dict) -> None:
 
 def main() -> None:
     data = json.loads(SIM_JSON.read_text())
+    dram_data = json.loads(DRAM_JSON.read_text())
+    t4_data = json.loads(T4_JSON.read_text())
     make_fig1(data)
-    make_fig2(data)
-    make_fig3(data)
-    make_fig4(data)
+    make_fig2(data, t4_data)
+    make_fig3(dram_data)
+    make_fig4(data, t4_data)
 
 
 if __name__ == "__main__":
