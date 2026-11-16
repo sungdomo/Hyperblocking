@@ -5,7 +5,7 @@ Research archive and modernized continuation of the 1998 USC Computer Science te
 ## Overview
 
 - **Foundational Work (`USC-CS-98-671`, 1998):** *Hyperblocking: A Data Reorganization Method to Eliminate Cache Conflicts in Tiled Loop Nests* (Sungdo Moon and Rafael H. Saavedra) analyzed conflict and capacity misses in direct-mapped caches and demonstrated input-size-invariant execution through deterministic data reorganization and prefetching.
-- **2026 Continuation:** *Hyperblocking Revisited: Conflict-Free Tiled Layouts and Staging Cost Models for Partitioned Accelerator Memories* extends the Zero-Associativity Partitioned Memory (ZAPM) formulation to three accelerator memory regimes (with `sm_75` silicon measurements, `DRAMsim3` replay, and modeled `TMEM`/NPU `SBUF` trace targets):
+- **2026 Continuation:** *Hyperblocking Revisited: Conflict-Free Layouts for Partitioned Memories* extends the Zero-Associativity Partitioned Memory (ZAPM) formulation to three accelerator memory regimes (with `sm_75` silicon measurements, `DRAMsim3` replay, and modeled `TMEM`/NPU `SBUF` trace targets):
   1. **GPU `SMEM`/`TMEM` & Asynchronous `TMA` Stages:** Conflict-free shared-memory swizzling and multi-stage double/triple buffering.
   2. **`HBM-PIM` DRAM Row Buffers:** Row-buffer locality and bank-group conflicts in quantized LLM decode.
   3. **NPU `DMA` Scratchpads:** Deterministic `DMA` staging and ragged Mixture-of-Experts (`MoE`) workloads.

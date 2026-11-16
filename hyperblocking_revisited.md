@@ -1,4 +1,4 @@
-# Hyperblocking Revisited: Conflict-Free Tiled Layouts and Staging Cost Models for Partitioned Accelerator Memories
+# Hyperblocking Revisited: Conflict-Free Layouts for Partitioned Memories
 
 **Sungdo Moon** (`sungdo.moon@gmail.com`)  
 *Independent Researcher • Author of `USC-CS-98-671`*  

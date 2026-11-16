@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """
 Analytical & Trace-Driven Simulator for:
-"Hyperblocking Revisited: A Unified Theory of Conflict-Free Tiled Layouts
- and Deterministic Staging Across Zero-Associativity Memory Hierarchies"
+"Hyperblocking Revisited: Conflict-Free Layouts for Partitioned Memories"
 
 Pure Python 3.14 standard library implementation (no external dependencies).
 Outputs deterministic quantitative results to sim/results_summary.json.

@@ -1,7 +1,6 @@
 /*
  * Real-Silicon CUDA Benchmark & Verification Suite for:
- * "Hyperblocking Revisited: Tiled Memory Layouts for Zero-Associativity
- *  Hierarchies from SMEM to HBM-PIM"
+ * "Hyperblocking Revisited: Conflict-Free Layouts for Partitioned Memories"
  *
  * Modes:
  *   1. Host mathematical self-test (no GPU required):
