@@ -47,7 +47,7 @@ def _run_ncu_probe(bin_path: Path) -> dict:
         "l1tex__data_pipe_lsu_wavefronts_mem_shared_op_ld.sum",
         "l1tex__data_pipe_lsu_wavefronts_mem_shared_op_st.sum",
     ])
-    cmd = ["ncu", "--csv", "--metrics", metrics, str(bin_path), "--ncu-probe"]
+    cmd = ["ncu", "--clock-control", "none", "--csv", "--metrics", metrics, str(bin_path), "--ncu-probe"]
     try:
         proc = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=90)
         return {
@@ -59,7 +59,53 @@ def _run_ncu_probe(bin_path: Path) -> dict:
         return {"returncode": -1, "stdout": "", "stderr": str(exc)}
 
 
-@app.function(image=CUDA_IMAGE, gpu="T4", timeout=600)
+def _collect_sass_summary(bin_path: Path) -> dict:
+    """Disassemble SASS with cuobjdump and summarize key memory/ALU instruction counts."""
+    import re
+
+    opcodes = ["UTMALDG", "LDGSTS", "LDS.128", "STS.128", "STS", "LOP3", "FFMA"]
+    try:
+        proc = subprocess.run(
+            ["cuobjdump", "--dump-sass", str(bin_path)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=90,
+        )
+        if proc.returncode != 0:
+            return {"returncode": proc.returncode, "stderr": proc.stderr.strip()}
+        text = proc.stdout
+        total_counts = {
+            op: len(re.findall(rf"(?<![A-Za-z0-9_.]){re.escape(op)}(?![A-Za-z0-9_])", text))
+            for op in opcodes
+        }
+        kernels = {}
+        cur_name = None
+        cur_lines: list[str] = []
+
+        def _flush() -> None:
+            if cur_name and ("fp32_gemm_128x128_kernel" in cur_name or "exp5" in cur_name or "exp1a" in cur_name):
+                body = "\n".join(cur_lines)
+                kernels[cur_name] = {
+                    op: len(re.findall(rf"(?<![A-Za-z0-9_.]){re.escape(op)}(?![A-Za-z0-9_])", body))
+                    for op in opcodes
+                }
+
+        for line in text.splitlines():
+            m = re.search(r"Function\s*:\s*(\S+)", line)
+            if m:
+                _flush()
+                cur_name = m.group(1)
+                cur_lines = []
+            elif cur_name is not None:
+                cur_lines.append(line)
+        _flush()
+        return {"returncode": 0, "total_counts": total_counts, "kernels": kernels}
+    except Exception as exc:
+        return {"returncode": -1, "stderr": str(exc)}
+
+
+@app.function(image=CUDA_IMAGE, gpu="T4", timeout=900)
 def run_silicon_bench(cu_source: str) -> dict:
     src_path = Path("/tmp/cuda_silicon_bench.cu")
     bin_path = Path("/tmp/cuda_silicon_bench")
@@ -75,6 +121,8 @@ def run_silicon_bench(cu_source: str) -> dict:
     first_line = smi.stdout.strip().splitlines()[0]
     cap_str, gpu_name = [x.strip() for x in first_line.split(",", 1)]
     sm_arch = "sm_" + cap_str.replace(".", "")
+    if sm_arch == "sm_90":
+        sm_arch = "sm_90a"
 
     compile_cmd = [
         "nvcc",
@@ -82,6 +130,8 @@ def run_silicon_bench(cu_source: str) -> dict:
         "-std=c++17",
         f"-arch={sm_arch}",
         str(src_path),
+        "-L/usr/local/cuda/lib64/stubs",
+        "-lcuda",
         "-o",
         str(bin_path),
     ]
@@ -99,8 +149,12 @@ def run_silicon_bench(cu_source: str) -> dict:
         print(run_res.stderr)
 
     results = json.loads(out_path.read_text(encoding="utf-8"))
+    results["sass_summary"] = _collect_sass_summary(bin_path)
     results["ncu_probe"] = _run_ncu_probe(bin_path)
-    print(f"[modal] ncu_probe returncode={results['ncu_probe']['returncode']}")
+    print(
+        f"[modal] sass rc={results['sass_summary'].get('returncode')} "
+        f"ncu_probe rc={results['ncu_probe']['returncode']}"
+    )
 
     return {
         "stdout": run_res.stdout,

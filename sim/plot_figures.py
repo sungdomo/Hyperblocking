@@ -2,7 +2,7 @@
 """
 Pure-Python vector EPS figure generator for Hyperblocking Revisited.
 Reads sim/results_summary.json, sim/dramsim3_results.json, and
-sim/silicon_results_t4.json, emits publication-quality EPS figures in figures/,
+sim/silicon_results_{t4,a100,h100}.json, emits publication-quality EPS figures in figures/,
 and compiles lossless vector PDF + 250-DPI PNG via Ghostscript (`gs`).
 """
 
@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SIM_JSON = ROOT / "sim" / "results_summary.json"
 DRAM_JSON = ROOT / "sim" / "dramsim3_results.json"
 T4_JSON = ROOT / "sim" / "silicon_results_t4.json"
+A100_JSON = ROOT / "sim" / "silicon_results_a100.json"
+H100_JSON = ROOT / "sim" / "silicon_results_h100.json"
 FIG_DIR = ROOT / "figures"
 
 # Colorblind-friendly Okabe-Ito / publication palette (RGB in 0..1)
@@ -300,10 +302,10 @@ def make_fig1(data: dict) -> None:
 
 
 # =============================================================================
-# Figure 2: GPU SMEM Wavefronts (incl. CuTe/Triton) + Measured T4 GEMM N-Sweep
+# Figure 2: GPU SMEM Wavefronts (incl. CuTe/Triton) + Measured H100 GEMM N-Sweep
 # =============================================================================
 
-def make_fig2(data: dict, t4_data: dict) -> None:
+def make_fig2(data: dict, h100_data: dict) -> None:
     p1 = data["pillar1_gpu_smem"]
     c = EPSCanvas(720, 275)
 
@@ -353,48 +355,50 @@ def make_fig2(data: dict, t4_data: dict) -> None:
     c.rect(lx + 6, ly + 18, 9, 7, fill=AMBER, stroke=BLACK, lw=0.3); c.text(lx + 19, ly + 18, "Cross-Stage Port", size=7.5)
     c.rect(lx + 6, ly + 5, 9, 7, fill=TEAL, stroke=BLACK, lw=0.3); c.text(lx + 19, ly + 5, "Concurrent Total", size=7.5)
 
-    # --- Panel (b): Measured Tesla T4 Silicon FP32 GEMM Throughput vs. N ---
+    # --- Panel (b): Measured NVIDIA H100 Equal-Tiling FP32 GEMM Throughput vs. N ---
     bx0, by0, bw, bh = 420, 52, 275, 184
-    c.text(bx0 + bw / 2, 253, "(b) Measured Tesla T4 FP32 GEMM vs. N", size=9.8, bold=True, align="center")
+    c.text(bx0 + bw / 2, 253, "(b) Measured H100 Equal-Tiling FP32 GEMM vs. N", size=9.8, bold=True, align="center")
 
-    for xv in [512, 1024, 2048, 3072, 4096]:
-        px = map_lin(xv, 400, 4220, bx0, bx0 + bw)
+    x_min, x_max = 250.0, 8500.0
+    y_min, y_max_b = 0.0, 45.5
+    for xv in [512, 2048, 4096, 6144, 8192]:
+        px = map_lin(xv, x_min, x_max, bx0, bx0 + bw)
         c.line(px, by0, px, by0 + bh, lw=0.45, rgb=GRAY_GRID)
         c.text(px, by0 - 12, str(xv), size=8.0, align="center")
-    for yv in [1.0, 2.0, 3.0, 4.0, 5.0]:
-        py = map_lin(yv, 1.0, 5.1, by0, by0 + bh)
+    for yv in [0, 10, 20, 30, 40]:
+        py = map_lin(yv, y_min, y_max_b, by0, by0 + bh)
         c.line(bx0, py, bx0 + bw, py, lw=0.45, rgb=GRAY_GRID)
-        c.text(bx0 - 5, py - 3, f"{yv:.0f}", size=8.0, align="right")
+        c.text(bx0 - 5, py - 3, f"{yv}", size=8.0, align="right")
 
-    sweep = t4_data["exp2_n_sweep"]
+    sweep = h100_data["exp2_n_sweep"]
     c.clip_begin(bx0, by0, bw, bh)
-    x_l2 = map_lin(3072, 400, 4220, bx0, bx0 + bw)
+    x_l2 = map_lin(2560.0, x_min, x_max, bx0, bx0 + bw)
     c.line(x_l2, by0, x_l2, by0 + bh, lw=0.9, rgb=AMBER, dash="3 2")
-    c.text(x_l2 - 4, map_lin(2.85, 1.0, 5.1, by0, by0 + bh), "A+B > 4 MB L2", size=7.2, bold=True, align="right", rgb=AMBER)
+    c.text(x_l2 + 4, map_lin(41.8, y_min, y_max_b, by0, by0 + bh), "A+B > 50 MB L2", size=7.2, bold=True, align="left", rgb=AMBER)
 
     series = [
-        ("unpadded_tflops", SLATE, "", 1.2, "sq"),
-        ("gf2_only_tflops", NAVY, "4 2", 1.25, "circ"),
-        ("hb_gemm_only_tflops", TEAL, "2 2", 1.35, "tri"),
-        ("hb_total_tflops", CRIMSON, "", 1.8, "fillcirc"),
+        ("gf2_only_tflops", NAVY, "3 2", 1.2, "circ"),
+        ("hb_total_tflops", CRIMSON, "4 2", 1.45, "fillcirc"),
+        ("unpadded_tflops", SLATE, "", 1.3, "sq"),
+        ("packed_unswizzled_total_tflops", TEAL, "", 1.85, "tri"),
     ]
     for key, col, dash, lw, mk in series:
-        pts = [(map_lin(r["N"], 400, 4220, bx0, bx0 + bw), map_lin(r[key], 1.0, 5.1, by0, by0 + bh)) for r in sweep]
+        pts = [(map_lin(r["N"], x_min, x_max, bx0, bx0 + bw), map_lin(r[key], y_min, y_max_b, by0, by0 + bh)) for r in sweep]
         c.polyline(pts, lw=lw, rgb=col, dash=dash)
         for px, py in pts:
             c.marker(mk, px, py, col, lw=0.9)
     c.clip_end()
 
     c.rect(bx0, by0, bw, bh, fill=None, stroke=BLACK, lw=0.9)
-    c.text(bx0 + bw / 2, 18, "Square Matrix Dimension N (Tesla T4 Silicon)", size=9.0, align="center")
+    c.text(bx0 + bw / 2, 18, "Square Matrix Dimension N (NVIDIA H100 Silicon)", size=9.0, align="center")
     c.text(382, by0 + bh / 2, "Achieved Throughput (TFLOPS)", size=9.0, align="center", angle=90)
 
-    lx2, ly2 = bx0 + bw - 148, by0 + 8
-    c.rect(lx2, ly2, 142, 58, fill=WHITE, stroke=SLATE, lw=0.6)
-    c.line(lx2 + 6, ly2 + 48, lx2 + 22, ly2 + 48, lw=1.2, rgb=SLATE); c.marker("sq", lx2 + 14, ly2 + 48, SLATE, 0.8); c.text(lx2 + 26, ly2 + 45, "Unpadded (ld=128)", size=7.3)
-    c.line(lx2 + 6, ly2 + 35, lx2 + 22, ly2 + 35, lw=1.2, rgb=NAVY, dash="4 2"); c.marker("circ", lx2 + 14, ly2 + 35, NAVY, 0.8); c.text(lx2 + 26, ly2 + 32, "GF(2) Swizzle Only", size=7.3)
-    c.line(lx2 + 6, ly2 + 22, lx2 + 22, ly2 + 22, lw=1.3, rgb=TEAL, dash="2 2"); c.marker("tri", lx2 + 14, ly2 + 22, TEAL, 0.8); c.text(lx2 + 26, ly2 + 19, "Packed+HT (Kernel)", size=7.3)
-    c.line(lx2 + 6, ly2 + 9, lx2 + 22, ly2 + 9, lw=1.8, rgb=CRIMSON); c.marker("fillcirc", lx2 + 14, ly2 + 9, CRIMSON, 0.8); c.text(lx2 + 26, ly2 + 6, "Packed+HT (End-to-End)", size=7.3, bold=True, rgb=CRIMSON)
+    lx2, ly2 = bx0 + bw - 146, by0 + 6
+    c.rect(lx2, ly2, 140, 56, fill=WHITE, stroke=SLATE, lw=0.6)
+    c.line(lx2 + 6, ly2 + 46, lx2 + 22, ly2 + 46, lw=1.8, rgb=TEAL); c.marker("tri", lx2 + 14, ly2 + 46, TEAL, 0.8); c.text(lx2 + 26, ly2 + 43, "Pack-Unswizzled (e2e)", size=7.2, bold=True, rgb=TEAL)
+    c.line(lx2 + 6, ly2 + 33, lx2 + 22, ly2 + 33, lw=1.3, rgb=SLATE); c.marker("sq", lx2 + 14, ly2 + 33, SLATE, 0.8); c.text(lx2 + 26, ly2 + 30, "Unpadded (ld=128)", size=7.2)
+    c.line(lx2 + 6, ly2 + 20, lx2 + 22, ly2 + 20, lw=1.45, rgb=CRIMSON, dash="4 2"); c.marker("fillcirc", lx2 + 14, ly2 + 20, CRIMSON, 0.8); c.text(lx2 + 26, ly2 + 17, "Packed+HT (58 LOP3)", size=7.2)
+    c.line(lx2 + 6, ly2 + 7, lx2 + 22, ly2 + 7, lw=1.2, rgb=NAVY, dash="3 2"); c.marker("circ", lx2 + 14, ly2 + 7, NAVY, 0.8); c.text(lx2 + 26, ly2 + 4, "GF(2) Swizzle Only", size=7.2)
 
     c.save_and_convert("fig2_gpu_stages")
 
@@ -506,112 +510,132 @@ def make_fig3(dram_data: dict) -> None:
 
 
 # =============================================================================
-# Figure 4: Measured Tesla T4 Ragged MoE Curve + T4-Driven EP64 Replay
+# Figure 4: Measured H100 MoE Equal-Shape Controls + Multi-GPU M_crit Shift
 # =============================================================================
 
-def make_fig4(data: dict, t4_data: dict) -> None:
+def make_fig4(data: dict, t4_data: dict, a100_data: dict, h100_data: dict) -> None:
     c = EPSCanvas(720, 275)
 
-    # --- Panel (a): Measured Tesla T4 Silicon MoE Kernel Latency vs M_e ---
+    # --- Panel (a): Measured NVIDIA H100 MoE Kernel Latency vs M_e ---
     ax0, ay0, aw, ah = 54, 48, 290, 184
-    c.text(ax0 + aw / 2, 250, "(a) Measured Tesla T4 MoE Latency vs. M_e", size=9.8, bold=True, align="center")
+    c.text(ax0 + aw / 2, 250, "(a) Measured H100 MoE Latency & 64x64 Controls", size=9.6, bold=True, align="center")
 
-    for xv in [8, 16, 32, 64, 128, 256, 512]:
-        px = map_log(xv, 7.0, 580.0, ax0, ax0 + aw)
+    x_lo, x_hi = 7.0, 1180.0
+    for xv in [8, 16, 32, 64, 128, 256, 512, 1024]:
+        px = map_log(xv, x_lo, x_hi, ax0, ax0 + aw)
         c.line(px, ay0, px, ay0 + ah, lw=0.45, rgb=GRAY_GRID)
-        c.text(px, ay0 - 12, str(xv), size=8.0, align="center")
-    for yv in [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]:
-        py = map_lin(yv, 0.0, 1.06, ay0, ay0 + ah)
+        c.text(px, ay0 - 12, str(xv), size=7.6, align="center")
+    y_lo, y_hi = 0.04, 0.275
+    for yv in [0.05, 0.10, 0.15, 0.20, 0.25]:
+        py = map_lin(yv, y_lo, y_hi, ay0, ay0 + ah)
         c.line(ax0, py, ax0 + aw, py, lw=0.45, rgb=GRAY_GRID)
-        c.text(ax0 - 5, py - 3, f"{yv:.1f}", size=8.0, align="right")
+        c.text(ax0 - 5, py - 3, f"{yv:.2f}", size=7.8, align="right")
 
-    rows = t4_data["exp4_moe_ragged"]["rows"]
-    m_hat = data["pillar3_t4_silicon_moe_ep64"]["m_crit_prospective_t4"]
-    m_emp = t4_data["exp4_moe_ragged"]["empirical_m_crit"]
+    rows_h100 = h100_data["exp4_moe_ragged"]["rows"]
+    m_hat_h100 = data["pillar0_calibration_sensitivity"]["multi_gpu_prospective_calibration"]["gpus"]["h100"]["m_crit_prospective"]
+    m_emp_h100 = h100_data["exp4_moe_ragged"]["empirical_m_crit"]
 
     c.clip_begin(ax0, ay0, aw, ah)
     for key, col, dash, lw, mk in [
-        ("unpacked_ms", SLATE, "", 1.2, "sq"),
-        ("full_pad128_ms", AMBER, "3 2", 1.3, "plus"),
+        ("full_pad128_ms", AMBER, "3 2", 1.25, "plus"),
+        ("packed_unswizzled_ms", PURPLE, "2 2", 1.2, "tri"),
+        ("unpacked_64x64_ms", TEAL, "4 2", 1.2, "circ"),
         ("always_hb_ms", NAVY, "5 2", 1.25, "circ"),
+        ("unpacked_ms", SLATE, "", 1.2, "sq"),
     ]:
-        pts = [(map_log(r["M_e"], 7.0, 580.0, ax0, ax0 + aw), map_lin(r[key], 0.0, 1.06, ay0, ay0 + ah)) for r in rows]
+        pts = [(map_log(r["M_e"], x_lo, x_hi, ax0, ax0 + aw), map_lin(r[key], y_lo, y_hi, ay0, ay0 + ah)) for r in rows_h100]
         c.polyline(pts, lw=lw, rgb=col, dash=dash)
         for px, py in pts:
-            c.marker(mk, px, py, col, lw=0.85)
+            c.marker(mk, px, py, col, lw=0.8)
 
     pts_gui = [
         (
-            map_log(r["M_e"], 7.0, 580.0, ax0, ax0 + aw),
-            map_lin(r["unpacked_ms"] if r["M_e"] < m_hat else r["always_hb_ms"], 0.0, 1.06, ay0, ay0 + ah),
+            map_log(r["M_e"], x_lo, x_hi, ax0, ax0 + aw),
+            map_lin(r["unpacked_ms"] if r["M_e"] < m_hat_h100 else r["always_hb_ms"], y_lo, y_hi, ay0, ay0 + ah),
         )
-        for r in rows
+        for r in rows_h100
     ]
     c.polyline(pts_gui, lw=2.0, rgb=CRIMSON)
     for px, py in pts_gui:
         c.marker("fillcirc", px, py, CRIMSON)
 
-    emp_x = map_log(m_emp, 7.0, 580.0, ax0, ax0 + aw)
-    hat_x = map_log(m_hat, 7.0, 580.0, ax0, ax0 + aw)
+    emp_x = map_log(m_emp_h100, x_lo, x_hi, ax0, ax0 + aw)
+    hat_x = map_log(m_hat_h100, x_lo, x_hi, ax0, ax0 + aw)
+    c.line(hat_x, ay0, hat_x, ay0 + ah, lw=1.0, rgb=CRIMSON, dash="4 2")
     c.line(emp_x, ay0, emp_x, ay0 + ah, lw=0.85, rgb=SLATE, dash="2 2")
-    c.line(hat_x, ay0, hat_x, ay0 + ah, lw=1.0, rgb=TEAL, dash="4 2")
-    c.text(emp_x - 3, map_lin(0.76, 0.0, 1.06, ay0, ay0 + ah), f"Emp={m_emp}", size=7.3, align="right", rgb=SLATE)
-    c.text(hat_x + 4, map_lin(0.86, 0.0, 1.06, ay0, ay0 + ah), f"Prosp={m_hat}", size=7.5, bold=True, rgb=TEAL)
+    c.text(hat_x - 3, map_lin(0.202, y_lo, y_hi, ay0, ay0 + ah), f"Prosp={m_hat_h100}", size=7.2, bold=True, align="right", rgb=CRIMSON)
+    c.text(emp_x + 3, map_lin(0.218, y_lo, y_hi, ay0, ay0 + ah), f"Emp={m_emp_h100}", size=7.2, align="left", rgb=SLATE)
     c.clip_end()
 
     c.rect(ax0, ay0, aw, ah, fill=None, stroke=BLACK, lw=0.9)
-    c.text(ax0 + aw / 2, 16, "Dynamic Expert Token Count M_e (log scale, T4)", size=9.0, align="center")
-    c.text(16, ay0 + ah / 2, "Measured Kernel Latency (ms)", size=9.0, align="center", angle=90)
+    c.text(ax0 + aw / 2, 16, "Dynamic Expert Token Count M_e (log scale, H100)", size=8.8, align="center")
+    c.text(16, ay0 + ah / 2, "Measured H100 Kernel Latency (ms)", size=8.8, align="center", angle=90)
 
-    lx, ly = ax0 + 8, ay0 + ah - 64
-    c.rect(lx, ly, 128, 58, fill=WHITE, stroke=SLATE, lw=0.6)
-    c.line(lx + 6, ly + 48, lx + 22, ly + 48, lw=1.2, rgb=SLATE); c.text(lx + 26, ly + 45, "Unpacked (16x64)", size=7.3)
-    c.line(lx + 6, ly + 35, lx + 22, ly + 35, lw=1.3, rgb=AMBER, dash="3 2"); c.text(lx + 26, ly + 32, "Full-Pad-128", size=7.3)
-    c.line(lx + 6, ly + 22, lx + 22, ly + 22, lw=1.3, rgb=NAVY, dash="5 2"); c.text(lx + 26, ly + 19, "Always-HB (64x64)", size=7.3)
-    c.line(lx + 6, ly + 9, lx + 22, ly + 9, lw=2.0, rgb=CRIMSON); c.text(lx + 26, ly + 6, "J*-Guided (M_hat=116)", size=7.3, bold=True, rgb=CRIMSON)
+    # Clear band between Full-Pad-128 (0.241 ms) and 64x64 curves (<= 0.103 ms) for M_e in [8..128]
+    lx, ly = ax0 + 6, ay0 + 58
+    c.rect(lx, ly, 134, 78, fill=WHITE, stroke=SLATE, lw=0.6)
+    c.line(lx + 6, ly + 68, lx + 22, ly + 68, lw=1.25, rgb=AMBER, dash="3 2"); c.text(lx + 26, ly + 65, "Full-Pad-128 (128x128)", size=7.0)
+    c.line(lx + 6, ly + 56, lx + 22, ly + 56, lw=1.2, rgb=PURPLE, dash="2 2"); c.text(lx + 26, ly + 53, "Pack-Unsw (64x64)", size=7.0)
+    c.line(lx + 6, ly + 44, lx + 22, ly + 44, lw=1.2, rgb=TEAL, dash="4 2"); c.text(lx + 26, ly + 41, "Unpacked (64x64)", size=7.0)
+    c.line(lx + 6, ly + 32, lx + 22, ly + 32, lw=1.2, rgb=SLATE); c.text(lx + 26, ly + 29, "Unpacked (16x64)", size=7.0)
+    c.line(lx + 6, ly + 20, lx + 22, ly + 20, lw=1.25, rgb=NAVY, dash="5 2"); c.text(lx + 26, ly + 17, "Always-HB (64x64)", size=7.0)
+    c.line(lx + 6, ly + 8, lx + 22, ly + 8, lw=2.0, rgb=CRIMSON); c.text(lx + 26, ly + 5, "J*-Guided (11/11, 0% reg)", size=7.0, bold=True, rgb=CRIMSON)
 
-    # --- Panel (b): T4-Driven EP64 Decode Latency (25 Seeds, ms) ---
+    # --- Panel (b): Multi-GPU Speedup Ratio T_unp(16x64) / T_HB(64x64) & 8x M_crit Shift ---
     bx0, by0, bw, bh = 420, 48, 275, 184
-    c.text(bx0 + bw / 2, 250, "(b) T4-Driven EP64 Decode (25 Seeds, ms)", size=9.8, bold=True, align="center")
+    c.text(bx0 + bw / 2, 250, "(b) Multi-GPU MoE Speedup & Out-of-Sample M_crit", size=9.6, bold=True, align="center")
 
-    ymax_b = 2.15
-    for yv in [0.0, 0.5, 1.0, 1.5, 2.0]:
-        py = map_lin(yv, 0, ymax_b, by0, by0 + bh)
+    y_lo_b, y_hi_b = 0.36, 1.62
+    for xv in [8, 16, 32, 64, 128, 256, 512, 1024]:
+        px = map_log(xv, x_lo, x_hi, bx0, bx0 + bw)
+        c.line(px, by0, px, by0 + bh, lw=0.45, rgb=GRAY_GRID)
+        c.text(px, by0 - 12, str(xv), size=7.6, align="center")
+    for yv in [0.5, 0.75, 1.0, 1.25, 1.5]:
+        py = map_lin(yv, y_lo_b, y_hi_b, by0, by0 + bh)
         c.line(bx0, py, bx0 + bw, py, lw=0.45, rgb=GRAY_GRID)
-        c.text(bx0 - 5, py - 3, f"{yv:.1f}", size=8.0, align="right")
+        c.text(bx0 - 5, py - 3, f"{yv:.2f}x", size=7.6, align="right")
 
-    dist = data["pillar3_t4_silicon_moe_ep64"]["decode_256exp_ep64"]
-    cats = [
-        ("unp", "Unpacked"),
-        ("pad", "Pad-128"),
-        ("hb", "Always HT"),
-        ("gui", "J*-Guided"),
+    cal_gpus = data["pillar0_calibration_sensitivity"]["multi_gpu_prospective_calibration"]["gpus"]
+    gpu_curves = [
+        ("t4", t4_data, TEAL, "tri", 1.55),
+        ("h100", h100_data, CRIMSON, "fillcirc", 1.85),
+        ("a100", a100_data, NAVY, "sq", 1.55),
     ]
-    cw = bw / len(cats)
-    bw_sub = cw * 0.23
-    for i, (k, lbl) in enumerate(cats):
-        st = dist[k]
-        gx = bx0 + i * cw + cw * 0.12
-        items = [
-            (st["mean_rank"]["mean"], TEAL),
-            (st["max_rank"]["mean"], NAVY),
-            (st["p99"]["mean"], CRIMSON),
+
+    c.clip_begin(bx0, by0, bw, bh)
+    py_one = map_lin(1.0, y_lo_b, y_hi_b, by0, by0 + bh)
+    c.line(bx0, py_one, bx0 + bw, py_one, lw=1.0, rgb=SLATE, dash="3 2")
+
+    for gkey, gdata, col, mk, lw in gpu_curves:
+        grows = gdata["exp4_moe_ragged"]["rows"]
+        pts = [
+            (
+                map_log(r["M_e"], x_lo, x_hi, bx0, bx0 + bw),
+                map_lin(r["unpacked_ms"] / r["always_hb_ms"], y_lo_b, y_hi_b, by0, by0 + bh),
+            )
+            for r in grows
         ]
-        for j, (v, col) in enumerate(items):
-            xb = gx + j * (bw_sub + 1.8)
-            hb = map_lin(v, 0, ymax_b, by0, by0 + bh) - by0
-            c.rect(xb, by0, bw_sub, hb, fill=col, stroke=BLACK, lw=0.45)
-            c.text(xb + bw_sub / 2, by0 + hb + 3, f"{v:.2f}", size=6.2, align="center")
-        c.text(bx0 + (i + 0.5) * cw, by0 - 12, lbl, size=7.6, bold=(k == "gui"), align="center")
+        c.polyline(pts, lw=lw, rgb=col)
+        for px, py in pts:
+            c.marker(mk, px, py, col, lw=0.85)
+        m_hat = cal_gpus[gkey]["m_crit_prospective"]
+        mx = map_log(m_hat, x_lo, x_hi, bx0, bx0 + bw)
+        c.line(mx, by0, mx, py_one + 14, lw=0.9, rgb=col, dash="3 2")
+
+    c.text(map_log(116, x_lo, x_hi, bx0, bx0 + bw) - 3, map_lin(0.40, y_lo_b, y_hi_b, by0, by0 + bh), "M=116", size=7.0, bold=True, align="right", rgb=TEAL)
+    c.text(map_log(444, x_lo, x_hi, bx0, bx0 + bw) - 3, map_lin(0.40, y_lo_b, y_hi_b, by0, by0 + bh), "444", size=7.0, bold=True, align="right", rgb=CRIMSON)
+    c.text(map_log(773, x_lo, x_hi, bx0, bx0 + bw) + 3, map_lin(0.40, y_lo_b, y_hi_b, by0, by0 + bh), "773", size=7.0, bold=True, align="left", rgb=NAVY)
+    c.clip_end()
 
     c.rect(bx0, by0, bw, bh, fill=None, stroke=BLACK, lw=0.9)
-    c.text(382, by0 + bh / 2, "T4-Driven EP64 Layer Latency (ms)", size=9.0, align="center", angle=90)
+    c.text(bx0 + bw / 2, 16, "Dynamic Expert Token Count M_e (log scale, 3 GPUs)", size=8.8, align="center")
+    c.text(378, by0 + bh / 2, "Always-HB Speedup vs. Unp (16x64)", size=8.8, align="center", angle=90)
 
-    lx2, ly2 = bx0 + bw - 122, by0 + bh - 50
-    c.rect(lx2, ly2, 116, 44, fill=WHITE, stroke=SLATE, lw=0.6)
-    c.rect(lx2 + 6, ly2 + 31, 9, 7, fill=TEAL, stroke=BLACK, lw=0.3); c.text(lx2 + 19, ly2 + 31, "Mean Rank Time", size=7.5)
-    c.rect(lx2 + 6, ly2 + 18, 9, 7, fill=NAVY, stroke=BLACK, lw=0.3); c.text(lx2 + 19, ly2 + 18, "Max-Rank Barrier", size=7.5)
-    c.rect(lx2 + 6, ly2 + 5, 9, 7, fill=CRIMSON, stroke=BLACK, lw=0.3); c.text(lx2 + 19, ly2 + 5, "p99 Straggler", size=7.5)
+    lx2, ly2 = bx0 + 6, by0 + bh - 50
+    c.rect(lx2, ly2, 126, 44, fill=WHITE, stroke=SLATE, lw=0.6)
+    c.line(lx2 + 5, ly2 + 34, lx2 + 19, ly2 + 34, lw=1.55, rgb=TEAL); c.marker("tri", lx2 + 12, ly2 + 34, TEAL, 0.8); c.text(lx2 + 23, ly2 + 31, "T4 (M=116, 8/9)", size=7.1)
+    c.line(lx2 + 5, ly2 + 21, lx2 + 19, ly2 + 21, lw=1.85, rgb=CRIMSON); c.marker("fillcirc", lx2 + 12, ly2 + 21, CRIMSON, 0.8); c.text(lx2 + 23, ly2 + 18, "H100 (M=444, 11/11)", size=7.1, bold=True, rgb=CRIMSON)
+    c.line(lx2 + 5, ly2 + 8, lx2 + 19, ly2 + 8, lw=1.55, rgb=NAVY); c.marker("sq", lx2 + 12, ly2 + 8, NAVY, 0.8); c.text(lx2 + 23, ly2 + 5, "A100 (M=773, 10/11)", size=7.1)
 
     c.save_and_convert("fig4_npu_moe_ragged")
 
@@ -620,10 +644,12 @@ def main() -> None:
     data = json.loads(SIM_JSON.read_text())
     dram_data = json.loads(DRAM_JSON.read_text())
     t4_data = json.loads(T4_JSON.read_text())
+    a100_data = json.loads(A100_JSON.read_text())
+    h100_data = json.loads(H100_JSON.read_text())
     make_fig1(data)
-    make_fig2(data, t4_data)
+    make_fig2(data, h100_data)
     make_fig3(dram_data)
-    make_fig4(data, t4_data)
+    make_fig4(data, t4_data, a100_data, h100_data)
 
 
 if __name__ == "__main__":

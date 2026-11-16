@@ -9,6 +9,8 @@ Outputs deterministic quantitative results to sim/results_summary.json.
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import math
 import random
@@ -1019,15 +1021,141 @@ def simulate_npu_moe_ragged() -> Dict:
     }
 
 
+def _load_silicon_json(filename: str) -> Dict:
+    return json.loads((Path(__file__).resolve().parent / filename).read_text(encoding="utf-8"))
+
+
+def _compute_probe2_alpha_sram(silicon_data: Dict) -> Tuple[float, float]:
+    """Non-circular Probe 2 on Exp 1A A_stage ratio r8 (Phi(1,1) = 1 held fixed)."""
+    e1 = {row["scheme"]: row for row in silicon_data["exp1_gpu_smem"]}
+    r8 = float(e1["Unpadded (ld=128)"]["stage_cycles"]) / float(e1["GF(2) Intra-Swizzle Only"]["stage_cycles"])
+    alpha_sram = (r8 - 1.0) / (8.0 - r8)
+    return round(r8, 3), round(alpha_sram, 2)
+
+
+def _fit_prospective_boundary(exp4_block: Dict) -> Dict:
+    """Out-of-sample 3-anchor boundary fit on M_e in {8, 16, M_max} evaluated on interior shapes."""
+    rows = exp4_block["rows"]
+    row_by_m = {int(r["M_e"]): r for r in rows}
+    m_max = max(row_by_m)
+    tau_ref = float(row_by_m[m_max]["always_hb_ms"]) / m_max
+    fit_ms = [8, 16, m_max]
+    xs = [1.0 / m for m in fit_ms]
+    ys = [
+        ((float(row_by_m[m]["always_hb_ms"]) - float(row_by_m[m]["unpacked_ms"])) / m) / tau_ref
+        for m in fit_ms
+    ]
+    x_bar = sum(xs) / len(xs)
+    y_bar = sum(ys) / len(ys)
+    sxx = sum((x - x_bar) ** 2 for x in xs)
+    c_pack_fit = sum((x - x_bar) * (y - y_bar) for x, y in zip(xs, ys)) / sxx
+    d_net_fit = -(y_bar - c_pack_fit * x_bar)
+    m_crit_prospective = (math.floor(c_pack_fit / d_net_fit) + 1) if d_net_fit > 0.0 else None
+
+    heldout_ms = [int(r["M_e"]) for r in rows if int(r["M_e"]) not in fit_ms]
+    heldout_eval = []
+    heldout_correct = 0
+    for m in heldout_ms:
+        r = row_by_m[m]
+        pred_hb = (m >= m_crit_prospective) if m_crit_prospective is not None else False
+        u_ms = float(r["unpacked_ms"])
+        h_ms = float(r["always_hb_ms"])
+        oracle_hb = h_ms < u_ms
+        pred_ms = h_ms if pred_hb else u_ms
+        best_ms = min(u_ms, h_ms)
+        if pred_hb == oracle_hb:
+            heldout_correct += 1
+        heldout_eval.append({
+            "M_e": m,
+            "unpacked_ms": u_ms,
+            "always_hb_ms": h_ms,
+            "pred_hb": pred_hb,
+            "oracle_hb": oracle_hb,
+            "correct": pred_hb == oracle_hb,
+            "regret_pct": round(100.0 * (pred_ms - best_ms) / best_ms, 2),
+        })
+
+    return {
+        "fit_anchors": fit_ms,
+        "heldout_points": heldout_ms,
+        "empirical_m_crit": int(exp4_block["empirical_m_crit"]),
+        "c_pack_0_fit": round(c_pack_fit, 2),
+        "d_net_fit": round(d_net_fit, 3),
+        "m_crit_prospective": m_crit_prospective,
+        "heldout_correct": heldout_correct,
+        "heldout_total": len(heldout_ms),
+        "heldout_accuracy": f"{heldout_correct}/{len(heldout_ms)}",
+        "heldout_pct": round(100.0 * heldout_correct / max(1, len(heldout_ms)), 2),
+        "heldout_max_regret_pct": round(max((h["regret_pct"] for h in heldout_eval), default=0.0), 2),
+        "heldout_details": heldout_eval,
+    }
+
+
+def _equal_shape_64x64_moe_summary(rows: List[Dict]) -> Optional[Dict]:
+    """Compare Always-HB (64x64, incl. runtime pack) against fixed-shape Unp64 & PackUnsw controls."""
+    if not rows or "unpacked_64x64_ms" not in rows[0]:
+        return None
+    sp_u64 = [float(r["unpacked_64x64_ms"]) / float(r["always_hb_ms"]) for r in rows]
+    sp_pu = [float(r["packed_unswizzled_ms"]) / float(r["always_hb_ms"]) for r in rows]
+    return {
+        "num_shapes": len(rows),
+        "wins_vs_unpacked_64x64": sum(1 for x in sp_u64 if x > 1.0),
+        "speedup_range_vs_unpacked_64x64": [round(min(sp_u64), 3), round(max(sp_u64), 3)],
+        "wins_vs_packed_unswizzled": sum(1 for x in sp_pu if x > 1.0),
+        "speedup_range_vs_packed_unswizzled": [round(min(sp_pu), 3), round(max(sp_pu), 3)],
+    }
+
+
 def calibrate_and_sensitivity_j_star() -> Dict:
     """
     Three-probe device calibration table and M_crit perturbation sensitivity sweep
-    across both the 256-expert NPU EP64 decode simulator and interpolated
-    NVIDIA Tesla T4 silicon curves (sim/silicon_results_t4.json).
+    across the 256-expert NPU EP64 decode simulator and three physical NVIDIA GPU
+    generations: Tesla T4 (sm_75), A100 (sm_80), and H100 (sm_90a).
     """
-    t4_json_path = Path(__file__).resolve().parent / "silicon_results_t4.json"
-    t4_data = json.loads(t4_json_path.read_text(encoding="utf-8"))
+    gpu_specs = [
+        ("t4", "GPU_sm75_SIMT (Tesla T4)", "silicon_results_t4.json"),
+        ("a100", "GPU_sm80_Ampere (NVIDIA A100)", "silicon_results_a100.json"),
+        ("h100", "GPU_sm90a_Hopper (NVIDIA H100)", "silicon_results_h100.json"),
+    ]
+    gpu_data = {key: _load_silicon_json(fn) for key, _, fn in gpu_specs}
+    t4_data = gpu_data["t4"]
     t4_rows = t4_data["exp4_moe_ragged"]["rows"]
+
+    multi_gpu_cal: Dict[str, Dict] = {}
+    equal_shape_moe: Dict[str, Dict] = {}
+    gpu_profiles: List[Dict] = []
+    tot_correct = 0
+    tot_heldout = 0
+
+    for key, label, _fn in gpu_specs:
+        d = gpu_data[key]
+        r8, a_sram = _compute_probe2_alpha_sram(d)
+        cal = _fit_prospective_boundary(d["exp4_moe_ragged"])
+        tot_correct += cal["heldout_correct"]
+        tot_heldout += cal["heldout_total"]
+        eq = _equal_shape_64x64_moe_summary(d["exp4_moe_ragged"]["rows"])
+        if eq is not None:
+            equal_shape_moe[key] = eq
+        multi_gpu_cal[key] = {
+            "device": label,
+            "sm_arch": d["device"]["sm_arch"],
+            "sm_count": d["device"]["multi_processor_count"],
+            "probe2_r8_a_stage": r8,
+            "probe2_alpha_sram": a_sram,
+            **cal,
+        }
+        gpu_profiles.append({
+            "device": label,
+            "alpha_mem": 1.0,
+            "alpha_sram": a_sram,
+            "r8_a_stage": r8,
+            "c_pack_0_fit": cal["c_pack_0_fit"],
+            "d_net_fit": cal["d_net_fit"],
+            "m_crit_prospective": cal["m_crit_prospective"],
+            "m_crit_empirical": cal["empirical_m_crit"],
+            "heldout_accuracy": cal["heldout_accuracy"],
+            "heldout_max_regret_pct": cal["heldout_max_regret_pct"],
+        })
 
     profiles = [
         {
@@ -1040,26 +1168,7 @@ def calibrate_and_sensitivity_j_star() -> Dict:
             "m_crit_analytical": 40,
             "m_crit_empirical": 32,
         },
-        {
-            "device": "GPU_sm75_SIMT (Tesla T4)",
-            "alpha_mem": 1.0,
-            "alpha_sram": 0.55,
-            "c_pack": 26.0,
-            "delta_kappa": 0.42,
-            "delta_phi": 0.13,
-            "m_crit_analytical": int(math.ceil(26.0 / (0.55 * 0.42 + 1.0 * 0.13))),
-            "m_crit_empirical": int(t4_data["exp4_moe_ragged"]["empirical_m_crit"]),
-        },
-        {
-            "device": "GPU_sm90_TensorCore (Hopper Target)",
-            "alpha_mem": 1.0,
-            "alpha_sram": 0.85,
-            "c_pack": 18.0,
-            "delta_kappa": 0.50,
-            "delta_phi": 0.14,
-            "m_crit_analytical": int(math.ceil(18.0 / (0.85 * 0.50 + 1.0 * 0.14))),
-            "m_crit_empirical": None,
-        },
+        *gpu_profiles,
         {
             "device": "HBM_PIM_Offline",
             "alpha_mem": 0.0,
@@ -1248,6 +1357,13 @@ def calibrate_and_sensitivity_j_star() -> Dict:
 
     return {
         "device_profiles": profiles,
+        "multi_gpu_prospective_calibration": {
+            "combined_heldout_correct": tot_correct,
+            "combined_heldout_total": tot_heldout,
+            "combined_heldout_pct": round(100.0 * tot_correct / max(1, tot_heldout), 2),
+            "gpus": multi_gpu_cal,
+        },
+        "equal_shape_64x64_moe_summary": equal_shape_moe,
         "npu_ep64_oracle": {
             "mean_rank_ms": round(oracle_rank_ms, 3),
             "mean_barrier_ms": round(oracle_bar_ms, 3),
@@ -1265,11 +1381,34 @@ def calibrate_and_sensitivity_j_star() -> Dict:
     }
 
 
+def _parse_h100_ncu_metrics(ncu_stdout: str) -> Dict[str, Dict[str, int]]:
+    """Extract per-kernel shared-memory bank conflict and wavefront counters from Nsight Compute CSV."""
+    lines = [ln for ln in ncu_stdout.splitlines() if ln.startswith('"')]
+    if not lines:
+        return {}
+    by_kernel: Dict[str, Dict[str, int]] = {}
+    short_names = {
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "ld_bank_conflicts",
+        "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_st.sum": "st_bank_conflicts",
+        "l1tex__data_pipe_lsu_wavefronts_mem_shared_op_ld.sum": "ld_wavefronts",
+        "l1tex__data_pipe_lsu_wavefronts_mem_shared_op_st.sum": "st_wavefronts",
+    }
+    reader = csv.DictReader(io.StringIO("\n".join(lines)))
+    for row in reader:
+        kname = row.get("Kernel Name", "")
+        mname = row.get("Metric Name", "")
+        val_str = row.get("Metric Value", "").replace(",", "").strip()
+        if kname and mname in short_names and val_str:
+            by_kernel.setdefault(kname, {})[short_names[mname]] = int(float(val_str))
+    return by_kernel
+
+
 def verify_hopper_128b_descriptor_rotation() -> Dict:
     """
     Exact verification of 128 B-aligned (32-word) multi-stage circular pipelines
     under CuTe Swizzle<3,4,3> with per-stage k-subtile phase offset delta_phi_s = (3*s)%8.
-    Checks all 3 circular steps x 128 rows x 4 sub-cycle quad pairs (1,536 states).
+    Checks all 3 circular steps x 128 rows x 4 sub-cycle quad pairs (1,536 states),
+    and attaches measured H100 (sm_90a) TMA, SASS, and Nsight Compute verification.
     """
     stages = 3
     rows = 128
@@ -1309,6 +1448,10 @@ def verify_hopper_128b_descriptor_rotation() -> Dict:
     unrotated = check_schedule([0, 0, 0])
     phase_rotated = check_schedule([(3 * s) % 8 for s in range(stages)])
 
+    h100_data = _load_silicon_json("silicon_results_h100.json")
+    h100_sass = h100_data.get("sass_summary", {}).get("kernels", {})
+    ncu_metrics = _parse_h100_ncu_metrics(h100_data.get("ncu_probe", {}).get("stdout", ""))
+
     return {
         "stage_base_alignment_bytes": 128,
         "swizzle_descriptor": "Swizzle<3,4,3> (16B quad atom, 128B row)",
@@ -1316,10 +1459,19 @@ def verify_hopper_128b_descriptor_rotation() -> Dict:
         "stage_quad_xor_shifts": [((3 * s) >> 1) for s in range(stages)],
         "unrotated_128b_base": unrotated,
         "phase_rotated_128b_base": phase_rotated,
-        "static_instruction_overhead": {
+        "measured_h100_tma_exp5": h100_data.get("exp5_hopper_tma", []),
+        "measured_h100_sass_highlights": {
+            "tma_total_utmaldg": h100_data.get("sass_summary", {}).get("total_counts", {}).get("UTMALDG", 0),
+            "gemm_pack_unswizzled": h100_sass.get("_Z24fp32_gemm_128x128_kernelILi0ELb1EEvPKfS1_Pfii", {}),
+            "gemm_packed_hb": h100_sass.get("_Z24fp32_gemm_128x128_kernelILi4ELb1EEvPKfS1_Pfii", {}),
+            "tma_gather_none": h100_sass.get("_Z23exp5a_tma_gather_kernelILb0EEv14CUtensorMap_stPfPyS1_i", {}),
+            "tma_gather_sw128": h100_sass.get("_Z23exp5a_tma_gather_kernelILb1EEv14CUtensorMap_stPfPyS1_i", {}),
+        },
+        "measured_h100_ncu_counters": ncu_metrics,
+        "instruction_overhead": {
             "SIMT_unrolled_frag_sm75": {"inner_alu_ops": 0, "hoisted_gprs": 1, "note": "pre_swizzle_m hoisted out of K-loop; constant ld.shared offsets"},
-            "SIMT_stage_store_sm75": {"alu_ops_per_vec": 3, "hoisted_gprs": 1, "note": "SHR + AND + LOP3.LUT on global->SMEM write"},
-            "Hopper_Blackwell_TMA_wgmma": {"inner_alu_ops": 0, "hoisted_gprs": 0, "note": "Swizzle<3,4,3> + (3s)%8 phase folded into hardware SMEM/TMA descriptors"},
+            "SIMT_gemm_8x8_lop3_sm80_sm90a": {"pack_unswizzled_lop3": 12, "packed_hb_lop3": 58, "ffma_both": 2048, "note": "Verified by cuobjdump --dump-sass"},
+            "Hopper_TMA_hw_swizzle_sm90a": {"tma_utmaldg_per_kernel": 1, "tma_load_cycles_both": 609.0, "note": "CU_TENSOR_MAP_SWIZZLE_128B adds 0 load cycles and drops gather bank conflicts 119 -> 0"},
         },
     }
 
@@ -1804,33 +1956,18 @@ def simulate_moe_multiseed_and_conserved() -> Dict:
     }
 
 
-def simulate_t4_silicon_moe_ep64() -> Dict:
+def _simulate_gpu_curve_ep64(silicon_data: Dict) -> Dict:
     """
-    Silicon-grounded 64-rank EP64 collective replay driven directly by measured
-    NVIDIA Tesla T4 CUDA latency curves (sim/silicon_results_t4.json, M_e in [8, 512])
-    and the strictly out-of-sample prospective boundary cutoff M_crit = 116
-    (zero assumed synthetic penalty constants).
+    Shared 64-rank EP64 collective replay driven directly by a measured GPU's Exp 4
+    MoE curve and its strictly out-of-sample 3-anchor boundary cutoff M_hat.
     """
-    t4_json_path = Path(__file__).resolve().parent / "silicon_results_t4.json"
-    t4_data = json.loads(t4_json_path.read_text(encoding="utf-8"))
-    rows = t4_data["exp4_moe_ragged"]["rows"]
+    exp4 = silicon_data["exp4_moe_ragged"]
+    rows = exp4["rows"]
+    cal = _fit_prospective_boundary(exp4)
+    m_hat = int(cal["m_crit_prospective"])
+    m_max = int(rows[-1]["M_e"])
 
-    # Derive the prospective boundary cutoff from {8, 16, 512} alone
-    row_by_m = {int(r["M_e"]): r for r in rows}
-    tau_ref = float(row_by_m[512]["always_hb_ms"]) / 512.0
-    fit_ms = [8, 16, 512]
-    xs = [1.0 / m for m in fit_ms]
-    ys = [
-        ((float(row_by_m[m]["always_hb_ms"]) - float(row_by_m[m]["unpacked_ms"])) / m) / tau_ref
-        for m in fit_ms
-    ]
-    x_bar = sum(xs) / len(xs)
-    y_bar = sum(ys) / len(ys)
-    c_pack_fit = sum((x - x_bar) * (y - y_bar) for x, y in zip(xs, ys)) / sum((x - x_bar) ** 2 for x in xs)
-    d_net_fit = -(y_bar - c_pack_fit * x_bar)
-    m_crit_prospective = math.floor(c_pack_fit / d_net_fit) + 1
-
-    def interp_t4(m_e: int, allow_extrap: bool = False) -> Tuple[float, float, float, float]:
+    def interp_curve(m_e: int, allow_extrap: bool = False) -> Tuple[float, float, float, float, float]:
         if m_e <= rows[0]["M_e"]:
             u = float(rows[0]["unpacked_ms"])
             p = float(rows[0]["full_pad128_ms"])
@@ -1845,20 +1982,20 @@ def simulate_t4_silicon_moe_ep64() -> Dict:
                     p = (1.0 - alpha) * r0["full_pad128_ms"] + alpha * r1["full_pad128_ms"]
                     h = (1.0 - alpha) * r0["always_hb_ms"] + alpha * r1["always_hb_ms"]
                     break
+        elif not allow_extrap:
+            u = float(rows[-1]["unpacked_ms"])
+            p = float(rows[-1]["full_pad128_ms"])
+            h = float(rows[-1]["always_hb_ms"])
         else:
-            if not allow_extrap:
-                u = float(rows[-1]["unpacked_ms"])
-                p = float(rows[-1]["full_pad128_ms"])
-                h = float(rows[-1]["always_hb_ms"])
-            else:
-                r0, r1 = rows[-2], rows[-1]  # measured 256 -> 512 slope
-                dm = m_e - r1["M_e"]
-                span = r1["M_e"] - r0["M_e"]
-                u = float(r1["unpacked_ms"]) + dm * (float(r1["unpacked_ms"]) - float(r0["unpacked_ms"])) / span
-                p = float(r1["full_pad128_ms"]) + dm * (float(r1["full_pad128_ms"]) - float(r0["full_pad128_ms"])) / span
-                h = float(r1["always_hb_ms"]) + dm * (float(r1["always_hb_ms"]) - float(r0["always_hb_ms"])) / span
-        g = u if m_e < m_crit_prospective else h
-        return u, p, h, g
+            r0, r1 = rows[-2], rows[-1]
+            dm = m_e - r1["M_e"]
+            span = r1["M_e"] - r0["M_e"]
+            u = float(r1["unpacked_ms"]) + dm * (float(r1["unpacked_ms"]) - float(r0["unpacked_ms"])) / span
+            p = float(r1["full_pad128_ms"]) + dm * (float(r1["full_pad128_ms"]) - float(r0["full_pad128_ms"])) / span
+            h = float(r1["always_hb_ms"]) + dm * (float(r1["always_hb_ms"]) - float(r0["always_hb_ms"])) / span
+        g = u if m_e < m_hat else h
+        o = min(u, h)
+        return u, p, h, g, o
 
     def ci95(vals: List[float]) -> Dict[str, float]:
         n = len(vals)
@@ -1870,33 +2007,34 @@ def simulate_t4_silicon_moe_ep64() -> Dict:
     num_ranks = 64
     num_steps = 200
     num_seeds = 25
+    strats = ("unp", "pad", "hb", "gui", "ora")
 
-    def run_t4_multiseed(mean_m: float, sigma: float, exps: int, max_m: int, allow_extrap: bool) -> Dict:
+    def run_multiseed(mean_m: float, sigma: float, exps: int, max_m: int, allow_extrap: bool) -> Dict:
         metrics: Dict[str, Dict[str, List[float]]] = {
-            k: {"mean_rank": [], "max_rank": [], "wait": [], "p99": []}
-            for k in ("unp", "pad", "hb", "gui")
+            k: {"mean_rank": [], "max_rank": [], "wait": [], "p99": []} for k in strats
         }
         for s in range(num_seeds):
             rng = random.Random(SEED + s)
-            step_vals = {k: {"mr": [], "mx": [], "wt": []} for k in ("unp", "pad", "hb", "gui")}
+            step_vals = {k: {"mr": [], "mx": [], "wt": []} for k in strats}
             for _ in range(num_steps):
-                rk = {"unp": [], "pad": [], "hb": [], "gui": []}
+                rk = {k: [] for k in strats}
                 for _r in range(num_ranks):
-                    tot = [0.0, 0.0, 0.0, 0.0]
+                    tot = [0.0] * len(strats)
                     for _e in range(exps):
                         m_raw = int(round(rng.lognormvariate(math.log(mean_m), sigma)))
                         m_e = max(8, min(max_m, max(1, m_raw // 8) * 8))
-                        cu, cp, ch, cg = interp_t4(m_e, allow_extrap=allow_extrap)
-                        tot[0] += cu; tot[1] += cp; tot[2] += ch; tot[3] += cg
-                    for idx, k in enumerate(("unp", "pad", "hb", "gui")):
+                        vals = interp_curve(m_e, allow_extrap=allow_extrap)
+                        for idx in range(len(strats)):
+                            tot[idx] += vals[idx]
+                    for idx, k in enumerate(strats):
                         rk[k].append(tot[idx])
-                for k in ("unp", "pad", "hb", "gui"):
+                for k in strats:
                     m_r = sum(rk[k]) / num_ranks
                     x_r = max(rk[k])
                     step_vals[k]["mr"].append(m_r)
                     step_vals[k]["mx"].append(x_r)
                     step_vals[k]["wt"].append(x_r - m_r)
-            for k in ("unp", "pad", "hb", "gui"):
+            for k in strats:
                 metrics[k]["mean_rank"].append(sum(step_vals[k]["mr"]) / num_steps)
                 metrics[k]["max_rank"].append(sum(step_vals[k]["mx"]) / num_steps)
                 metrics[k]["wait"].append(sum(step_vals[k]["wt"]) / num_steps)
@@ -1904,7 +2042,7 @@ def simulate_t4_silicon_moe_ep64() -> Dict:
                 metrics[k]["p99"].append(smx[min(len(smx) - 1, int(0.99 * len(smx)))])
 
         out: Dict[str, Dict] = {}
-        for k in ("unp", "pad", "hb", "gui"):
+        for k in strats:
             out[k] = {m: ci95(metrics[k][m]) for m in ("mean_rank", "max_rank", "wait", "p99")}
         out["speedup_mean_rank_vs_pad128"] = ci95([metrics["pad"]["mean_rank"][i] / metrics["gui"]["mean_rank"][i] for i in range(num_seeds)])
         out["speedup_max_rank_vs_unpacked"] = ci95([metrics["unp"]["max_rank"][i] / metrics["gui"]["max_rank"][i] for i in range(num_seeds)])
@@ -1929,7 +2067,7 @@ def simulate_t4_silicon_moe_ep64() -> Dict:
 
     conserved_decode: List[Dict] = []
     for sigma in (0.35, 0.70, 1.05):
-        per_seed = {k: {"mr": [], "mx": [], "wt": [], "p99": []} for k in ("unp", "pad", "hb", "gui")}
+        per_seed = {k: {"mr": [], "mx": [], "wt": [], "p99": []} for k in strats}
         for s in range(num_seeds):
             rng = random.Random(SEED + 100 + s)
             mr_l = {k: [] for k in per_seed}
@@ -1940,12 +2078,12 @@ def simulate_t4_silicon_moe_ep64() -> Dict:
                 assert sum(toks) == 6144
                 rk = {k: [] for k in per_seed}
                 for r in range(num_ranks):
-                    tot = [0.0, 0.0, 0.0, 0.0]
+                    tot = [0.0] * len(strats)
                     for m_e in toks[r * 4 : (r + 1) * 4]:
-                        m_cap = min(512, m_e)
-                        cu, cp, ch, cg = interp_t4(m_cap, allow_extrap=False)
-                        tot[0] += cu; tot[1] += cp; tot[2] += ch; tot[3] += cg
-                    for idx, k in enumerate(("unp", "pad", "hb", "gui")):
+                        vals = interp_curve(min(m_max, m_e), allow_extrap=False)
+                        for idx in range(len(strats)):
+                            tot[idx] += vals[idx]
+                    for idx, k in enumerate(strats):
                         rk[k].append(tot[idx])
                 for k in per_seed:
                     m_r = sum(rk[k]) / num_ranks
@@ -1971,12 +2109,46 @@ def simulate_t4_silicon_moe_ep64() -> Dict:
             "speedup_max_rank_vs_hb": ci95([per_seed["hb"]["mx"][i] / per_seed["gui"]["mx"][i] for i in range(num_seeds)]),
         })
 
-    return {
-        "m_crit_prospective_t4": m_crit_prospective,
-        "decode_256exp_ep64": run_t4_multiseed(24.0, 0.70, 4, 512, False),
-        "prefill_64exp_ep64_measured_cap512": run_t4_multiseed(200.0, 0.55, 1, 512, False),
-        "prefill_64exp_ep64_extrap1024": run_t4_multiseed(200.0, 0.55, 1, 1024, True),
+    out = {
+        "device": silicon_data["device"]["name"],
+        "sm_arch": silicon_data["device"]["sm_arch"],
+        "m_max_measured": m_max,
+        "m_crit_empirical": int(exp4["empirical_m_crit"]),
+        "m_crit_prospective": m_hat,
+        "decode_256exp_ep64": run_multiseed(24.0, 0.70, 4, 512, False),
+        "prefill_64exp_ep64_mean200": run_multiseed(200.0, 0.55, 1, m_max, False),
         "conserved_decode_6144tok": conserved_decode,
+    }
+    if m_max >= 1024:
+        out["prefill_64exp_ep64_mean384"] = run_multiseed(384.0, 0.55, 1, m_max, False)
+    else:
+        out["prefill_64exp_ep64_extrap1024"] = run_multiseed(200.0, 0.55, 1, 1024, True)
+    return out
+
+
+def simulate_t4_silicon_moe_ep64() -> Dict:
+    """
+    Backward-compatible T4 EP64 MoE replay entry driven directly by sim/silicon_results_t4.json.
+    """
+    t4_res = _simulate_gpu_curve_ep64(_load_silicon_json("silicon_results_t4.json"))
+    return {
+        "m_crit_prospective_t4": t4_res["m_crit_prospective"],
+        "decode_256exp_ep64": t4_res["decode_256exp_ep64"],
+        "prefill_64exp_ep64_measured_cap512": t4_res["prefill_64exp_ep64_mean200"],
+        "prefill_64exp_ep64_extrap1024": t4_res["prefill_64exp_ep64_extrap1024"],
+        "conserved_decode_6144tok": t4_res["conserved_decode_6144tok"],
+    }
+
+
+def simulate_multi_gpu_silicon_moe_ep64() -> Dict:
+    """
+    Multi-generation 64-rank EP64 collective replay across all three measured NVIDIA GPUs:
+    Tesla T4 (sm_75), A100-SXM4-80GB (sm_80), and H100 80GB HBM3 (sm_90a).
+    """
+    return {
+        "t4": _simulate_gpu_curve_ep64(_load_silicon_json("silicon_results_t4.json")),
+        "a100": _simulate_gpu_curve_ep64(_load_silicon_json("silicon_results_a100.json")),
+        "h100": _simulate_gpu_curve_ep64(_load_silicon_json("silicon_results_h100.json")),
     }
 
 
@@ -1996,14 +2168,18 @@ def main() -> None:
         "pillar3_npu_moe": simulate_npu_moe_ragged(),
         "pillar3_moe_multiseed_conserved": simulate_moe_multiseed_and_conserved(),
         "pillar3_t4_silicon_moe_ep64": simulate_t4_silicon_moe_ep64(),
+        "pillar3_multi_gpu_silicon_moe_ep64": simulate_multi_gpu_silicon_moe_ep64(),
         "pillar3_moe_interconnect_sensitivity": simulate_moe_interconnect_sensitivity(),
     }
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_text(json.dumps(results, indent=2))
     print(f"Wrote {OUT_PATH}")
-    print("GPU SMEM schemes:", json.dumps(results["pillar1_gpu_smem"]["schemes"], indent=2))
-    print("HBM-PIM KV summary:", json.dumps(results["pillar2_hbm_pim_llm"]["kv_cache_summary"], indent=2))
-    print("T4 Silicon EP64 MoE:", json.dumps(results["pillar3_t4_silicon_moe_ep64"], indent=2))
+    cal = results["pillar0_calibration_sensitivity"]["multi_gpu_prospective_calibration"]
+    print(
+        f"Multi-GPU 3-anchor M_crit accuracy: {cal['combined_heldout_correct']}/{cal['combined_heldout_total']} "
+        f"({cal['combined_heldout_pct']}%)"
+    )
+    print("H100 EP64 Prefill-200:", json.dumps(results["pillar3_multi_gpu_silicon_moe_ep64"]["h100"]["prefill_64exp_ep64_mean200"], indent=2))
 
 
 if __name__ == "__main__":
