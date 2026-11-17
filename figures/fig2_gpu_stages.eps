@@ -255,8 +255,8 @@ gsave 18.00 144.00 translate 90.0 rotate 0 0 moveto (Wavefront Serialization Rat
 7.3 FReg
 243.00 191.00 moveto (Total Intra WF / Ideal) show
 0.080 0.080 0.100 setrgbcolor
-9.6 FBold
-557.50 253.00 moveto (\(b\) Measured H100 FP16 Tensor-Core GEMM) cshow
+9.2 FBold
+557.50 253.00 moveto (\(b\) H100 FP16 GEMM: TMA, CUTLASS 3.x, Triton, cuBLAS) cshow
 0.860 0.880 0.900 setrgbcolor
 0.45 setlinewidth
 [] 0 setdash
@@ -302,132 +302,179 @@ newpath 420.00 52.00 moveto 695.00 52.00 lineto stroke
 0.860 0.880 0.900 setrgbcolor
 0.45 setlinewidth
 [] 0 setdash
-newpath 420.00 96.34 moveto 695.00 96.34 lineto stroke
+newpath 420.00 86.07 moveto 695.00 86.07 lineto stroke
 0.080 0.080 0.100 setrgbcolor
 8.0 FReg
-415.00 93.34 moveto (200) rshow
+415.00 83.07 moveto (200) rshow
 0.860 0.880 0.900 setrgbcolor
 0.45 setlinewidth
 [] 0 setdash
-newpath 420.00 140.67 moveto 695.00 140.67 lineto stroke
+newpath 420.00 120.15 moveto 695.00 120.15 lineto stroke
 0.080 0.080 0.100 setrgbcolor
 8.0 FReg
-415.00 137.67 moveto (400) rshow
+415.00 117.15 moveto (400) rshow
 0.860 0.880 0.900 setrgbcolor
 0.45 setlinewidth
 [] 0 setdash
-newpath 420.00 185.01 moveto 695.00 185.01 lineto stroke
+newpath 420.00 154.22 moveto 695.00 154.22 lineto stroke
 0.080 0.080 0.100 setrgbcolor
 8.0 FReg
-415.00 182.01 moveto (600) rshow
+415.00 151.22 moveto (600) rshow
 0.860 0.880 0.900 setrgbcolor
 0.45 setlinewidth
 [] 0 setdash
-newpath 420.00 229.35 moveto 695.00 229.35 lineto stroke
+newpath 420.00 188.30 moveto 695.00 188.30 lineto stroke
 0.080 0.080 0.100 setrgbcolor
 8.0 FReg
-415.00 226.35 moveto (800) rshow
+415.00 185.30 moveto (800) rshow
+0.860 0.880 0.900 setrgbcolor
+0.45 setlinewidth
+[] 0 setdash
+newpath 420.00 222.37 moveto 695.00 222.37 lineto stroke
+0.080 0.080 0.100 setrgbcolor
+8.0 FReg
+415.00 219.37 moveto (1000) rshow
 gsave newpath 420.00 52.00 275.00 184.00 rectclip
-0.100 0.240 0.480 setrgbcolor
-1.25 setlinewidth
-[2 2] 0 setdash
-newpath 431.28 58.71 moveto 466.92 67.95 lineto 538.22 68.76 lineto 680.80 69.61 lineto stroke
-0.100 0.240 0.480 setrgbcolor
+0.500 0.540 0.580 setrgbcolor
+1.15 setlinewidth
+[1.5 1.5] 0 setdash
+newpath 431.28 57.07 moveto 466.92 64.15 lineto 538.22 64.78 lineto 680.80 65.33 lineto stroke
+0.500 0.540 0.580 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-gsave 431.28 58.71 translate marker_plus grestore
-0.100 0.240 0.480 setrgbcolor
+gsave 431.28 57.07 translate marker_plus grestore
+0.500 0.540 0.580 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-gsave 466.92 67.95 translate marker_plus grestore
-0.100 0.240 0.480 setrgbcolor
+gsave 466.92 64.15 translate marker_plus grestore
+0.500 0.540 0.580 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-gsave 538.22 68.76 translate marker_plus grestore
-0.100 0.240 0.480 setrgbcolor
+gsave 538.22 64.78 translate marker_plus grestore
+0.500 0.540 0.580 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-gsave 680.80 69.61 translate marker_plus grestore
-0.860 0.480 0.040 setrgbcolor
+gsave 680.80 65.33 translate marker_plus grestore
+0.100 0.240 0.480 setrgbcolor
 1.35 setlinewidth
+[2 2] 0 setdash
+newpath 431.28 63.29 moveto 466.92 71.96 lineto 538.22 73.32 lineto 680.80 74.08 lineto stroke
+0.100 0.240 0.480 setrgbcolor
+[] 0 setdash
+0.90 setlinewidth
+gsave 431.28 63.29 translate marker_plus grestore
+0.100 0.240 0.480 setrgbcolor
+[] 0 setdash
+0.90 setlinewidth
+gsave 466.92 71.96 translate marker_plus grestore
+0.100 0.240 0.480 setrgbcolor
+[] 0 setdash
+0.90 setlinewidth
+gsave 538.22 73.32 translate marker_plus grestore
+0.100 0.240 0.480 setrgbcolor
+[] 0 setdash
+0.90 setlinewidth
+gsave 680.80 74.08 translate marker_plus grestore
+0.860 0.480 0.040 setrgbcolor
+1.30 setlinewidth
 [4 2] 0 setdash
-newpath 431.28 69.80 moveto 466.92 102.40 lineto 538.22 115.86 lineto 680.80 113.33 lineto stroke
+newpath 431.28 65.24 moveto 466.92 91.75 lineto 538.22 101.89 lineto 680.80 103.15 lineto stroke
 0.860 0.480 0.040 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-newpath 431.28 69.80 2.6 0 360 arc stroke
+newpath 431.28 65.24 2.6 0 360 arc stroke
 0.860 0.480 0.040 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-newpath 466.92 102.40 2.6 0 360 arc stroke
+newpath 466.92 91.75 2.6 0 360 arc stroke
 0.860 0.480 0.040 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-newpath 538.22 115.86 2.6 0 360 arc stroke
+newpath 538.22 101.89 2.6 0 360 arc stroke
 0.860 0.480 0.040 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-newpath 680.80 113.33 2.6 0 360 arc stroke
+newpath 680.80 103.15 2.6 0 360 arc stroke
 0.800 0.160 0.160 setrgbcolor
-1.65 setlinewidth
+1.90 setlinewidth
 [] 0 setdash
-newpath 431.28 84.24 moveto 466.92 106.63 lineto 538.22 112.33 lineto 680.80 96.56 lineto stroke
-0.800 0.160 0.160 setrgbcolor
-[] 0 setdash
-0.90 setlinewidth
-newpath 431.28 84.24 3.0 0 360 arc fill
+newpath 431.28 70.25 moveto 466.92 117.69 lineto 538.22 134.07 lineto 680.80 140.05 lineto stroke
 0.800 0.160 0.160 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-newpath 466.92 106.63 3.0 0 360 arc fill
+newpath 431.28 70.25 3.0 0 360 arc fill
 0.800 0.160 0.160 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-newpath 538.22 112.33 3.0 0 360 arc fill
+newpath 466.92 117.69 3.0 0 360 arc fill
 0.800 0.160 0.160 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-newpath 680.80 96.56 3.0 0 360 arc fill
-0.040 0.520 0.460 setrgbcolor
-1.85 setlinewidth
-[] 0 setdash
-newpath 431.28 71.21 moveto 466.92 107.33 lineto 538.22 122.73 lineto 680.80 118.13 lineto stroke
-0.040 0.520 0.460 setrgbcolor
+newpath 538.22 134.07 3.0 0 360 arc fill
+0.800 0.160 0.160 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-gsave 431.28 71.21 translate marker_tri grestore
-0.040 0.520 0.460 setrgbcolor
-[] 0 setdash
-0.90 setlinewidth
-gsave 466.92 107.33 translate marker_tri grestore
-0.040 0.520 0.460 setrgbcolor
-[] 0 setdash
-0.90 setlinewidth
-gsave 538.22 122.73 translate marker_tri grestore
-0.040 0.520 0.460 setrgbcolor
-[] 0 setdash
-0.90 setlinewidth
-gsave 680.80 118.13 translate marker_tri grestore
+newpath 680.80 140.05 3.0 0 360 arc fill
 0.380 0.420 0.480 setrgbcolor
-1.45 setlinewidth
+1.40 setlinewidth
 [3 2] 0 setdash
-newpath 431.28 84.77 moveto 466.92 160.89 lineto 538.22 215.20 lineto 680.80 222.60 lineto stroke
+newpath 431.28 77.44 moveto 466.92 135.46 lineto 538.22 175.70 lineto 680.80 180.07 lineto stroke
 0.380 0.420 0.480 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-gsave 431.28 84.77 translate marker_sq grestore
+gsave 431.28 77.44 translate marker_sq grestore
 0.380 0.420 0.480 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-gsave 466.92 160.89 translate marker_sq grestore
+gsave 466.92 135.46 translate marker_sq grestore
 0.380 0.420 0.480 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-gsave 538.22 215.20 translate marker_sq grestore
+gsave 538.22 175.70 translate marker_sq grestore
 0.380 0.420 0.480 setrgbcolor
 [] 0 setdash
 0.90 setlinewidth
-gsave 680.80 222.60 translate marker_sq grestore
+gsave 680.80 180.07 translate marker_sq grestore
+0.040 0.520 0.460 setrgbcolor
+1.60 setlinewidth
+[] 0 setdash
+newpath 431.28 69.54 moveto 466.92 108.57 lineto 538.22 134.54 lineto 680.80 137.54 lineto stroke
+0.040 0.520 0.460 setrgbcolor
+[] 0 setdash
+0.90 setlinewidth
+gsave 431.28 69.54 translate marker_tri grestore
+0.040 0.520 0.460 setrgbcolor
+[] 0 setdash
+0.90 setlinewidth
+gsave 466.92 108.57 translate marker_tri grestore
+0.040 0.520 0.460 setrgbcolor
+[] 0 setdash
+0.90 setlinewidth
+gsave 538.22 134.54 translate marker_tri grestore
+0.040 0.520 0.460 setrgbcolor
+[] 0 setdash
+0.90 setlinewidth
+gsave 680.80 137.54 translate marker_tri grestore
+0.480 0.220 0.620 setrgbcolor
+1.50 setlinewidth
+[] 0 setdash
+newpath 431.28 59.72 moveto 466.92 111.28 lineto 538.22 162.77 lineto 680.80 170.35 lineto stroke
+0.480 0.220 0.620 setrgbcolor
+[] 0 setdash
+0.90 setlinewidth
+gsave 431.28 59.72 translate marker_sq grestore
+0.480 0.220 0.620 setrgbcolor
+[] 0 setdash
+0.90 setlinewidth
+gsave 466.92 111.28 translate marker_sq grestore
+0.480 0.220 0.620 setrgbcolor
+[] 0 setdash
+0.90 setlinewidth
+gsave 538.22 162.77 translate marker_sq grestore
+0.480 0.220 0.620 setrgbcolor
+[] 0 setdash
+0.90 setlinewidth
+gsave 680.80 170.35 translate marker_sq grestore
 grestore
 0.080 0.080 0.100 setrgbcolor
 [] 0 setdash
@@ -439,63 +486,74 @@ grestore
 9.0 FReg
 gsave 380.00 144.00 translate 90.0 rotate 0 0 moveto (Achieved Throughput \(TFLOPS\)) cshow grestore
 1.000 1.000 1.000 setrgbcolor
-561.00 142.89 128.00 63.00 rectfill
+424.00 188.00 267.00 44.00 rectfill
 0.380 0.420 0.480 setrgbcolor
 [] 0 setdash
-0.60 setlinewidth 561.00 142.89 128.00 63.00 rectstroke
+0.60 setlinewidth 424.00 188.00 267.00 44.00 rectstroke
 0.380 0.420 0.480 setrgbcolor
-1.45 setlinewidth
+1.40 setlinewidth
 [3 2] 0 setdash
-newpath 566.00 195.89 moveto 581.00 195.89 lineto stroke
+newpath 428.00 222.00 moveto 441.00 222.00 lineto stroke
 0.380 0.420 0.480 setrgbcolor
 [] 0 setdash
-0.80 setlinewidth
-gsave 573.50 195.89 translate marker_sq grestore
+0.70 setlinewidth
+gsave 434.50 222.00 translate marker_sq grestore
 0.080 0.080 0.100 setrgbcolor
-6.9 FReg
-585.00 192.89 moveto (cuBLAS Ref \(Vendor\)) show
-0.040 0.520 0.460 setrgbcolor
-1.85 setlinewidth
+6.2 FReg
+444.00 219.00 moveto (cuBLAS \(Vendor, 752 TF\)) show
+0.480 0.220 0.620 setrgbcolor
+1.50 setlinewidth
 [] 0 setdash
-newpath 566.00 183.89 moveto 581.00 183.89 lineto stroke
-0.040 0.520 0.460 setrgbcolor
+newpath 428.00 211.00 moveto 441.00 211.00 lineto stroke
+0.480 0.220 0.620 setrgbcolor
 [] 0 setdash
-0.80 setlinewidth
-gsave 573.50 183.89 translate marker_tri grestore
-0.040 0.520 0.460 setrgbcolor
-6.9 FBold
-585.00 180.89 moveto (Swizzle 128B \(HMMA\)) show
+0.70 setlinewidth
+gsave 434.50 211.00 translate marker_sq grestore
+0.080 0.080 0.100 setrgbcolor
+6.2 FReg
+444.00 208.00 moveto (Triton Auto \(695 TF\)) show
 0.800 0.160 0.160 setrgbcolor
-1.65 setlinewidth
+1.90 setlinewidth
 [] 0 setdash
-newpath 566.00 171.89 moveto 581.00 171.89 lineto stroke
+newpath 428.00 200.00 moveto 441.00 200.00 lineto stroke
 0.800 0.160 0.160 setrgbcolor
 [] 0 setdash
-0.80 setlinewidth
-newpath 573.50 171.89 3.0 0 360 arc fill
+0.70 setlinewidth
+newpath 434.50 200.00 3.0 0 360 arc fill
 0.800 0.160 0.160 setrgbcolor
-6.9 FReg
-585.00 168.89 moveto (Hopper TMA+wgmma) show
+6.2 FBold
+444.00 197.00 moveto (2WG TMA Swz128 \(517 TF\)) show
+0.040 0.520 0.460 setrgbcolor
+1.60 setlinewidth
+[] 0 setdash
+newpath 561.00 222.00 moveto 574.00 222.00 lineto stroke
+0.040 0.520 0.460 setrgbcolor
+[] 0 setdash
+0.70 setlinewidth
+gsave 567.50 222.00 translate marker_tri grestore
+0.040 0.520 0.460 setrgbcolor
+6.1 FReg
+577.00 219.00 moveto (CUTLASS 3.x 128x128 \(502\)) show
 0.860 0.480 0.040 setrgbcolor
-1.35 setlinewidth
+1.30 setlinewidth
 [4 2] 0 setdash
-newpath 566.00 159.89 moveto 581.00 159.89 lineto stroke
+newpath 561.00 211.00 moveto 574.00 211.00 lineto stroke
 0.860 0.480 0.040 setrgbcolor
 [] 0 setdash
-0.80 setlinewidth
-newpath 573.50 159.89 2.6 0 360 arc stroke
+0.70 setlinewidth
+newpath 567.50 211.00 2.6 0 360 arc stroke
 0.080 0.080 0.100 setrgbcolor
-6.9 FReg
-585.00 156.89 moveto (Aligned Pad \(ld=72\)) show
+6.1 FReg
+577.00 208.00 moveto (Aligned Pad ld=72 \(300\)) show
 0.100 0.240 0.480 setrgbcolor
-1.25 setlinewidth
+1.35 setlinewidth
 [2 2] 0 setdash
-newpath 566.00 147.89 moveto 581.00 147.89 lineto stroke
+newpath 561.00 200.00 moveto 574.00 200.00 lineto stroke
 0.100 0.240 0.480 setrgbcolor
 [] 0 setdash
-0.80 setlinewidth
-gsave 573.50 147.89 translate marker_plus grestore
+0.70 setlinewidth
+gsave 567.50 200.00 translate marker_plus grestore
 0.080 0.080 0.100 setrgbcolor
-6.9 FReg
-585.00 144.89 moveto (Unpadded \(ld=64\)) show
+6.1 FReg
+577.00 197.00 moveto (2WG None \(130\) / Unp) show
 %%EOF

@@ -26,9 +26,18 @@ from pathlib import Path
 import modal
 
 APP_NAME = "hyperblocking-silicon-bench"
-CUDA_IMAGE = modal.Image.from_registry(
-    "nvidia/cuda:12.6.3-devel-ubuntu24.04",
-    add_python="3.12",
+CUDA_IMAGE = (
+    modal.Image.from_registry(
+        "nvidia/cuda:12.6.3-devel-ubuntu24.04",
+        add_python="3.12",
+    )
+    .apt_install("git", "ninja-build", "build-essential")
+    .pip_install("numpy", "setuptools", "wheel", "packaging")
+    .run_commands(
+        "pip install --index-url https://download.pytorch.org/whl/cu126 torch==2.6.0 triton",
+        "git clone --depth 1 --branch v3.6.0 https://github.com/NVIDIA/cutlass.git /opt/cutlass",
+        "git clone --depth 1 https://github.com/IST-DASLab/marlin.git /opt/marlin",
+    )
 )
 
 GPU_SPEC_MAP = {
@@ -90,6 +99,8 @@ def _collect_sass_summary(bin_path: Path) -> dict:
         "exp5",
         "exp6a",
         "exp6b",
+        "exp7",
+        "moe_fp32_batched",
     )
     try:
         proc = subprocess.run(
@@ -132,101 +143,144 @@ def _collect_sass_summary(bin_path: Path) -> dict:
         return {"returncode": -1, "stderr": str(exc)}
 
 
-@app.function(image=CUDA_IMAGE, gpu="T4", timeout=1200)
-def run_silicon_bench(cu_source: str) -> dict:
+@app.function(image=CUDA_IMAGE, gpu="T4", timeout=2400)
+def run_silicon_bench(
+    cu_source: str, gen_cuh_source: str, prod_bench_source: str, prod_only: bool = False
+) -> dict:
     src_path = Path("/tmp/cuda_silicon_bench.cu")
+    gen_path = Path("/tmp/generated_hb_kernels.cuh")
+    prod_path = Path("/tmp/bench_production_baselines.py")
     bin_path = Path("/tmp/cuda_silicon_bench")
     out_path = Path("/tmp/silicon_results.json")
+    prod_out_path = Path("/tmp/prod_baselines.json")
+    gen_path.write_text(gen_cuh_source, encoding="utf-8")
     src_path.write_text(cu_source, encoding="utf-8")
+    prod_path.write_text(prod_bench_source, encoding="utf-8")
 
-    smi = subprocess.run(
-        ["nvidia-smi", "--query-gpu=compute_cap,name", "--format=csv,noheader"],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    first_line = smi.stdout.strip().splitlines()[0]
-    cap_str, gpu_name = [x.strip() for x in first_line.split(",", 1)]
-    sm_arch = "sm_" + cap_str.replace(".", "")
-    if sm_arch == "sm_90":
-        sm_arch = "sm_90a"
-
-    compile_cmd = [
-        "nvcc",
-        "-O3",
-        "-std=c++17",
-        f"-arch={sm_arch}",
-        str(src_path),
-        "-L/usr/local/cuda/lib64/stubs",
-        "-lcuda",
-        "-lcublas",
-        "-o",
-        str(bin_path),
-    ]
-    print(f"[modal] Detected {gpu_name} ({sm_arch}); compiling: {' '.join(compile_cmd)}")
-    subprocess.run(compile_cmd, check=True)
-
-    tma_offset_probe = None
-    if "sm_90" in sm_arch:
-        probe_proc = subprocess.run(
-            [str(bin_path), "--probe-tma-offset"],
-            check=False,
+    stdout_txt = ""
+    results: dict = {}
+    if not prod_only:
+        smi = subprocess.run(
+            ["nvidia-smi", "--query-gpu=compute_cap,name", "--format=csv,noheader"],
+            check=True,
             capture_output=True,
             text=True,
-            timeout=60,
         )
-        print(f"[modal] --probe-tma-offset rc={probe_proc.returncode}: {probe_proc.stdout.strip()}")
-        try:
-            tma_offset_probe = json.loads(probe_proc.stdout.strip())
-        except Exception:
-            tma_offset_probe = {
-                "returncode": probe_proc.returncode,
-                "stdout": probe_proc.stdout.strip(),
-                "stderr": probe_proc.stderr.strip(),
-            }
+        first_line = smi.stdout.strip().splitlines()[0]
+        cap_str, gpu_name = [x.strip() for x in first_line.split(",", 1)]
+        sm_arch = "sm_" + cap_str.replace(".", "")
+        if sm_arch == "sm_90":
+            sm_arch = "sm_90a"
 
-    run_res = subprocess.run(
-        [str(bin_path), "--out", str(out_path)],
-        check=True,
+        compile_cmd = [
+            "nvcc",
+            "-O3",
+            "-std=c++17",
+            f"-arch={sm_arch}",
+            str(src_path),
+            "-L/usr/local/cuda/lib64/stubs",
+            "-lcuda",
+            "-lcublas",
+            "-o",
+            str(bin_path),
+        ]
+        print(f"[modal] Detected {gpu_name} ({sm_arch}); compiling: {' '.join(compile_cmd)}")
+        subprocess.run(compile_cmd, check=True)
+
+        tma_offset_probe = None
+        if "sm_90" in sm_arch:
+            probe_proc = subprocess.run(
+                [str(bin_path), "--probe-tma-offset"],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            print(f"[modal] --probe-tma-offset rc={probe_proc.returncode}: {probe_proc.stdout.strip()}")
+            try:
+                tma_offset_probe = json.loads(probe_proc.stdout.strip())
+            except Exception:
+                tma_offset_probe = {
+                    "returncode": probe_proc.returncode,
+                    "stdout": probe_proc.stdout.strip(),
+                    "stderr": probe_proc.stderr.strip(),
+                }
+
+        run_res = subprocess.run(
+            [str(bin_path), "--out", str(out_path)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        stdout_txt = run_res.stdout
+        print(stdout_txt)
+        if run_res.stderr:
+            print(run_res.stderr)
+
+        results = json.loads(out_path.read_text(encoding="utf-8"))
+        if tma_offset_probe is not None:
+            results["tma_offset_probe"] = tma_offset_probe
+        results["sass_summary"] = _collect_sass_summary(bin_path)
+        results["ncu_probe"] = _run_ncu_probe(bin_path)
+        print(
+            f"[modal] sass rc={results['sass_summary'].get('returncode')} "
+            f"ncu_probe rc={results['ncu_probe']['returncode']}"
+        )
+
+    prod_proc = subprocess.run(
+        ["python3", str(prod_path), "--out", str(prod_out_path)],
+        check=False,
         capture_output=True,
         text=True,
+        timeout=1200,
     )
-    print(run_res.stdout)
-    if run_res.stderr:
-        print(run_res.stderr)
-
-    results = json.loads(out_path.read_text(encoding="utf-8"))
-    if tma_offset_probe is not None:
-        results["tma_offset_probe"] = tma_offset_probe
-    results["sass_summary"] = _collect_sass_summary(bin_path)
-    results["ncu_probe"] = _run_ncu_probe(bin_path)
-    print(
-        f"[modal] sass rc={results['sass_summary'].get('returncode')} "
-        f"ncu_probe rc={results['ncu_probe']['returncode']}"
-    )
+    print(f"[modal] prod_baselines rc={prod_proc.returncode}")
+    if prod_proc.stdout:
+        print(prod_proc.stdout)
+    if prod_proc.returncode == 0 and prod_out_path.exists():
+        results["production_baselines"] = json.loads(prod_out_path.read_text(encoding="utf-8"))
+    else:
+        print(prod_proc.stderr)
+        results["production_baselines"] = {
+            "returncode": prod_proc.returncode,
+            "stdout": prod_proc.stdout,
+            "stderr": prod_proc.stderr,
+        }
 
     return {
-        "stdout": run_res.stdout,
+        "stdout": stdout_txt,
         "results": results,
     }
 
 
 @app.local_entrypoint()
-def main(gpu: str = "T4") -> None:
+def main(gpu: str = "T4", prod_only: bool = False) -> None:
     cu_path = Path(__file__).resolve().with_name("cuda_silicon_bench.cu")
+    gen_path = Path(__file__).resolve().with_name("generated_hb_kernels.cuh")
+    prod_path = Path(__file__).resolve().with_name("bench_production_baselines.py")
     cu_source = cu_path.read_text(encoding="utf-8")
+    gen_cuh_source = gen_path.read_text(encoding="utf-8")
+    prod_bench_source = prod_path.read_text(encoding="utf-8")
 
     targets = [g.strip() for g in gpu.split(",") if g.strip()]
     jobs = []
     for raw_gpu in targets:
         modal_gpu = GPU_SPEC_MAP.get(raw_gpu, raw_gpu)
         tag = "".join(c.lower() if c.isalnum() else "_" for c in raw_gpu.rstrip("!"))
-        print(f"[local] Spawning {cu_path.name} on Modal gpu='{modal_gpu}' (tag='{tag}')...")
-        handle = run_silicon_bench.with_options(gpu=modal_gpu).spawn(cu_source)
+        mode_lbl = "prod_only" if prod_only else "full"
+        print(f"[local] Spawning ({mode_lbl}) {cu_path.name} + {prod_path.name} on Modal gpu='{modal_gpu}' (tag='{tag}')...")
+        handle = run_silicon_bench.with_options(gpu=modal_gpu).spawn(
+            cu_source, gen_cuh_source, prod_bench_source, prod_only
+        )
         jobs.append((raw_gpu, modal_gpu, tag, handle))
 
     for raw_gpu, modal_gpu, tag, handle in jobs:
         payload = handle.get()
         local_out = cu_path.parent / f"silicon_results_{tag}.json"
-        local_out.write_text(json.dumps(payload["results"], indent=2), encoding="utf-8")
+        if prod_only and local_out.exists():
+            existing = json.loads(local_out.read_text(encoding="utf-8"))
+            existing["production_baselines"] = payload["results"]["production_baselines"]
+            local_out.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+        else:
+            local_out.write_text(json.dumps(payload["results"], indent=2), encoding="utf-8")
         print(f"[local] Saved {raw_gpu} ({modal_gpu}) silicon results to {local_out}")

@@ -70,6 +70,24 @@ Minyu Cui, Anna Wingkvist, and Morgan Ericsson.
   Processing (ICPP)}, 2026.
 \newblock \bibdoi{10.1145/3832810.3832907}.
 
+\bibitem{Dai2024DeepSeekMoE}
+Damai Dai, Chengqi Deng, Chenggang Zhao, R.~X. Xu, Huazuo Gao, Deli Chen,
+  Jiashi Li, Wangding Zeng, Xingkai Yu, Y.~Wu, Zhenda Xie, Y.~K. Li, Panpan
+  Huang, Fuli Luo, Chong Ruan, and Zhifang Sui.
+\newblock {DeepSeekMoE}: Towards ultimate expert specialization in
+  mixture-of-experts language models.
+\newblock In {\em Proceedings of the Association for Computational Linguistics
+  (ACL)}, 2024.
+\newblock arXiv:2401.06066; \bibdoi{10.48550/arXiv.2401.06066}.
+
+\bibitem{Dao2024FlashAttention2}
+Tri Dao.
+\newblock {FlashAttention-2}: Faster attention with better parallelism and work
+  partitioning.
+\newblock In {\em International Conference on Learning Representations (ICLR)},
+  2024.
+\newblock arXiv:2307.08691; \bibdoi{10.48550/arXiv.2307.08691}.
+
 \bibitem{DarteSchreiberVillard2005}
 Alain Darte, Robert Schreiber, and Gilles Villard.
 \newblock Lattice-based memory allocation.
@@ -120,6 +138,14 @@ Adrian Horga, Ahmed Rezine, Sudipta Chattopadhyay, Petru Eles, and Zebo Peng.
   {GPUs}.
 \newblock {\em Journal of Systems Architecture}, 127:102518, 2022.
 \newblock \bibdoi{10.1016/j.sysarc.2022.102518}.
+
+\bibitem{Jiang2024Mixtral}
+Albert~Q. Jiang, Alexandre Sablayrolles, Antoine Roux, Arthur Mensch, Blanche
+  Savary, Chris Bamford, Devendra~Singh Chaplot, Diego de~las Casas, Emma~Bou
+  Hanna, Florian Bressand, et~al.
+\newblock Mixtral of experts.
+\newblock {\em arXiv preprint arXiv:2401.04088}, 2024.
+\newblock \bibdoi{10.48550/arXiv.2401.04088}.
 
 \bibitem{Jung2026RHPlus}
 Yongchan Jung, Shafayat~Mowla Anik, Byeong~Kil Lee, and Jeeho Ryoo.
@@ -267,13 +293,6 @@ Benjamin~F. Spector, Simran Arora, Aaryan Singhal, Daniel~Y. Fu, and
   2025.
 \newblock arXiv:2410.20399; \bibdoi{10.48550/arXiv.2410.20399}.
 
-\bibitem{TemamGranstonJalby1993}
-Olivier Temam, Elana~D. Granston, and William Jalby.
-\newblock To copy or not to copy: A compile-time technique for assessing when
-  data copying should be used to eliminate cache conflicts.
-\newblock In {\em Proceedings of Supercomputing}, pages 410--419, 1993.
-\newblock \bibdoi{10.1145/169627.169762}.
-
 \bibitem{Thakkar2023CuTe}
 Vijay Thakkar, Pradeep Ramani, Cris Cecka, Aniket Shivam, Honghao Lu, Ethan
   Yan, Jack Kosaian, Mark Hoemmen, Haicheng Wu, Andrew Kerr, Matt Nicely, Duane
@@ -282,6 +301,14 @@ Vijay Thakkar, Pradeep Ramani, Cris Cecka, Aniket Shivam, Honghao Lu, Ethan
 \newblock {CUTLASS} 3.x and {CuTe}: Hierarchical layouts for high-performance
   tensor linear algebra.
 \newblock \url{https://github.com/NVIDIA/cutlass}, 2023.
+
+\bibitem{Tillet2019Triton}
+Philippe Tillet, H.~T. Kung, and David Cox.
+\newblock Triton: An intermediate language and compiler for tiled neural
+  network computations.
+\newblock In {\em Proceedings of the 3rd ACM SIGPLAN International Workshop on
+  Machine Learning and Programming Languages (MAPL)}, 2019.
+\newblock \bibdoi{10.1145/3315326.3318025}.
 
 \bibitem{VolkovDemmel2008}
 Vasily Volkov and James~W. Demmel.

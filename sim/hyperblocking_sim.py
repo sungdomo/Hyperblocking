@@ -1174,6 +1174,7 @@ def calibrate_and_sensitivity_j_star() -> Dict:
     multi_gpu_cal: Dict[str, Dict] = {}
     equal_shape_moe: Dict[str, Dict] = {}
     tc_moe_summary: Dict[str, Dict] = {}
+    tile_choice_summary: Dict[str, Dict] = {}
     gpu_profiles: List[Dict] = []
     tot_correct = 0
     tot_heldout = 0
@@ -1189,6 +1190,53 @@ def calibrate_and_sensitivity_j_star() -> Dict:
         eq = _equal_shape_64x64_moe_summary(d["exp4_moe_ragged"]["rows"])
         if eq is not None:
             equal_shape_moe[key] = eq
+        # 3-tile choice evaluation across {16x64, 64x64, 128x128}
+        rows_e4 = d["exp4_moe_ragged"]["rows"]
+        mc_p = cal["m_crit_prospective"] or 1025
+        win_counts = {"16x64": 0, "64x64": 0, "128x128": 0}
+        win_all5 = {"unpacked_16x64": 0, "packed_16x64": 0, "unpacked_64x64": 0, "always_hb_64x64": 0, "full_pad128": 0}
+        sel_sum = 0.0
+        orac3_sum = 0.0
+        orac5_sum = 0.0
+        max_reg_3tile = 0.0
+        for r4 in rows_e4:
+            t16_u = float(r4["unpacked_ms"])
+            t16_p = float(r4["packed_hb_16x64_ms"])
+            t64_u = float(r4["unpacked_64x64_ms"])
+            t64_h = float(r4["always_hb_ms"])
+            t128 = float(r4["full_pad128_ms"])
+            cand3 = {"16x64": t16_u, "64x64": t64_h, "128x128": t128}
+            cand5 = {
+                "unpacked_16x64": t16_u,
+                "packed_16x64": t16_p,
+                "unpacked_64x64": t64_u,
+                "always_hb_64x64": t64_h,
+                "full_pad128": t128,
+            }
+            best3_k = min(cand3, key=lambda kk: cand3[kk])
+            best5_k = min(cand5, key=lambda kk: cand5[kk])
+            win_counts[best3_k] += 1
+            win_all5[best5_k] += 1
+            t_sel = t64_h if int(r4["M_e"]) >= mc_p else t16_u
+            b3 = cand3[best3_k]
+            b5 = cand5[best5_k]
+            sel_sum += t_sel
+            orac3_sum += b3
+            orac5_sum += b5
+            max_reg_3tile = max(max_reg_3tile, 100.0 * (t_sel - b3) / b3)
+        tile_choice_summary[key] = {
+            "num_shapes": len(rows_e4),
+            "best_3tile_wins": win_counts,
+            "best_5variant_wins": win_all5,
+            "pad128_wins_vs_best": win_counts["128x128"],
+            "pad128_mean_slowdown_vs_best": round(
+                sum(float(r["full_pad128_ms"]) / min(float(r["unpacked_ms"]), float(r["always_hb_ms"])) for r in rows_e4) / len(rows_e4),
+                2,
+            ),
+            "m_crit_regret_vs_3tile_oracle_pct": round(100.0 * (sel_sum - orac3_sum) / orac3_sum, 2),
+            "m_crit_max_regret_vs_3tile_pct": round(max_reg_3tile, 2),
+            "m_crit_regret_vs_5variant_oracle_pct": round(100.0 * (sel_sum - orac5_sum) / orac5_sum, 2),
+        }
         if "exp6c_tc_moe_ragged" in d:
             tcs = _exp6c_tc_moe_summary(d["exp6c_tc_moe_ragged"]["rows"])
             if tcs is not None:
@@ -1431,6 +1479,7 @@ def calibrate_and_sensitivity_j_star() -> Dict:
             "trivial_threshold_baselines": trivial_baselines,
         },
         "equal_shape_64x64_moe_summary": equal_shape_moe,
+        "tile_choice_16_64_128_analysis": tile_choice_summary,
         "tc_exp6c_moe_summary": tc_moe_summary,
         "npu_ep64_oracle": {
             "mean_rank_ms": round(oracle_rank_ms, 3),
@@ -2230,9 +2279,435 @@ def simulate_t4_silicon_moe_ep64() -> Dict:
         "m_crit_prospective_t4": t4_res["m_crit_prospective"],
         "decode_256exp_ep64": t4_res["decode_256exp_ep64"],
         "prefill_64exp_ep64_measured_cap512": t4_res["prefill_64exp_ep64_mean200"],
-        "prefill_64exp_ep64_extrap1024": t4_res["prefill_64exp_ep64_extrap1024"],
+        "prefill_64exp_ep64_extrap1024": t4_res.get("prefill_64exp_ep64_extrap1024") or t4_res.get("prefill_64exp_ep64_mean384"),
         "conserved_decode_6144tok": t4_res["conserved_decode_6144tok"],
     }
+
+
+def _wilson_ci(k: int, n: int, z: float = 1.96) -> Tuple[float, float]:
+    if n <= 0:
+        return 0.0, 0.0
+    p = k / n
+    denom = 1.0 + (z * z) / n
+    center = (p + (z * z) / (2.0 * n)) / denom
+    half = z * math.sqrt((p * (1.0 - p) + (z * z) / (4.0 * n)) / n) / denom
+    return round(100.0 * max(0.0, center - half), 2), round(100.0 * min(1.0, center + half), 2)
+
+
+def _quantile(vals: List[float], q: float) -> float:
+    if not vals:
+        return 0.0
+    s = sorted(vals)
+    return round(s[min(len(s) - 1, int(q * (len(s) - 1)))], 2)
+
+
+def evaluate_frozen_cross_model_m_crit() -> Dict:
+    """
+    Strict Train/Test Frozen-Parameter M_crit Evaluation (Proposition 1):
+      - Calibrate ONLY on Train_E8_K1024_N512 using non-endpoint anchors {16, 64, 256}.
+      - Freeze fitted parameters and predict M_crit(E, N) zero-shot via pure SM-wave
+        under-fill ratio u_target / u_train across 4 unseen MoE architectures
+        (Qwen, DeepSeek, Mixtral, WideFFN) x 15 M_e values = 60 unseen points/GPU
+        (180 FP32 unseen points across T4/A100/H100 + 120 FP16 TC unseen points = 300 total).
+      - Also reports 20-triple anchor sensitivity, full oracle regret quantiles
+        (mean, p50, p90, p95, p99, max), and Zipf routing skew sensitivity.
+    """
+    import itertools
+
+    def fit_train(train_rows: List[Dict], anchors: List[int]) -> Tuple[int, float, float]:
+        r_by_m = {int(r["M_e"]): r for r in train_rows}
+        m_max = max(r_by_m)
+        tau_ref = float(r_by_m[m_max]["always_hb_ms"]) / m_max
+        ms = [float(m) for m in anchors]
+        dts = [float(r_by_m[m]["always_hb_ms"]) - float(r_by_m[m]["unpacked_ms"]) for m in anchors]
+        m_bar = sum(ms) / len(ms)
+        dt_bar = sum(dts) / len(dts)
+        denom = sum((m - m_bar) ** 2 for m in ms)
+        slope = sum((m - m_bar) * (dt - dt_bar) for m, dt in zip(ms, dts)) / max(1e-12, denom)
+        a_int = dt_bar - slope * m_bar
+        b_slope = -slope
+        if a_int <= 0.0 and b_slope >= 0.0:
+            mc = 8
+        elif b_slope <= 0.0:
+            mc = 8 if dt_bar < 0.0 else 1024
+        else:
+            mc = max(8, min(1024, math.floor(a_int / b_slope) + 1))
+        return mc, round(a_int / tau_ref, 2), round(b_slope / tau_ref, 4)
+
+    def predict_zero_shot(mc_train: int, e0: int, n0: int, e: int, n: int, sm_count: int) -> int:
+        if mc_train <= 8:
+            return 8
+        u0 = max(1.0, sm_count / (e0 * (n0 / 64.0)))
+        ut = max(1.0, sm_count / (e * (n / 64.0)))
+        return max(8, int(round(mc_train * (ut / u0))))
+
+    anchors_default = [16, 64, 256]
+    anchor_pool = [16, 24, 32, 64, 128, 256]
+    gpu_files = [("t4", "silicon_results_t4.json"), ("a100", "silicon_results_a100.json"), ("h100", "silicon_results_h100.json")]
+    gpu_data = {k: _load_silicon_json(fn) for k, fn in gpu_files}
+
+    per_split = []
+    all_regs: List[float] = []
+    fp32_regs: List[float] = []
+    naive_regs: List[float] = []
+    all_c = all_n = fp32_c = fp32_n = naive_c = 0
+    skew_records: Dict[str, List[Tuple[int, float, float, float]]] = {}
+    unseen_eval_records: List[Tuple[str, str, int, int, float, float, float]] = []
+
+    for tag, _fn in gpu_files:
+        d = gpu_data[tag]
+        sm = int(d["device"]["multi_processor_count"])
+        for key, prec in [("exp4b_cross_model_fp32", "fp32"), ("exp6d_cross_model_fp16", "fp16_tc")]:
+            rows = d.get(key, [])
+            if not rows:
+                continue
+            tr = [r for r in rows if r["is_train"]]
+            te = [r for r in rows if not r["is_train"]]
+            mc0, c_pk, d_nt = fit_train(tr, anchors_default)
+            e0, n0 = int(tr[0]["E"]), int(tr[0]["N"])
+
+            c = n = 0
+            regs: List[float] = []
+            cublas_ratios: List[float] = []
+            model_preds: Dict[str, int] = {}
+            by_model: Dict[str, List[Dict]] = {}
+            for r in te:
+                mname = r["model"]
+                by_model.setdefault(mname, []).append(r)
+                mh = predict_zero_shot(mc0, e0, n0, int(r["E"]), int(r["N"]), sm)
+                model_preds[mname] = mh
+                u_ms = float(r["unpacked_ms"])
+                h_ms = float(r["always_hb_ms"])
+                cub_ms = float(r.get("cublas_ms", 0.0))
+                best_ms = min(u_ms, h_ms)
+                oracle_hb = h_ms < u_ms
+
+                pred_hb = int(r["M_e"]) >= mh
+                sel_ms = h_ms if pred_hb else u_ms
+                if cub_ms > 0.0:
+                    cublas_ratios.append(cub_ms / sel_ms)
+                reg = 100.0 * (sel_ms - best_ms) / best_ms
+                regs.append(reg)
+                all_regs.append(reg)
+                unseen_eval_records.append((tag, prec, int(r["M_e"]), mh, u_ms, h_ms, cub_ms))
+                if pred_hb == oracle_hb:
+                    c += 1
+                    all_c += 1
+                n += 1
+                all_n += 1
+
+                if prec == "fp32":
+                    fp32_regs.append(reg)
+                    if pred_hb == oracle_hb:
+                        fp32_c += 1
+                    fp32_n += 1
+                    skew_records.setdefault(f"{tag}_{mname}", []).append((int(r["M_e"]), mh, u_ms, h_ms))
+
+                pred_nv = int(r["M_e"]) >= mc0
+                reg_nv = 100.0 * ((h_ms if pred_nv else u_ms) - best_ms) / best_ms
+                naive_regs.append(reg_nv)
+                if pred_nv == oracle_hb:
+                    naive_c += 1
+
+            per_model_emp = {}
+            for mname, mrows in by_model.items():
+                emp = next((int(rr["M_e"]) for rr in sorted(mrows, key=lambda x: x["M_e"]) if rr["always_hb_ms"] < rr["unpacked_ms"]), None)
+                per_model_emp[mname] = {"empirical_m_crit": emp, "predicted_m_crit": model_preds[mname]}
+
+            geomean_cub = round(math.exp(sum(math.log(x) for x in cublas_ratios) / len(cublas_ratios)), 3) if cublas_ratios else None
+            per_split.append({
+                "gpu": tag,
+                "precision": prec,
+                "sm_count": sm,
+                "train_m_crit": mc0,
+                "train_c_pack_fit": c_pk,
+                "train_d_net_fit": d_nt,
+                "unseen_correct": c,
+                "unseen_total": n,
+                "unseen_acc_pct": round(100.0 * c / n, 2),
+                "unseen_ci95_pct": list(_wilson_ci(c, n)),
+                "mean_regret_pct": round(sum(regs) / n, 2),
+                "p90_regret_pct": _quantile(regs, 0.90),
+                "max_regret_pct": round(max(regs), 2),
+                "vs_cublas_geomean_speedup": geomean_cub,
+                "vs_cublas_speedup_range": [round(min(cublas_ratios), 2), round(max(cublas_ratios), 2)] if cublas_ratios else None,
+                "models": per_model_emp,
+            })
+
+    # Multiplicative threshold perturbation sensitivity: M_hat_gamma = max(8, round(gamma * M_hat))
+    thresh_perturbation = []
+    for gamma in (0.50, 0.75, 0.90, 1.00, 1.10, 1.25, 1.50, 2.00):
+        a_c = a_n = f_c = f_n = 0
+        a_regs: List[float] = []
+        f_regs: List[float] = []
+        for _tag, prec, m_e, mh, u_ms, h_ms, _cub in unseen_eval_records:
+            mg = max(8, int(round(gamma * mh)))
+            pred = m_e >= mg
+            ok = pred == (h_ms < u_ms)
+            best_ms = min(u_ms, h_ms)
+            reg = 100.0 * ((h_ms if pred else u_ms) - best_ms) / best_ms
+            a_c += 1 if ok else 0
+            a_n += 1
+            a_regs.append(reg)
+            if prec == "fp32":
+                f_c += 1 if ok else 0
+                f_n += 1
+                f_regs.append(reg)
+        thresh_perturbation.append({
+            "gamma": gamma,
+            "all300_acc_pct": round(100.0 * a_c / a_n, 2),
+            "all300_correct": f"{a_c}/{a_n}",
+            "all300_mean_regret_pct": round(sum(a_regs) / a_n, 2),
+            "all300_p95_regret_pct": _quantile(a_regs, 0.95),
+            "all300_max_regret_pct": round(max(a_regs), 2),
+            "fp32_180_acc_pct": round(100.0 * f_c / f_n, 2),
+            "fp32_180_mean_regret_pct": round(sum(f_regs) / f_n, 2),
+            "fp32_180_p95_regret_pct": _quantile(f_regs, 0.95),
+        })
+
+    # 20-triple non-endpoint anchor sensitivity from {16, 24, 32, 64, 128, 256}
+    triple_accs: List[float] = []
+    triple_fp32_accs: List[float] = []
+    triple_mean_regs: List[float] = []
+    for anc in itertools.combinations(anchor_pool, 3):
+        tc = tn = fc = fn_c = 0
+        tregs: List[float] = []
+        for tag, _fn in gpu_files:
+            d = gpu_data[tag]
+            sm = int(d["device"]["multi_processor_count"])
+            for key, prec in [("exp4b_cross_model_fp32", "fp32"), ("exp6d_cross_model_fp16", "fp16_tc")]:
+                rows = d.get(key, [])
+                if not rows:
+                    continue
+                tr = [r for r in rows if r["is_train"]]
+                te = [r for r in rows if not r["is_train"]]
+                mc0, _, _ = fit_train(tr, list(anc))
+                e0, n0 = int(tr[0]["E"]), int(tr[0]["N"])
+                for r in te:
+                    mh = predict_zero_shot(mc0, e0, n0, int(r["E"]), int(r["N"]), sm)
+                    pred = int(r["M_e"]) >= mh
+                    u_ms, h_ms = float(r["unpacked_ms"]), float(r["always_hb_ms"])
+                    ok = pred == (h_ms < u_ms)
+                    tc += 1 if ok else 0
+                    tn += 1
+                    if prec == "fp32":
+                        fc += 1 if ok else 0
+                        fn_c += 1
+                    tregs.append(100.0 * ((h_ms if pred else u_ms) - min(u_ms, h_ms)) / min(u_ms, h_ms))
+        triple_accs.append(100.0 * tc / tn)
+        triple_fp32_accs.append(100.0 * fc / fn_c)
+        triple_mean_regs.append(sum(tregs) / len(tregs))
+
+    # Routing skew sensitivity across Zipf alpha in {0.0, 0.5, 1.0, 1.5} on unseen FP32 architectures
+    skew_summary = {}
+    for alpha in (0.0, 0.5, 1.0, 1.5):
+        rng_sk = random.Random(SEED + int(alpha * 100))
+        pred_tot = orac_tot = 0.0
+        for _step in range(200):
+            # Sample E=8 counts totaling 512 tokens with Zipf rank weights (k+1)^(-alpha)
+            weights = [(k + 1.0) ** (-alpha) for k in range(8)]
+            wsum = sum(weights)
+            for _tag_m, pts in skew_records.items():
+                by_me = {m: (mh, u, h) for m, mh, u, h in pts}
+                me_choices = sorted(by_me)
+                idx = min(len(me_choices) - 1, max(0, int(rng_sk.choices(range(8), weights=weights, k=1)[0] * 1.8)))
+                # Sample actual token counts using Zipf probabilities over 512-token microbatch
+                p_exp = [w / wsum for w in weights]
+                e_pick = rng_sk.choices(range(8), weights=p_exp, k=1)[0]
+                m_target = max(8, min(512, int(round(512 * p_exp[e_pick]))))
+                m_near = min(me_choices, key=lambda mm: abs(mm - m_target))
+                mh, u_ms, h_ms = by_me[m_near]
+                pred_tot += h_ms if (m_near >= mh) else u_ms
+                orac_tot += min(u_ms, h_ms)
+        skew_summary[f"zipf_alpha_{alpha:.1f}"] = {
+            "zipf_alpha": alpha,
+            "regret_vs_oracle_pct": round(100.0 * (pred_tot - orac_tot) / max(1e-12, orac_tot), 2),
+        }
+
+    return {
+        "protocol": {
+            "train_workload": "Train_E8_K1024_N512",
+            "calibration_anchors": anchors_default,
+            "unseen_models": ["Qwen_E8_K2048_N1408", "DeepSeek_E16_K2048_N768", "Mixtral_E8_K4096_N1024", "WideFFN_E4_K1536_N2048"],
+            "transfer_rule": "Pure zero-shot SM wave under-fill scaling M_crit_hat = M_crit_train * (u_target / u_train)",
+        },
+        "all_300_unseen": {
+            "correct": all_c,
+            "total": all_n,
+            "acc_pct": round(100.0 * all_c / max(1, all_n), 2),
+            "ci95_pct": list(_wilson_ci(all_c, all_n)),
+            "mean_regret_pct": round(sum(all_regs) / max(1, len(all_regs)), 2),
+            "p50_regret_pct": _quantile(all_regs, 0.50),
+            "p90_regret_pct": _quantile(all_regs, 0.90),
+            "p95_regret_pct": _quantile(all_regs, 0.95),
+            "p99_regret_pct": _quantile(all_regs, 0.99),
+            "max_regret_pct": round(max(all_regs, default=0.0), 2),
+        },
+        "fp32_180_unseen": {
+            "correct": fp32_c,
+            "total": fp32_n,
+            "acc_pct": round(100.0 * fp32_c / max(1, fp32_n), 2),
+            "ci95_pct": list(_wilson_ci(fp32_c, fp32_n)),
+            "mean_regret_pct": round(sum(fp32_regs) / max(1, len(fp32_regs)), 2),
+            "p50_regret_pct": _quantile(fp32_regs, 0.50),
+            "p90_regret_pct": _quantile(fp32_regs, 0.90),
+            "p95_regret_pct": _quantile(fp32_regs, 0.95),
+            "p99_regret_pct": _quantile(fp32_regs, 0.99),
+            "max_regret_pct": round(max(fp32_regs, default=0.0), 2),
+        },
+        "unscaled_naive_transfer_baseline": {
+            "correct": naive_c,
+            "total": all_n,
+            "acc_pct": round(100.0 * naive_c / max(1, all_n), 2),
+            "mean_regret_pct": round(sum(naive_regs) / max(1, len(naive_regs)), 2),
+        },
+        "anchor_sensitivity_20_triples": {
+            "anchor_pool": anchor_pool,
+            "num_triples": len(triple_accs),
+            "all300_acc_mean_pct": round(sum(triple_accs) / len(triple_accs), 2),
+            "all300_acc_std_pct": round(math.sqrt(sum((x - sum(triple_accs)/len(triple_accs))**2 for x in triple_accs)/len(triple_accs)), 2),
+            "all300_acc_range_pct": [round(min(triple_accs), 2), round(max(triple_accs), 2)],
+            "fp32_180_acc_mean_pct": round(sum(triple_fp32_accs) / len(triple_fp32_accs), 2),
+            "fp32_180_acc_range_pct": [round(min(triple_fp32_accs), 2), round(max(triple_fp32_accs), 2)],
+            "mean_regret_mean_pct": round(sum(triple_mean_regs) / len(triple_mean_regs), 2),
+            "mean_regret_max_pct": round(max(triple_mean_regs), 2),
+        },
+        "routing_skew_sensitivity": skew_summary,
+        "threshold_perturbation_sensitivity": thresh_perturbation,
+        "per_device_precision_splits": per_split,
+    }
+
+
+def summarize_compiler_and_production_baselines() -> Dict:
+    """Summarize compiler pass timings, Exp 7, Exp 6A/6B, Exp 3/W4A16, and Exp 8 dual (isolated vs production) metrics."""
+    import sys
+    sim_dir = str(Path(__file__).resolve().parent)
+    if sim_dir not in sys.path:
+        sys.path.insert(0, sim_dir)
+    from hb_compiler import run_compiler_pipeline
+
+    comp_ir = run_compiler_pipeline()
+    gpu_files = [("t4", "silicon_results_t4.json"), ("a100", "silicon_results_a100.json"), ("h100", "silicon_results_h100.json")]
+    out: Dict[str, object] = {
+        "compiler_pass_timings_ms": comp_ir["compile_timings_ms"],
+    }
+    for tag, fn in gpu_files:
+        d = _load_silicon_json(fn)
+        pb = d.get("production_baselines", {})
+        e7_rows = {r["scheme"]: r for r in d.get("exp7_hnf_conv", {}).get("rows", [])}
+        e7_summary = {}
+        if e7_rows:
+            du = e7_rows["direct_unswizzled"]
+            im = e7_rows["im2col_gf2"]
+            hn = e7_rows["hnf_gf2"]
+            cb = e7_rows["im2col_cublas"]
+            e7_summary = {
+                "direct_unswizzled_warm_tflops": round(du["warm_tflops"], 2),
+                "im2col_gf2_warm_tflops": round(im["warm_tflops"], 2),
+                "hnf_gf2_warm_tflops": round(hn["warm_tflops"], 2),
+                "im2col_cublas_warm_tflops": round(cb["warm_tflops"], 2),
+                "im2col_pack_ms": round(im["pack_ms"], 4),
+                "hnf_pack_ms": round(hn["pack_ms"], 4),
+                "hnf_pack_speedup_vs_im2col": round(im["pack_ms"] / max(1e-6, hn["pack_ms"]), 2),
+                "im2col_mib": round(im["buffer_bytes"] / 1048576.0, 2),
+                "hnf_mib": round(hn["buffer_bytes"] / 1048576.0, 2),
+                "hnf_footprint_reduction_vs_im2col": round(im["buffer_bytes"] / max(1, hn["buffer_bytes"]), 2),
+                "im2col_gf2_isolated_vs_direct": round(im["warm_tflops"] / max(1e-6, du["warm_tflops"]), 3),
+                "im2col_gf2_ratio_vs_cublas": round(im["warm_tflops"] / max(1e-6, cb["warm_tflops"]), 3),
+                "hnf_gf2_ratio_vs_cublas": round(hn["warm_tflops"] / max(1e-6, cb["warm_tflops"]), 3),
+            }
+
+        e6a_n8192 = next((r for r in d.get("exp6a_tc_gemm", []) if r["N"] == 8192), None)
+        e6a_n4096 = next((r for r in d.get("exp6a_tc_gemm", []) if r["N"] == 4096), None)
+        cut_rows = {r["N"]: r for r in pb.get("gemm", {}).get("cutlass", {}).get("rows", [])}
+        trit_rows = {r["N"]: r for r in pb.get("gemm", {}).get("triton_autotuned", [])}
+        e6a_summary = None
+        if e6a_n8192:
+            c8 = cut_rows.get(8192, {})
+            t8 = trit_rows.get(8192, {})
+            best_tma_or_swz = e6a_n8192.get("tma_2wg_128b_tflops", 0.0) or e6a_n8192["swizzle128_tflops"]
+            best_prod_8 = max(
+                e6a_n8192["cublas_tflops"],
+                t8.get("warm_tflops", 0.0),
+                c8.get("cutlass_128x128_warm_tflops", 0.0),
+                c8.get("cutlass_128x256_warm_tflops", 0.0),
+            )
+            e6a_summary = {
+                "swizzle128_tflops": round(e6a_n8192["swizzle128_tflops"], 1),
+                "tma_1wg_tflops": round(e6a_n8192["tma_wgmma_tflops"], 1),
+                "tma_2wg_none_tflops": round(e6a_n8192.get("tma_2wg_none_tflops", 0.0), 1),
+                "tma_2wg_128b_tflops": round(e6a_n8192.get("tma_2wg_128b_tflops", 0.0), 1),
+                "tma_2wg_swz_speedup_vs_none": round(
+                    e6a_n8192.get("tma_2wg_128b_tflops", 0.0) / max(1e-6, e6a_n8192.get("tma_2wg_none_tflops", 1.0)), 2
+                ) if e6a_n8192.get("tma_2wg_none_tflops", 0.0) > 0 else None,
+                "swizzle128_isolated_vs_unpadded_n8192": round(e6a_n8192["swizzle128_tflops"] / max(1e-6, e6a_n8192["unpadded_tflops"]), 2),
+                "swizzle128_isolated_vs_pad72_n8192": round(e6a_n8192["swizzle128_tflops"] / max(1e-6, e6a_n8192["pad72_tflops"]), 3),
+                "swizzle128_isolated_vs_unpadded_n4096": round(e6a_n4096["swizzle128_tflops"] / max(1e-6, e6a_n4096["unpadded_tflops"]), 2) if e6a_n4096 else None,
+                "cublas_tflops": round(e6a_n8192["cublas_tflops"], 1),
+                "triton_warm_tflops": round(t8.get("warm_tflops", 0.0), 1),
+                "cutlass_128x128_warm_tflops": round(c8.get("cutlass_128x128_warm_tflops", 0.0), 1),
+                "cutlass_128x256_warm_tflops": round(c8.get("cutlass_128x256_warm_tflops", 0.0), 1),
+                "ratio_vs_matched_cutlass_128x128": round(best_tma_or_swz / max(1e-6, c8.get("cutlass_128x128_warm_tflops", 1.0)), 3) if c8 else None,
+                "ratio_vs_best_production_n8192": round(best_tma_or_swz / max(1e-6, best_prod_8), 3),
+            }
+
+        e6b_l4096 = next((r for r in d.get("exp6b_tc_flash_attn", []) if r["L"] == 4096), None)
+        pb_attn_4096 = next((r["backends"] for r in pb.get("attention", {}).get("rows", []) if r["L"] == 4096), {})
+        e6b_summary = None
+        if e6b_l4096:
+            prod_vals = {bk: bv["warm_tflops"] for bk, bv in pb_attn_4096.items() if isinstance(bv, dict) and bv.get("available")}
+            best_prod_name = max(prod_vals, key=lambda k: prod_vals[k]) if prod_vals else None
+            e6b_summary = {
+                "swizzle128_tflops": round(e6b_l4096["swizzle128_tflops"], 1),
+                "isolated_vs_unpadded": round(e6b_l4096["swizzle128_tflops"] / max(1e-6, e6b_l4096["unpadded_tflops"]), 2),
+                "isolated_vs_pad72": round(e6b_l4096["swizzle128_tflops"] / max(1e-6, e6b_l4096["pad72_tflops"]), 3),
+                "vs_pytorch_mem_eff": round(e6b_l4096["swizzle128_tflops"] / max(1e-6, prod_vals.get("pytorch_mem_efficient", 1.0)), 2) if "pytorch_mem_efficient" in prod_vals else None,
+                "vs_flash_attn2": round(e6b_l4096["swizzle128_tflops"] / max(1e-6, prod_vals.get("pytorch_flash_attn2", 1.0)), 3) if "pytorch_flash_attn2" in prod_vals else None,
+                "vs_triton_fused_fa": round(e6b_l4096["swizzle128_tflops"] / max(1e-6, prod_vals.get("triton_fused_fa", 1.0)), 3) if "triton_fused_fa" in prod_vals else None,
+                "best_prod_backend": best_prod_name,
+                "best_prod_tflops": round(prod_vals[best_prod_name], 1) if best_prod_name else None,
+                "ratio_vs_best_production": round(e6b_l4096["swizzle128_tflops"] / max(1e-6, prod_vals[best_prod_name]), 3) if best_prod_name else None,
+            }
+
+        e3_8192 = next((r for r in d.get("exp3_int4_gemv", []) if r["D"] == 8192), None)
+        w4_m1 = next((r["methods"] for r in pb.get("w4a16", {}).get("rows", []) if r["D"] == 8192 and r["M"] == 1), {})
+        e3_summary = None
+        if e3_8192:
+            w4_cold = {mk: mv["cold_gbs"] for mk, mv in w4_m1.items() if isinstance(mv, dict) and mv.get("available")}
+            best_w4_name = max(w4_cold, key=lambda k: w4_cold[k]) if w4_cold else None
+            e3_summary = {
+                "simt_capsule_cold_gbs": round(e3_8192["capsule_gbs"], 1),
+                "isolated_vs_separate": round(e3_8192["capsule_gbs"] / max(1e-6, e3_8192["separate_gbs"]), 3),
+                "isolated_vs_marlin_tile": round(e3_8192["capsule_gbs"] / max(1e-6, e3_8192["marlin_gbs"]), 3),
+                "vs_triton_w4a16_g32": round(e3_8192["capsule_gbs"] / max(1e-6, w4_cold.get("triton_w4a16_g32", 1.0)), 2) if "triton_w4a16_g32" in w4_cold else None,
+                "best_tc_w4a16_backend": best_w4_name,
+                "best_tc_w4a16_cold_gbs": round(w4_cold[best_w4_name], 1) if best_w4_name else None,
+                "ratio_vs_best_tc_w4a16": round(e3_8192["capsule_gbs"] / max(1e-6, w4_cold[best_w4_name]), 3) if best_w4_name else None,
+            }
+
+        e8_rows = pb.get("exp8_e2e_decoder_moe", {}).get("rows", [])
+        e8_summary = []
+        for r in e8_rows:
+            py_w = r["pytorch_eager_loop"]["warm_ms"]
+            tr_w = r["triton_grouped_moe"]["warm_ms"]
+            hb_w = r["hb_guided_hybrid"]["warm_ms"]
+            e8_summary.append({
+                "B_tok": r["B_tok"],
+                "pytorch_warm_ms": round(py_w, 3),
+                "triton_warm_ms": round(tr_w, 3),
+                "hb_warm_ms": round(hb_w, 3),
+                "hb_vs_pytorch_speedup": round(py_w / max(1e-6, hb_w), 2),
+                "hb_vs_triton_speedup": round(tr_w / max(1e-6, hb_w), 2),
+                "hb_max_abs_err": r["hb_guided_hybrid"]["max_abs_err"],
+            })
+        out[tag] = {
+            "exp7_hnf_conv": e7_summary,
+            "exp6a_n8192": e6a_summary,
+            "exp6b_l4096": e6b_summary,
+            "exp3_w4a16_d8192": e3_summary,
+            "exp8_e2e_decoder_moe": e8_summary,
+        }
+    return out
 
 
 def simulate_multi_gpu_silicon_moe_ep64() -> Dict:
@@ -2265,14 +2740,22 @@ def main() -> None:
         "pillar3_t4_silicon_moe_ep64": simulate_t4_silicon_moe_ep64(),
         "pillar3_multi_gpu_silicon_moe_ep64": simulate_multi_gpu_silicon_moe_ep64(),
         "pillar3_moe_interconnect_sensitivity": simulate_moe_interconnect_sensitivity(),
+        "pillar4_frozen_cross_model_m_crit": evaluate_frozen_cross_model_m_crit(),
+        "pillar5_compiler_and_prod_baselines": summarize_compiler_and_production_baselines(),
     }
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_text(json.dumps(results, indent=2))
     print(f"Wrote {OUT_PATH}")
     cal = results["pillar0_calibration_sensitivity"]["multi_gpu_prospective_calibration"]
+    cm = results["pillar4_frozen_cross_model_m_crit"]
     print(
         f"Multi-GPU 3-anchor M_crit accuracy: {cal['combined_heldout_correct']}/{cal['combined_heldout_total']} "
         f"({cal['combined_heldout_pct']}%)"
+    )
+    print(
+        f"Zero-Shot Cross-Model M_crit: All 300 = {cm['all_300_unseen']['correct']}/{cm['all_300_unseen']['total']} "
+        f"({cm['all_300_unseen']['acc_pct']}%, CI {cm['all_300_unseen']['ci95_pct']}), "
+        f"FP32 180 = {cm['fp32_180_unseen']['correct']}/{cm['fp32_180_unseen']['total']} ({cm['fp32_180_unseen']['acc_pct']}%)"
     )
     print("H100 EP64 Prefill-200:", json.dumps(results["pillar3_multi_gpu_silicon_moe_ep64"]["h100"]["prefill_64exp_ep64_mean200"], indent=2))
 
