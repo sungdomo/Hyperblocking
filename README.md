@@ -27,7 +27,7 @@ Research archive and modernized continuation of the 1998 USC Computer Science te
 ## Repository Structure
 
 - [`hyperblocking.pdf`](hyperblocking.pdf) — Original 1998 USC Computer Science Technical Report (`USC-CS-98-671`).
-- [`hyperblocking_revisited.pdf`](hyperblocking_revisited.pdf) — Compiled 19-page **ACM TACO** (`acmart` `acmsmall`) PDF (including `\ifanonymous` toggle in `.tex` for clean 18-page `[anonymous,review]` double-blind builds with line numbers and Appendices A–C).
+- [`hyperblocking_revisited.pdf`](hyperblocking_revisited.pdf) — Compiled 20-page **ACM TACO** (`acmart` `acmsmall`) PDF (including `\ifanonymous` toggle in `.tex` for clean 19-page `[anonymous,review]` double-blind builds with line numbers and Appendices A–C).
 - [`hyperblocking_revisited.tex`](hyperblocking_revisited.tex), [`hyperblocking_revisited.bbl`](hyperblocking_revisited.bbl), & [`references.bib`](references.bib) — `acmart` (`acmsmall`) LaTeX source, pre-compiled `ACM-Reference-Format` `.bbl`, and BibTeX bibliography.
 - [`hyperblocking_revisited.md`](hyperblocking_revisited.md) — Standalone GitHub-Flavored Markdown edition with embedded figures and Appendices A–C.
 - [`sim/hb_compiler.py`](sim/hb_compiler.py) & [`sim/generated_hb_kernels.cuh`](sim/generated_hb_kernels.cuh) — Unified `ZAPMTarget` / `WorkloadSpec` Python AST compiler pass (`NON_AFFINE_INDEX` guard, Column-HNF + invariant hoisting, minimum $\mathrm{nnz}$ $\mathbb{F}_ 2$, Hopper `TMA`, $\mathcal{L}_ {\mathrm{mod}}$, 1 KB capsules, $M_ {\mathrm{crit}}$, compile-time timings) and generated CUDA header.
