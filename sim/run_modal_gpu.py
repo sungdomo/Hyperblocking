@@ -40,16 +40,21 @@ app = modal.App(APP_NAME)
 
 
 def _run_ncu_probe(bin_path: Path) -> dict:
-    """Optionally capture Nsight Compute SMEM bank conflict & wavefront counters."""
+    """Capture Nsight Compute SMEM bank-conflict/wavefront and DRAM/L2/L1 sector counters."""
     metrics = ",".join([
         "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum",
         "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_st.sum",
         "l1tex__data_pipe_lsu_wavefronts_mem_shared_op_ld.sum",
         "l1tex__data_pipe_lsu_wavefronts_mem_shared_op_st.sum",
+        "dram__bytes_read.sum",
+        "dram__sectors_read.sum",
+        "lts__t_sectors_srcunit_tex_op_read.sum",
+        "lts__t_sector_hit_rate.pct",
+        "l1tex__t_sectors_pipe_lsu_mem_global_op_ld.sum",
     ])
     cmd = ["ncu", "--clock-control", "none", "--csv", "--metrics", metrics, str(bin_path), "--ncu-probe"]
     try:
-        proc = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=90)
+        proc = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=300)
         return {
             "returncode": proc.returncode,
             "stdout": proc.stdout.strip(),
@@ -60,17 +65,39 @@ def _run_ncu_probe(bin_path: Path) -> dict:
 
 
 def _collect_sass_summary(bin_path: Path) -> dict:
-    """Disassemble SASS with cuobjdump and summarize key memory/ALU instruction counts."""
+    """Disassemble SASS with cuobjdump and summarize key memory/ALU/Tensor-Core instruction counts."""
     import re
 
-    opcodes = ["UTMALDG", "LDGSTS", "LDS.128", "STS.128", "STS", "LOP3", "FFMA"]
+    opcodes = [
+        "UTMALDG",
+        "LDGSTS",
+        "LDSM",
+        "HMMA",
+        "HGMMA",
+        "LDS.128",
+        "LDS",
+        "STS.128",
+        "STS",
+        "LOP3",
+        "FFMA",
+    ]
+    target_substrings = (
+        "fp32_gemm_128x128_kernel",
+        "exp1a",
+        "exp1d",
+        "exp3",
+        "int4_gemv",
+        "exp5",
+        "exp6a",
+        "exp6b",
+    )
     try:
         proc = subprocess.run(
             ["cuobjdump", "--dump-sass", str(bin_path)],
             check=False,
             capture_output=True,
             text=True,
-            timeout=90,
+            timeout=120,
         )
         if proc.returncode != 0:
             return {"returncode": proc.returncode, "stderr": proc.stderr.strip()}
@@ -84,7 +111,7 @@ def _collect_sass_summary(bin_path: Path) -> dict:
         cur_lines: list[str] = []
 
         def _flush() -> None:
-            if cur_name and ("fp32_gemm_128x128_kernel" in cur_name or "exp5" in cur_name or "exp1a" in cur_name):
+            if cur_name and any(sub in cur_name for sub in target_substrings):
                 body = "\n".join(cur_lines)
                 kernels[cur_name] = {
                     op: len(re.findall(rf"(?<![A-Za-z0-9_.]){re.escape(op)}(?![A-Za-z0-9_])", body))
@@ -105,7 +132,7 @@ def _collect_sass_summary(bin_path: Path) -> dict:
         return {"returncode": -1, "stderr": str(exc)}
 
 
-@app.function(image=CUDA_IMAGE, gpu="T4", timeout=900)
+@app.function(image=CUDA_IMAGE, gpu="T4", timeout=1200)
 def run_silicon_bench(cu_source: str) -> dict:
     src_path = Path("/tmp/cuda_silicon_bench.cu")
     bin_path = Path("/tmp/cuda_silicon_bench")
@@ -132,11 +159,31 @@ def run_silicon_bench(cu_source: str) -> dict:
         str(src_path),
         "-L/usr/local/cuda/lib64/stubs",
         "-lcuda",
+        "-lcublas",
         "-o",
         str(bin_path),
     ]
     print(f"[modal] Detected {gpu_name} ({sm_arch}); compiling: {' '.join(compile_cmd)}")
     subprocess.run(compile_cmd, check=True)
+
+    tma_offset_probe = None
+    if "sm_90" in sm_arch:
+        probe_proc = subprocess.run(
+            [str(bin_path), "--probe-tma-offset"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        print(f"[modal] --probe-tma-offset rc={probe_proc.returncode}: {probe_proc.stdout.strip()}")
+        try:
+            tma_offset_probe = json.loads(probe_proc.stdout.strip())
+        except Exception:
+            tma_offset_probe = {
+                "returncode": probe_proc.returncode,
+                "stdout": probe_proc.stdout.strip(),
+                "stderr": probe_proc.stderr.strip(),
+            }
 
     run_res = subprocess.run(
         [str(bin_path), "--out", str(out_path)],
@@ -149,6 +196,8 @@ def run_silicon_bench(cu_source: str) -> dict:
         print(run_res.stderr)
 
     results = json.loads(out_path.read_text(encoding="utf-8"))
+    if tma_offset_probe is not None:
+        results["tma_offset_probe"] = tma_offset_probe
     results["sass_summary"] = _collect_sass_summary(bin_path)
     results["ncu_probe"] = _run_ncu_probe(bin_path)
     print(

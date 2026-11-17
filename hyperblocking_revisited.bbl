@@ -70,12 +70,34 @@ Minyu Cui, Anna Wingkvist, and Morgan Ericsson.
   Processing (ICPP)}, 2026.
 \newblock \bibdoi{10.1145/3832810.3832907}.
 
+\bibitem{DarteSchreiberVillard2005}
+Alain Darte, Robert Schreiber, and Gilles Villard.
+\newblock Lattice-based memory allocation.
+\newblock {\em IEEE Transactions on Computers}, 54(10):1242--1257, 2005.
+\newblock \bibdoi{10.1109/TC.2005.195}.
+
 \bibitem{Esseghir1993}
 Karim Esseghir.
 \newblock Improving data locality for caches.
 \newblock Master's thesis, Department of Computer Science, Rice University,
   1993.
 \newblock Handle: \url{https://hdl.handle.net/1911/17049}.
+
+\bibitem{Frantar2025Marlin}
+Elias Frantar, Roberto~L. Castro, Jiale Chen, Torsten Hoefler, and Dan
+  Alistarh.
+\newblock {MARLIN}: Mixed-precision auto-regressive parallel inference on large
+  language models.
+\newblock In {\em Proceedings of the 30th ACM SIGPLAN Annual Symposium on
+  Principles and Practice of Parallel Programming (PPoPP)}, pages 239--251,
+  2025.
+\newblock \bibdoi{10.1145/3710848.3710871}.
+
+\bibitem{Gale2023MegaBlocks}
+Trevor Gale, Deepak Narayanan, Cliff Young, and Matei Zaharia.
+\newblock {MegaBlocks}: Efficient sparse training with mixture-of-experts.
+\newblock In {\em Proceedings of Machine Learning and Systems (MLSys)}, 2023.
+\newblock arXiv:2211.15841; \bibdoi{10.48550/arXiv.2211.15841}.
 
 \bibitem{Gareev2018PolyhedralGEMM}
 Roman Gareev, Tobias Grosser, and Michael Kruse.
@@ -150,17 +172,23 @@ Monica~S. Lam, Edward~E. Rothberg, and Michael~E. Wolf.
   (ASPLOS)}, pages 63--74, 1991.
 \newblock \bibdoi{10.1145/106972.106981}.
 
+\bibitem{LefebvreFeautrier1998}
+Vincent Lefebvre and Paul Feautrier.
+\newblock Automatic storage management for parallel programs.
+\newblock {\em Parallel Computing}, 24(3--4):649--671, 1998.
+\newblock \bibdoi{10.1016/S0167-8191(98)00029-5}.
+
 \bibitem{Li2020DRAMsim3}
 Shang Li, Zhiyuan Yang, Dhiraj Reddy, Ankur Srivastava, and Bruce Jacob.
 \newblock {DRAMsim3}: A cycle-accurate, thermal-capable {DRAM} simulator.
 \newblock {\em IEEE Computer Architecture Letters}, 19(2):106--109, 2020.
 \newblock \bibdoi{10.1109/LCA.2020.2973991}.
 
-\bibitem{Meister2023GPUPrimitives}
-Daniel Meister, Atsushi Yoshimura, and Chih-Chen Kao.
-\newblock {GPU} programming primitives for computer graphics.
-\newblock In {\em SIGGRAPH Asia 2023 Courses}, 2023.
-\newblock \bibdoi{10.1145/3610538.3614632}.
+\bibitem{LiPingali1993}
+Wei Li and Keshav Pingali.
+\newblock Access normalization: Loop restructuring for {NUMA} computers.
+\newblock {\em ACM Transactions on Computer Systems}, 11(4):353--375, 1993.
+\newblock \bibdoi{10.1145/161568.161599}.
 
 \bibitem{Mo2026TileSight}
 Zhiwen Mo, Yu~Cheng, Lei Wang, Zhengju Tang, Lei Xu, Guoyu Li, Yuqi Dong,
@@ -216,6 +244,15 @@ Amjad Saab.
 \newblock {\em arXiv preprint arXiv:2608.15383}, 2026.
 \newblock \bibdoi{10.48550/arXiv.2608.15383}.
 
+\bibitem{Shah2024FlashAttention3}
+Jay Shah, Ganesh Bikshandi, Ying Zhang, Vijay Thakkar, Pradeep Ramani, and Tri
+  Dao.
+\newblock {FlashAttention-3}: Fast and accurate attention with asynchrony and
+  low-precision.
+\newblock In {\em Advances in Neural Information Processing Systems (NeurIPS)},
+  2024.
+\newblock arXiv:2407.08608; \bibdoi{10.48550/arXiv.2407.08608}.
+
 \bibitem{Sharma2026RaMP}
 Vyom Sharma and Debajyoti Datta.
 \newblock {RaMP}: Runtime-aware megakernel polymorphism for mixture-of-experts.
@@ -245,6 +282,13 @@ Vijay Thakkar, Pradeep Ramani, Cris Cecka, Aniket Shivam, Honghao Lu, Ethan
 \newblock {CUTLASS} 3.x and {CuTe}: Hierarchical layouts for high-performance
   tensor linear algebra.
 \newblock \url{https://github.com/NVIDIA/cutlass}, 2023.
+
+\bibitem{VolkovDemmel2008}
+Vasily Volkov and James~W. Demmel.
+\newblock Benchmarking {GPUs} to tune dense linear algebra.
+\newblock In {\em Proceedings of the ACM/IEEE Conference on Supercomputing
+  (SC)}, pages 31:1--31:11, 2008.
+\newblock \bibdoi{10.1145/1413370.1413402}.
 
 \bibitem{Wang2026BuddyMoE}
 Yun Wang, Lingyun Yang, Senhao Yu, Yixiao Wang, Ruixing Li, Zhixiang Wei, James

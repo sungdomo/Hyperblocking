@@ -55,7 +55,7 @@ def ensure_dramsim3_runner() -> Path:
             ],
             check=True,
         )
-        subprocess.run(["cmake", "--build", str(build_dir), "-j", str(os.cpu_count() or 8)], check=True)
+        subprocess.run(["cmake", "--build", str(build_dir), "-j", str(min(4, os.cpu_count() or 4))], check=True)
 
     runner_bin = DRAMSIM3_DIR / "build" / "dramsim3_runner"
     if (
@@ -165,7 +165,24 @@ def build_gemv_traces(d_dim: int) -> Dict[str, List[int]]:
             for t in range(16):
                 trace_wave_bdl.append(bdl_w_base + (wave + t) * 896 + b * burst_bytes)
 
-    # 5. Coupled Row-Aligned Hyperblocking: 16 capsules/wave distributed across banks 0..15,
+    # 5. Row-Aligned Wave-BDL: pads each separate 896 B W block to a 1 KB row boundary
+    #    (zero row straddling; 87.5% W-row density) and stripes 8 wave-tiles of S per 1 KB S row
+    #    across all 16 banks before reading W (still requires S+W = 2 separate row activations/tile)
+    assert (num_tiles // 16) % 8 == 0
+    trace_row_wave_bdl: List[int] = []
+    for wave_idx, wave in enumerate(range(0, num_tiles, 16)):
+        oct_id = wave_idx // 8
+        sub_s = wave_idx % 8
+        for sub in range(8):
+            for t in range(16):
+                trace_row_wave_bdl.append(
+                    bdl_s_base + (oct_id * 16 + t) * row_bytes + sub_s * 128 + sub * burst_bytes
+                )
+        for b in range(56):
+            for t in range(16):
+                trace_row_wave_bdl.append((wave + t) * row_bytes + b * burst_bytes)
+
+    # 6. Coupled Row-Aligned Hyperblocking: 16 capsules/wave distributed across banks 0..15,
     #    pipelining bank activations while servicing all 64 bursts inside each 1 KB row buffer
     trace_hyper: List[int] = []
     for wave in range(0, num_tiles, 16):
@@ -179,6 +196,7 @@ def build_gemv_traces(d_dim: int) -> Dict[str, List[int]]:
         "Tiled Unpacked": trace_tiled,
         "Single-Array BDL": trace_bdl,
         "Wave-Striped BDL": trace_wave_bdl,
+        "Row-Aligned Wave-BDL": trace_row_wave_bdl,
         "Coupled Hyperblocking": trace_hyper,
     }
     for name, tr in traces.items():
@@ -286,6 +304,22 @@ def build_gemv_traces_8ch(d_dim: int) -> Dict[str, List[int]]:
                 trace_wave_bdl_8ch.append((wave + c) * 896 + b * burst_bytes)
     assert_unique_bursts(trace_wave_bdl_8ch, 262144, f"INT4_GEMV_8CH_D{d_dim}/Wave-Striped BDL")
     traces["Wave-Striped BDL"] = trace_wave_bdl_8ch
+
+    assert (num_tiles // 128) % 8 == 0
+    trace_row_wave_bdl_8ch: List[int] = []
+    for wave_idx, wave in enumerate(range(0, num_tiles, 128)):
+        oct_id = wave_idx // 8
+        sub_s = wave_idx % 8
+        for sub in range(8):
+            for c in range(128):
+                trace_row_wave_bdl_8ch.append(
+                    bdl_s_base + (oct_id * 128 + c) * row_bytes + sub_s * 128 + sub * burst_bytes
+                )
+        for b in range(56):
+            for c in range(128):
+                trace_row_wave_bdl_8ch.append((wave + c) * row_bytes + b * burst_bytes)
+    assert_unique_bursts(trace_row_wave_bdl_8ch, 262144, f"INT4_GEMV_8CH_D{d_dim}/Row-Aligned Wave-BDL")
+    traces["Row-Aligned Wave-BDL"] = trace_row_wave_bdl_8ch
 
     trace_hyper_8ch: List[int] = []
     for wave in range(0, num_tiles, 128):
@@ -538,7 +572,17 @@ def main() -> None:
                 )
 
         # Compute aggregate mean across D in {2048, 4096, 8192} for concise reporting
-        gemv_schemes = ("Separate W+S", "Tiled Unpacked", "Single-Array BDL", "Wave-Striped BDL", "Coupled Hyperblocking")
+        gemv_schemes = (
+            "Separate W+S",
+            "Tiled Unpacked",
+            "Single-Array BDL",
+            "Wave-Striped BDL",
+            "Row-Aligned Wave-BDL",
+            "Coupled Hyperblocking",
+        )
+        # Useful-payload storage efficiency per 1008 B useful data (896 B W + 112 B FP16 scales):
+        # Row-Aligned Wave-BDL pays 1024 B W-row + 112 B S = 1136 B (88.73%; or 87.50% on 128 B aligned S),
+        # while Coupled Hyperblocking co-locates W+S in one 1024 B row (1008/1024 = 98.44%).
         gemv_mean: Dict[str, Dict] = {}
         for scheme in gemv_schemes:
             gemv_mean[scheme] = {}

@@ -188,52 +188,25 @@ def model_contour_and_unified_cost() -> Dict:
     }
 
     # Operating points on the unified J*(epsilon, kappa) plane (rho = 1 baseline tile capacity)
+    # Include both reference alpha_sram=1.0 and H100-calibrated alpha_sram=0.57.
+    def _pt(name: str, eps: float, rho_v: float, kap: float, omg: float, eta: float) -> Dict:
+        return {
+            "name": name,
+            "epsilon": eps,
+            "rho": rho_v,
+            "kappa": kap,
+            "omega": round(omg, 4),
+            "eta_copy": eta,
+            "j_star": round(unified_j_star(eps, rho_v, kap, omg, eta, 1.0, 1.0), 4),
+            "j_star_gpu_h100": round(unified_j_star(eps, rho_v, kap, omg, eta, 1.0, 0.57), 4),
+        }
+
     unified_points = [
-        {
-            "name": "Unpadded PoT",
-            "epsilon": 1.0,
-            "rho": 1.0,
-            "kappa": 8.0,
-            "omega": 0.0,
-            "eta_copy": 0.0,
-            "j_star": round(unified_j_star(1.0, 1.0, 8.0, 0.0, 0.0), 4),
-        },
-        {
-            "name": "Aligned Pad (ld=132)",
-            "epsilon": 1.0,
-            "rho": 1.0,
-            "kappa": 4.0,
-            "omega": round(4.0 / 132.0, 4),
-            "eta_copy": 0.0,
-            "j_star": round(unified_j_star(1.0, 1.0, 4.0, 4.0 / 132.0, 0.0), 4),
-        },
-        {
-            "name": "1998 Dummy HT",
-            "epsilon": 1.0,
-            "rho": 1.0,
-            "kappa": 1.0,
-            "omega": 0.25,
-            "eta_copy": 0.03,
-            "j_star": round(unified_j_star(1.0, 1.0, 1.0, 0.25, 0.03), 4),
-        },
-        {
-            "name": "Goto/BLIS Panel",
-            "epsilon": 1.5,
-            "rho": 1.0,
-            "kappa": 1.0,
-            "omega": 0.0,
-            "eta_copy": 0.04,
-            "j_star": round(unified_j_star(1.5, 1.0, 1.0, 0.0, 0.04), 4),
-        },
-        {
-            "name": "Gen. Hyperblocking",
-            "epsilon": 1.0,
-            "rho": 1.0,
-            "kappa": 1.0,
-            "omega": 0.0,
-            "eta_copy": 0.0,
-            "j_star": round(unified_j_star(1.0, 1.0, 1.0, 0.0, 0.0), 4),
-        },
+        _pt("Unpadded PoT", 1.0, 1.0, 8.0, 0.0, 0.0),
+        _pt("Aligned Pad (ld=132)", 1.0, 1.0, 4.0, 4.0 / 132.0, 0.0),
+        _pt("1998 Dummy HT", 1.0, 1.0, 1.0, 0.25, 0.03),
+        _pt("Goto/BLIS Panel", 1.5, 1.0, 1.0, 0.0, 0.04),
+        _pt("Gen. Hyperblocking", 1.0, 1.0, 1.0, 0.0, 0.0),
     ]
 
     return {
@@ -405,6 +378,21 @@ def simulate_gpu_smem_stages() -> Dict:
         a = k * ld + col
         return a ^ (((a >> 5) & 7) << 2)
 
+    def cute_swizzle_327_addr(k: int, col: int, ld: int) -> int:
+        # Expert CuTe Swizzle<B=3, M=2, S=7>: XORs source bits [M+S..M+S+B-1] = [9..11] into [2..4]
+        a = k * ld + col
+        return a ^ (((a >> 9) & 7) << 2)
+
+    def dense_gf2_swizzle_addr(k: int, col: int, ld: int) -> int:
+        # Max-density (nnz=10, cols=[7,7,5,3]) conflict-free GF(2) swizzle on bits {5,9,10,11}
+        a = k * ld + col
+        b0 = (a >> 5) & 1
+        b1 = (a >> 9) & 1
+        b2 = (a >> 10) & 1
+        b3 = (a >> 11) & 1
+        x = (7 * b0) ^ (7 * b1) ^ (5 * b2) ^ (3 * b3)
+        return a ^ (x << 2)
+
     # Helper to evaluate intra-instruction wavefronts
     def eval_config(
         ld: int,
@@ -485,11 +473,14 @@ def simulate_gpu_smem_stages() -> Dict:
             "kappa_a_frag_S": round(k_afrag_S, 3),
             "kappa_b_frag_S": round(k_bfrag_S, 3),
             "kappa_a_frag_Q": round(k_afrag_Q, 3),
+            "stage_wf": wf_ast + wf_bst,
+            "frag_wf_S": wf_load_S,
+            "frag_wf_Q": wf_load_Q,
             "wf_load_S": wf_load_S,
             "wf_ast": wf_ast,
             "wf_bst": wf_bst,
             "total_wf_S": total_S,
-            "total_wf_Q": wf_load_Q + wf_ast + wf_bst,
+            "total_wf_Q": total_Q,
         }
 
     # Concurrent Hopper/Blackwell 3-stage SMEM bank-port contention simulation:
@@ -524,15 +515,11 @@ def simulate_gpu_smem_stages() -> Dict:
     ) -> Dict:
         intra = eval_config(ld, use_swizzle, scalar_fallback, swizzle_fn=swizzle_fn)
         kappa_cross = stage_port_collision(stage_bank_shift_words)
-        # Intra-tile normalized ratio relative to GF(2) optimal (1280 wavefronts under Model S)
-        intra_ratio = intra["total_wf_S"] / 1280.0
-        # Effective concurrent slowdown combines intra-instruction serialization and cross-stage port arbitration
-        # (weighted equally across compute/stage overlap cycles)
-        kappa_eff = round(0.5 * intra_ratio + 0.5 * (intra_ratio * kappa_cross), 3)
         return {
             "intra": intra,
+            "total_ratio_S": round(intra["total_wf_S"] / 1280.0, 3),
+            "total_ratio_Q": round(intra["total_wf_Q"] / 4352.0, 3),
             "kappa_cross_port": kappa_cross,
-            "kappa_effective_concurrent": kappa_eff,
         }
 
     schemes = {
@@ -540,9 +527,17 @@ def simulate_gpu_smem_stages() -> Dict:
         "Odd-Pad (ld=129, scalar)": sim_cross_stage_contention(129, False, 0, True),
         "Aligned Pad (ld=132)": sim_cross_stage_contention(132, False, 4, False),
         "CuTe Swizzle<3,2,3>": sim_cross_stage_contention(128, False, 0, False, swizzle_fn=cute_swizzle_323_addr),
+        "CuTe Swizzle<3,2,7>": sim_cross_stage_contention(128, False, 0, False, swizzle_fn=cute_swizzle_327_addr),
+        "Dense GF(2) (nnz=10)": sim_cross_stage_contention(128, False, 0, False, swizzle_fn=dense_gf2_swizzle_addr),
         "GF(2) Intra-Swizzle Only": sim_cross_stage_contention(128, True, 0, False),
         "Full Hyperblocking (GF(2)+Rot)": sim_cross_stage_contention(128, True, 44, False),
     }
+
+    c327 = schemes["CuTe Swizzle<3,2,7>"]["intra"]
+    assert c327["kappa_a_stage"] == 1.0 and c327["kappa_a_frag_Q"] == 1.0
+    assert c327["kappa_a_frag_S"] == 2.0 and c327["total_wf_S"] == 1792
+    dgf2 = schemes["Dense GF(2) (nnz=10)"]["intra"]
+    assert dgf2["total_wf_S"] == 1280 and dgf2["total_wf_Q"] == 4352
 
     # Problem size sweep N in [256, 4096] step 64: Exact 32-partition L2 trace + SMEM bank serialization
     n_sweep = []
@@ -1034,27 +1029,32 @@ def _compute_probe2_alpha_sram(silicon_data: Dict) -> Tuple[float, float]:
 
 
 def _fit_prospective_boundary(exp4_block: Dict) -> Dict:
-    """Out-of-sample 3-anchor boundary fit on M_e in {8, 16, M_max} evaluated on interior shapes."""
+    """
+    Homoskedastic 3-anchor boundary fit on M_e in {8, 16, M_max} evaluated on interior shapes:
+      Delta T(M_e) = T_HB(M_e) - T_unp(M_e) ~ tau_ref * (c_pack_0 - D_net * M_e).
+    Fitting latency difference directly avoids 16,384x heteroskedastic 1/M_e weight skew.
+    """
     rows = exp4_block["rows"]
     row_by_m = {int(r["M_e"]): r for r in rows}
     m_max = max(row_by_m)
     tau_ref = float(row_by_m[m_max]["always_hb_ms"]) / m_max
     fit_ms = [8, 16, m_max]
-    xs = [1.0 / m for m in fit_ms]
-    ys = [
-        ((float(row_by_m[m]["always_hb_ms"]) - float(row_by_m[m]["unpacked_ms"])) / m) / tau_ref
-        for m in fit_ms
-    ]
-    x_bar = sum(xs) / len(xs)
-    y_bar = sum(ys) / len(ys)
-    sxx = sum((x - x_bar) ** 2 for x in xs)
-    c_pack_fit = sum((x - x_bar) * (y - y_bar) for x, y in zip(xs, ys)) / sxx
-    d_net_fit = -(y_bar - c_pack_fit * x_bar)
+    ms = [float(m) for m in fit_ms]
+    dts = [float(row_by_m[m]["always_hb_ms"]) - float(row_by_m[m]["unpacked_ms"]) for m in fit_ms]
+    m_bar = sum(ms) / len(ms)
+    dt_bar = sum(dts) / len(dts)
+    slope = sum((m - m_bar) * (dt - dt_bar) for m, dt in zip(ms, dts)) / sum((m - m_bar) ** 2 for m in ms)
+    b_slope = -slope
+    a_intercept = dt_bar - slope * m_bar
+    c_pack_fit = a_intercept / tau_ref
+    d_net_fit = b_slope / tau_ref
     m_crit_prospective = (math.floor(c_pack_fit / d_net_fit) + 1) if d_net_fit > 0.0 else None
 
     heldout_ms = [int(r["M_e"]) for r in rows if int(r["M_e"]) not in fit_ms]
     heldout_eval = []
     heldout_correct = 0
+    pred_sum = 0.0
+    best_sum = 0.0
     for m in heldout_ms:
         r = row_by_m[m]
         pred_hb = (m >= m_crit_prospective) if m_crit_prospective is not None else False
@@ -1063,6 +1063,8 @@ def _fit_prospective_boundary(exp4_block: Dict) -> Dict:
         oracle_hb = h_ms < u_ms
         pred_ms = h_ms if pred_hb else u_ms
         best_ms = min(u_ms, h_ms)
+        pred_sum += pred_ms
+        best_sum += best_ms
         if pred_hb == oracle_hb:
             heldout_correct += 1
         heldout_eval.append({
@@ -1080,29 +1082,77 @@ def _fit_prospective_boundary(exp4_block: Dict) -> Dict:
         "heldout_points": heldout_ms,
         "empirical_m_crit": int(exp4_block["empirical_m_crit"]),
         "c_pack_0_fit": round(c_pack_fit, 2),
-        "d_net_fit": round(d_net_fit, 3),
+        "d_net_fit": round(d_net_fit, 4),
         "m_crit_prospective": m_crit_prospective,
         "heldout_correct": heldout_correct,
         "heldout_total": len(heldout_ms),
         "heldout_accuracy": f"{heldout_correct}/{len(heldout_ms)}",
         "heldout_pct": round(100.0 * heldout_correct / max(1, len(heldout_ms)), 2),
+        "heldout_mean_regret_pct": round(100.0 * (pred_sum - best_sum) / max(1e-12, best_sum), 2),
         "heldout_max_regret_pct": round(max((h["regret_pct"] for h in heldout_eval), default=0.0), 2),
         "heldout_details": heldout_eval,
     }
 
 
+def _eval_cutoff_on_heldout(rows: List[Dict], anchors: List[int], thresh: int) -> Tuple[int, int, float]:
+    """Evaluate a scalar threshold on held-out interior MoE rows: (correct, total, regret_pct)."""
+    held = [r for r in rows if int(r["M_e"]) not in anchors]
+    correct = 0
+    pred_sum = 0.0
+    best_sum = 0.0
+    for r in held:
+        m = int(r["M_e"])
+        u_ms = float(r["unpacked_ms"])
+        h_ms = float(r["always_hb_ms"])
+        pred_hb = m >= thresh
+        if pred_hb == (h_ms < u_ms):
+            correct += 1
+        pred_sum += h_ms if pred_hb else u_ms
+        best_sum += min(u_ms, h_ms)
+    return correct, len(held), 100.0 * (pred_sum - best_sum) / max(1e-12, best_sum)
+
+
 def _equal_shape_64x64_moe_summary(rows: List[Dict]) -> Optional[Dict]:
-    """Compare Always-HB (64x64, incl. runtime pack) against fixed-shape Unp64 & PackUnsw controls."""
+    """Compare Always-HB (64x64, incl. runtime pack) against fixed-shape Unp64, PackUnsw, & Pad64."""
     if not rows or "unpacked_64x64_ms" not in rows[0]:
         return None
     sp_u64 = [float(r["unpacked_64x64_ms"]) / float(r["always_hb_ms"]) for r in rows]
     sp_pu = [float(r["packed_unswizzled_ms"]) / float(r["always_hb_ms"]) for r in rows]
-    return {
+    out = {
         "num_shapes": len(rows),
         "wins_vs_unpacked_64x64": sum(1 for x in sp_u64 if x > 1.0),
         "speedup_range_vs_unpacked_64x64": [round(min(sp_u64), 3), round(max(sp_u64), 3)],
         "wins_vs_packed_unswizzled": sum(1 for x in sp_pu if x > 1.0),
         "speedup_range_vs_packed_unswizzled": [round(min(sp_pu), 3), round(max(sp_pu), 3)],
+    }
+    if "pad_64x64_ms" in rows[0]:
+        sp_p64 = [float(r["pad_64x64_ms"]) / float(r["always_hb_ms"]) for r in rows]
+        out["wins_vs_pad_64x64"] = sum(1 for x in sp_p64 if x >= 1.0)
+        out["speedup_range_vs_pad_64x64"] = [round(min(sp_p64), 3), round(max(sp_p64), 3)]
+    if "packed_hb_16x64_ms" in rows[0]:
+        r16 = [float(r["packed_hb_16x64_ms"]) / float(r["unpacked_ms"]) for r in rows]
+        out["equal_16x64_pack_ratio_range"] = [round(min(r16), 3), round(max(r16), 3)]
+    return out
+
+
+def _exp6c_tc_moe_summary(rows: List[Dict]) -> Optional[Dict]:
+    """Summarize Exp 6C FP16 Tensor-Core MoE across 16x64 and 64x64 controls."""
+    if not rows:
+        return None
+    sp_16 = [float(r["unpacked_16x64_ms"]) / float(r["packed_hb_16x64_ms"]) for r in rows]
+    sp_unpad = [float(r["packed_unpad_64x64_ms"]) / float(r["always_hb_64x64_ms"]) for r in rows]
+    sp_pad = [float(r["packed_pad_64x64_ms"]) / float(r["always_hb_64x64_ms"]) for r in rows]
+    sp_unp64 = [float(r["unpacked_64x64_ms"]) / float(r["always_hb_64x64_ms"]) for r in rows]
+    return {
+        "num_shapes": len(rows),
+        "wins_16x64_packed_hb": sum(1 for x in sp_16 if x > 1.0),
+        "speedup_16x64_range": [round(min(sp_16), 3), round(max(sp_16), 3)],
+        "wins_64x64_vs_packed_unpad": sum(1 for x in sp_unpad if x > 1.0),
+        "speedup_64x64_vs_packed_unpad": [round(min(sp_unpad), 3), round(max(sp_unpad), 3)],
+        "wins_64x64_vs_packed_pad": sum(1 for x in sp_pad if x > 1.0),
+        "speedup_64x64_vs_packed_pad": [round(min(sp_pad), 3), round(max(sp_pad), 3)],
+        "wins_64x64_vs_unpacked_64x64": sum(1 for x in sp_unp64 if x > 1.0),
+        "ratio_64x64_vs_unpacked_64x64": [round(min(sp_unp64), 3), round(max(sp_unp64), 3)],
     }
 
 
@@ -1123,9 +1173,11 @@ def calibrate_and_sensitivity_j_star() -> Dict:
 
     multi_gpu_cal: Dict[str, Dict] = {}
     equal_shape_moe: Dict[str, Dict] = {}
+    tc_moe_summary: Dict[str, Dict] = {}
     gpu_profiles: List[Dict] = []
     tot_correct = 0
     tot_heldout = 0
+    mean_regrets: List[float] = []
 
     for key, label, _fn in gpu_specs:
         d = gpu_data[key]
@@ -1133,9 +1185,14 @@ def calibrate_and_sensitivity_j_star() -> Dict:
         cal = _fit_prospective_boundary(d["exp4_moe_ragged"])
         tot_correct += cal["heldout_correct"]
         tot_heldout += cal["heldout_total"]
+        mean_regrets.append(cal["heldout_mean_regret_pct"])
         eq = _equal_shape_64x64_moe_summary(d["exp4_moe_ragged"]["rows"])
         if eq is not None:
             equal_shape_moe[key] = eq
+        if "exp6c_tc_moe_ragged" in d:
+            tcs = _exp6c_tc_moe_summary(d["exp6c_tc_moe_ragged"]["rows"])
+            if tcs is not None:
+                tc_moe_summary[key] = tcs
         multi_gpu_cal[key] = {
             "device": label,
             "sm_arch": d["device"]["sm_arch"],
@@ -1154,8 +1211,54 @@ def calibrate_and_sensitivity_j_star() -> Dict:
             "m_crit_prospective": cal["m_crit_prospective"],
             "m_crit_empirical": cal["empirical_m_crit"],
             "heldout_accuracy": cal["heldout_accuracy"],
+            "heldout_mean_regret_pct": cal["heldout_mean_regret_pct"],
             "heldout_max_regret_pct": cal["heldout_max_regret_pct"],
         })
+
+    # Trivial fixed-threshold and leave-one-GPU-out baselines across all 51 held-out interior shapes
+    trivial_baselines: Dict[str, Dict] = {}
+    for m_fix in (0, 64, 128, 256, 384, 512, 999999):
+        b_corr = 0
+        b_tot = 0
+        b_regs = []
+        per_g = {}
+        for key, _, _fn in gpu_specs:
+            rows_g = gpu_data[key]["exp4_moe_ragged"]["rows"]
+            anc_g = multi_gpu_cal[key]["fit_anchors"]
+            cg, tg, rg = _eval_cutoff_on_heldout(rows_g, anc_g, m_fix)
+            b_corr += cg
+            b_tot += tg
+            b_regs.append(rg)
+            per_g[key] = {"correct": cg, "total": tg, "regret_pct": round(rg, 2)}
+        label_fix = "Always_Unpacked_inf" if m_fix >= 999999 else f"Fixed_{m_fix}"
+        trivial_baselines[label_fix] = {
+            "accuracy": f"{b_corr}/{b_tot}",
+            "pct": round(100.0 * b_corr / max(1, b_tot), 2),
+            "mean_gpu_regret_pct": round(sum(b_regs) / len(b_regs), 2),
+            "per_gpu": per_g,
+        }
+
+    loo_corr = 0
+    loo_tot = 0
+    loo_regs = []
+    loo_per_g = {}
+    gpu_keys = [g[0] for g in gpu_specs]
+    for key in gpu_keys:
+        others = [multi_gpu_cal[ok]["m_crit_prospective"] for ok in gpu_keys if ok != key]
+        m_loo = int(round(sum(others) / len(others)))
+        rows_g = gpu_data[key]["exp4_moe_ragged"]["rows"]
+        anc_g = multi_gpu_cal[key]["fit_anchors"]
+        cg, tg, rg = _eval_cutoff_on_heldout(rows_g, anc_g, m_loo)
+        loo_corr += cg
+        loo_tot += tg
+        loo_regs.append(rg)
+        loo_per_g[key] = {"pred_m": m_loo, "correct": cg, "total": tg, "regret_pct": round(rg, 2)}
+    trivial_baselines["LeaveOneGPUOut_Mean"] = {
+        "accuracy": f"{loo_corr}/{loo_tot}",
+        "pct": round(100.0 * loo_corr / max(1, loo_tot), 2),
+        "mean_gpu_regret_pct": round(sum(loo_regs) / len(loo_regs), 2),
+        "per_gpu": loo_per_g,
+    }
 
     profiles = [
         {
@@ -1295,60 +1398,22 @@ def calibrate_and_sensitivity_j_star() -> Dict:
             "regret_vs_oracle_barrier_pct": round(100.0 * (b_ms - t4_oracle_b) / t4_oracle_b, 2),
         })
 
-    # Prospective out-of-sample T4 calibration: fit ONLY on boundary points {8, 16, 512}
-    # y(M_e) = (tau_hb(M_e) - tau_unp(M_e)) / tau_hb(512) ~ c_pack_0 / M_e - D_net
-    row_by_m = {int(r["M_e"]): r for r in t4_rows}
-    tau_ref = float(row_by_m[512]["always_hb_ms"]) / 512.0
-    fit_ms = [8, 16, 512]
-    xs = [1.0 / m for m in fit_ms]
-    ys = [
-        ((float(row_by_m[m]["always_hb_ms"]) - float(row_by_m[m]["unpacked_ms"])) / m) / tau_ref
-        for m in fit_ms
-    ]
-    n_fit = len(xs)
-    x_bar = sum(xs) / n_fit
-    y_bar = sum(ys) / n_fit
-    sxx = sum((x - x_bar) ** 2 for x in xs)
-    c_pack_fit = sum((x - x_bar) * (y - y_bar) for x, y in zip(xs, ys)) / sxx
-    d_net_fit = -(y_bar - c_pack_fit * x_bar)
-    m_crit_prospective = (math.floor(c_pack_fit / d_net_fit) + 1) if d_net_fit > 0.0 else None
-
-    heldout_ms = [int(r["M_e"]) for r in t4_rows if int(r["M_e"]) not in fit_ms]
-    heldout_eval = []
-    heldout_correct = 0
-    for m in heldout_ms:
-        r = row_by_m[m]
-        pred_hb = (m >= m_crit_prospective) if m_crit_prospective is not None else False
-        u_ms = float(r["unpacked_ms"])
-        h_ms = float(r["always_hb_ms"])
-        oracle_hb = h_ms < u_ms
-        pred_ms = h_ms if pred_hb else u_ms
-        best_ms = min(u_ms, h_ms)
-        if pred_hb == oracle_hb:
-            heldout_correct += 1
-        heldout_eval.append({
-            "M_e": m,
-            "unpacked_ms": u_ms,
-            "always_hb_ms": h_ms,
-            "pred_hb": pred_hb,
-            "oracle_hb": oracle_hb,
-            "correct": pred_hb == oracle_hb,
-            "regret_pct": round(100.0 * (pred_ms - best_ms) / best_ms, 2),
-        })
-
-    # Held-out EP64 step simulation evaluated at prospective m_hat
+    # Prospective out-of-sample T4 calibration: reuse shared _fit_prospective_boundary result
+    t4_cal = multi_gpu_cal["t4"]
+    m_crit_prospective = t4_cal["m_crit_prospective"]
     prospective_t4_ep64 = None
     if m_crit_prospective is not None:
         r_ms, b_ms = eval_t4_threshold(m_crit_prospective)
         prospective_t4_ep64 = {
-            "fit_anchors": fit_ms,
-            "heldout_points": heldout_ms,
-            "c_pack_0_fit": round(c_pack_fit, 4),
-            "d_net_fit": round(d_net_fit, 4),
+            "fit_anchors": t4_cal["fit_anchors"],
+            "heldout_points": t4_cal["heldout_points"],
+            "c_pack_0_fit": t4_cal["c_pack_0_fit"],
+            "d_net_fit": t4_cal["d_net_fit"],
             "m_crit_prospective": m_crit_prospective,
-            "heldout_accuracy": f"{heldout_correct}/{len(heldout_ms)}",
-            "heldout_max_regret_pct": round(max(h["regret_pct"] for h in heldout_eval), 2),
-            "heldout_details": heldout_eval,
+            "heldout_accuracy": t4_cal["heldout_accuracy"],
+            "heldout_mean_regret_pct": t4_cal["heldout_mean_regret_pct"],
+            "heldout_max_regret_pct": t4_cal["heldout_max_regret_pct"],
+            "heldout_details": t4_cal["heldout_details"],
             "ep64_mean_rank_ms": round(r_ms, 3),
             "ep64_mean_barrier_ms": round(b_ms, 3),
             "ep64_regret_vs_oracle_rank_pct": round(100.0 * (r_ms - t4_oracle_r) / t4_oracle_r, 2),
@@ -1361,9 +1426,12 @@ def calibrate_and_sensitivity_j_star() -> Dict:
             "combined_heldout_correct": tot_correct,
             "combined_heldout_total": tot_heldout,
             "combined_heldout_pct": round(100.0 * tot_correct / max(1, tot_heldout), 2),
+            "combined_mean_gpu_regret_pct": round(sum(mean_regrets) / max(1, len(mean_regrets)), 2),
             "gpus": multi_gpu_cal,
+            "trivial_threshold_baselines": trivial_baselines,
         },
         "equal_shape_64x64_moe_summary": equal_shape_moe,
+        "tc_exp6c_moe_summary": tc_moe_summary,
         "npu_ep64_oracle": {
             "mean_rank_ms": round(oracle_rank_ms, 3),
             "mean_barrier_ms": round(oracle_bar_ms, 3),
@@ -1381,17 +1449,22 @@ def calibrate_and_sensitivity_j_star() -> Dict:
     }
 
 
-def _parse_h100_ncu_metrics(ncu_stdout: str) -> Dict[str, Dict[str, int]]:
-    """Extract per-kernel shared-memory bank conflict and wavefront counters from Nsight Compute CSV."""
+def _parse_h100_ncu_metrics(ncu_stdout: str) -> Dict[str, Dict[str, float]]:
+    """Extract SMEM bank conflicts/wavefronts and DRAM/L2/L1 counters from Nsight Compute CSV."""
     lines = [ln for ln in ncu_stdout.splitlines() if ln.startswith('"')]
     if not lines:
         return {}
-    by_kernel: Dict[str, Dict[str, int]] = {}
+    by_kernel: Dict[str, Dict[str, float]] = {}
     short_names = {
         "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum": "ld_bank_conflicts",
         "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_st.sum": "st_bank_conflicts",
         "l1tex__data_pipe_lsu_wavefronts_mem_shared_op_ld.sum": "ld_wavefronts",
         "l1tex__data_pipe_lsu_wavefronts_mem_shared_op_st.sum": "st_wavefronts",
+        "dram__bytes_read.sum": "dram_bytes_read",
+        "dram__sectors_read.sum": "dram_sectors_read",
+        "l1tex__t_sectors_pipe_lsu_mem_global_op_ld.sum": "l1_global_ld_sectors",
+        "lts__t_sectors_srcunit_tex_op_read.sum": "l2_tex_read_sectors",
+        "lts__t_sector_hit_rate.pct": "l2_sector_hit_rate_pct",
     }
     reader = csv.DictReader(io.StringIO("\n".join(lines)))
     for row in reader:
@@ -1399,7 +1472,9 @@ def _parse_h100_ncu_metrics(ncu_stdout: str) -> Dict[str, Dict[str, int]]:
         mname = row.get("Metric Name", "")
         val_str = row.get("Metric Value", "").replace(",", "").strip()
         if kname and mname in short_names and val_str:
-            by_kernel.setdefault(kname, {})[short_names[mname]] = int(float(val_str))
+            key_out = short_names[mname]
+            val_out = round(float(val_str), 2) if mname.endswith(".pct") else int(float(val_str))
+            by_kernel.setdefault(kname, {})[key_out] = val_out
     return by_kernel
 
 
@@ -1408,7 +1483,7 @@ def verify_hopper_128b_descriptor_rotation() -> Dict:
     Exact verification of 128 B-aligned (32-word) multi-stage circular pipelines
     under CuTe Swizzle<3,4,3> with per-stage k-subtile phase offset delta_phi_s = (3*s)%8.
     Checks all 3 circular steps x 128 rows x 4 sub-cycle quad pairs (1,536 states),
-    and attaches measured H100 (sm_90a) TMA, SASS, and Nsight Compute verification.
+    and attaches measured A100 (sm_80) and H100 (sm_90a) TMA, Tensor-Core, SASS, and NCU data.
     """
     stages = 3
     rows = 128
@@ -1448,9 +1523,11 @@ def verify_hopper_128b_descriptor_rotation() -> Dict:
     unrotated = check_schedule([0, 0, 0])
     phase_rotated = check_schedule([(3 * s) % 8 for s in range(stages)])
 
+    a100_data = _load_silicon_json("silicon_results_a100.json")
     h100_data = _load_silicon_json("silicon_results_h100.json")
     h100_sass = h100_data.get("sass_summary", {}).get("kernels", {})
-    ncu_metrics = _parse_h100_ncu_metrics(h100_data.get("ncu_probe", {}).get("stdout", ""))
+    ncu_a100 = _parse_h100_ncu_metrics(a100_data.get("ncu_probe", {}).get("stdout", ""))
+    ncu_h100 = _parse_h100_ncu_metrics(h100_data.get("ncu_probe", {}).get("stdout", ""))
 
     return {
         "stage_base_alignment_bytes": 128,
@@ -1460,18 +1537,36 @@ def verify_hopper_128b_descriptor_rotation() -> Dict:
         "unrotated_128b_base": unrotated,
         "phase_rotated_128b_base": phase_rotated,
         "measured_h100_tma_exp5": h100_data.get("exp5_hopper_tma", []),
+        "measured_h100_tma_offset_probe": h100_data.get("tma_offset_probe", {}),
+        "measured_a100_tensor_core": {
+            "exp6a_tc_gemm": a100_data.get("exp6a_tc_gemm", []),
+            "exp6b_tc_flash_attn": a100_data.get("exp6b_tc_flash_attn", []),
+            "exp6c_tc_moe_ragged": a100_data.get("exp6c_tc_moe_ragged", {}),
+        },
+        "measured_h100_tensor_core": {
+            "exp6a_tc_gemm": h100_data.get("exp6a_tc_gemm", []),
+            "exp6b_tc_flash_attn": h100_data.get("exp6b_tc_flash_attn", []),
+            "exp6c_tc_moe_ragged": h100_data.get("exp6c_tc_moe_ragged", {}),
+        },
         "measured_h100_sass_highlights": {
             "tma_total_utmaldg": h100_data.get("sass_summary", {}).get("total_counts", {}).get("UTMALDG", 0),
             "gemm_pack_unswizzled": h100_sass.get("_Z24fp32_gemm_128x128_kernelILi0ELb1EEvPKfS1_Pfii", {}),
             "gemm_packed_hb": h100_sass.get("_Z24fp32_gemm_128x128_kernelILi4ELb1EEvPKfS1_Pfii", {}),
+            "gemm_gf2_min_nnz": h100_sass.get("_Z24fp32_gemm_128x128_kernelILi3ELb0EEvPKfS1_Pfii", {}),
+            "gemm_dense_gf2": h100_sass.get("_Z24fp32_gemm_128x128_kernelILi7ELb0EEvPKfS1_Pfii", {}),
             "tma_gather_none": h100_sass.get("_Z23exp5a_tma_gather_kernelILb0EEv14CUtensorMap_stPfPyS1_i", {}),
             "tma_gather_sw128": h100_sass.get("_Z23exp5a_tma_gather_kernelILb1EEv14CUtensorMap_stPfPyS1_i", {}),
+            "tc_hopper_tma_wgmma": h100_sass.get("_Z34exp6a_hopper_tma_wgmma_gemm_kernel14CUtensorMap_stS_Pfiii", {}),
+            "tc_exp6a_unpad": h100_sass.get("_Z20exp6a_tc_gemm_kernelILi0EEvPK6__halfS2_Pfiii", {}),
+            "tc_exp6a_swiz128": h100_sass.get("_Z20exp6a_tc_gemm_kernelILi2EEvPK6__halfS2_Pfiii", {}),
+            "tc_exp6b_swiz128": h100_sass.get("_Z26exp6b_tc_flash_attn_kernelILi2EEvPK6__halfS2_S2_Pfi", {}),
         },
-        "measured_h100_ncu_counters": ncu_metrics,
+        "measured_a100_ncu_counters": ncu_a100,
+        "measured_h100_ncu_counters": ncu_h100,
         "instruction_overhead": {
             "SIMT_unrolled_frag_sm75": {"inner_alu_ops": 0, "hoisted_gprs": 1, "note": "pre_swizzle_m hoisted out of K-loop; constant ld.shared offsets"},
-            "SIMT_gemm_8x8_lop3_sm80_sm90a": {"pack_unswizzled_lop3": 12, "packed_hb_lop3": 58, "ffma_both": 2048, "note": "Verified by cuobjdump --dump-sass"},
-            "Hopper_TMA_hw_swizzle_sm90a": {"tma_utmaldg_per_kernel": 1, "tma_load_cycles_both": 609.0, "note": "CU_TENSOR_MAP_SWIZZLE_128B adds 0 load cycles and drops gather bank conflicts 119 -> 0"},
+            "SIMT_gemm_8x8_lop3_sm80_sm90a": {"pack_unswizzled_lop3": 12, "min_nnz_gf2_lop3": 56, "packed_hb_lop3": 58, "dense_gf2_lop3_h100": 80, "ffma_both": 2048, "note": "Verified by cuobjdump --dump-sass"},
+            "Hopper_TMA_hw_swizzle_sm90a": {"tma_utmaldg_per_kernel": 1, "tma_wgmma_lop3": 6, "tma_load_cycles_both": 614.0, "note": "CU_TENSOR_MAP_SWIZZLE_128B drops gather bank conflicts 119 -> 0"},
         },
     }
 
