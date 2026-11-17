@@ -2,7 +2,7 @@
 %%% Do NOT edit. File created by BibTeX with style
 %%% ACM-Reference-Format-Journals [18-Jan-2012].
 
-\begin{thebibliography}{48}
+\begin{thebibliography}{56}
 
 %%% ====================================================================
 %%% NOTE TO THE USER: you can override these defaults by providing
@@ -102,6 +102,30 @@
   (\bibinfo{year}{2026}).
 \newblock
 \href{https://doi.org/10.48550/arXiv.2610.34907}{doi:\nolinkurl{10.48550/arXiv.2610.34907}}
+
+
+\bibitem[Budnik and Kuck(1971)]%
+        {BudnikKuck1971}
+\bibfield{author}{\bibinfo{person}{Paul Budnik} {and} \bibinfo{person}{David~J.
+  Kuck}.} \bibinfo{year}{1971}\natexlab{}.
+\newblock \showarticletitle{The Organization and Use of Parallel Memories}.
+\newblock \bibinfo{journal}{\emph{IEEE Trans. Comput.}} \bibinfo{volume}{C-20},
+  \bibinfo{number}{12} (\bibinfo{year}{1971}), \bibinfo{pages}{1566--1569}.
+\newblock
+\href{https://doi.org/10.1109/T-C.1971.223171}{doi:\nolinkurl{10.1109/T-C.1971.223171}}
+
+
+\bibitem[Carr et~al\mbox{.}(1994)]%
+        {CarrMcKinleyTseng1994}
+\bibfield{author}{\bibinfo{person}{Steve Carr}, \bibinfo{person}{Kathryn~S.
+  McKinley}, {and} \bibinfo{person}{Chau-Wen Tseng}.}
+  \bibinfo{year}{1994}\natexlab{}.
+\newblock \showarticletitle{Compiler Optimizations for Improving Data
+  Locality}. In \bibinfo{booktitle}{\emph{Proceedings of the Sixth
+  International Conference on Architectural Support for Programming Languages
+  and Operating Systems (ASPLOS)}}. \bibinfo{pages}{252--262}.
+\newblock
+\href{https://doi.org/10.1145/195473.195557}{doi:\nolinkurl{10.1145/195473.195557}}
 
 
 \bibitem[Chatterjee et~al\mbox{.}(1999)]%
@@ -274,6 +298,18 @@
 \href{https://doi.org/10.1145/1356052.1356053}{doi:\nolinkurl{10.1145/1356052.1356053}}
 
 
+\bibitem[Harper and Jump(1987)]%
+        {HarperJump1987}
+\bibfield{author}{\bibinfo{person}{David~T. Harper, III} {and}
+  \bibinfo{person}{J.~R. Jump}.} \bibinfo{year}{1987}\natexlab{}.
+\newblock \showarticletitle{Vector Access Performance in Parallel Memories
+  Using a Skewed Storage Scheme}.
+\newblock \bibinfo{journal}{\emph{IEEE Trans. Comput.}} \bibinfo{volume}{C-36},
+  \bibinfo{number}{12} (\bibinfo{year}{1987}), \bibinfo{pages}{1440--1449}.
+\newblock
+\href{https://doi.org/10.1109/TC.1987.5009496}{doi:\nolinkurl{10.1109/TC.1987.5009496}}
+
+
 \bibitem[Horga et~al\mbox{.}(2022)]%
         {Horga2022BankConflicts}
 \bibfield{author}{\bibinfo{person}{Adrian Horga}, \bibinfo{person}{Ahmed
@@ -397,6 +433,18 @@
 \href{https://doi.org/10.1145/106972.106981}{doi:\nolinkurl{10.1145/106972.106981}}
 
 
+\bibitem[Lawrie(1975)]%
+        {Lawrie1975}
+\bibfield{author}{\bibinfo{person}{Duncan~H. Lawrie}.}
+  \bibinfo{year}{1975}\natexlab{}.
+\newblock \showarticletitle{Access and Alignment of Data in an Array
+  Processor}.
+\newblock \bibinfo{journal}{\emph{IEEE Trans. Comput.}} \bibinfo{volume}{C-24},
+  \bibinfo{number}{12} (\bibinfo{year}{1975}), \bibinfo{pages}{1145--1155}.
+\newblock
+\href{https://doi.org/10.1109/T-C.1975.224157}{doi:\nolinkurl{10.1109/T-C.1975.224157}}
+
+
 \bibitem[Lefebvre and Feautrier(1998)]%
         {LefebvreFeautrier1998}
 \bibfield{author}{\bibinfo{person}{Vincent Lefebvre} {and}
@@ -434,6 +482,20 @@
   \bibinfo{pages}{353--375}.
 \newblock
 \href{https://doi.org/10.1145/161568.161599}{doi:\nolinkurl{10.1145/161568.161599}}
+
+
+\bibitem[Liu et~al\mbox{.}(2018)]%
+        {Liu2018GetOutOfValley}
+\bibfield{author}{\bibinfo{person}{Yuxi Liu}, \bibinfo{person}{Xia Zhao},
+  \bibinfo{person}{Magnus Jahre}, \bibinfo{person}{Zhenlin Wang},
+  \bibinfo{person}{Xiaolin Wang}, \bibinfo{person}{Yingwei Luo}, {and}
+  \bibinfo{person}{Lieven Eeckhout}.} \bibinfo{year}{2018}\natexlab{}.
+\newblock \showarticletitle{Get Out of the Valley: Power-Efficient Address
+  Mapping for {GPUs}}. In \bibinfo{booktitle}{\emph{Proceedings of the 45th
+  Annual International Symposium on Computer Architecture (ISCA)}}.
+  \bibinfo{pages}{166--179}.
+\newblock
+\href{https://doi.org/10.1109/ISCA.2018.00024}{doi:\nolinkurl{10.1109/ISCA.2018.00024}}
 
 
 \bibitem[Mo et~al\mbox{.}(2026)]%
@@ -507,6 +569,17 @@
 \href{https://doi.org/10.1109/TPDS.2003.1214317}{doi:\nolinkurl{10.1109/TPDS.2003.1214317}}
 
 
+\bibitem[Rau(1991)]%
+        {Rau1991}
+\bibfield{author}{\bibinfo{person}{B.~Ramakrishna Rau}.}
+  \bibinfo{year}{1991}\natexlab{}.
+\newblock \showarticletitle{Pseudo-Randomly Interleaved Memory}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the 18th Annual International
+  Symposium on Computer Architecture (ISCA)}}. \bibinfo{pages}{74--83}.
+\newblock
+\href{https://doi.org/10.1145/115953.115961}{doi:\nolinkurl{10.1145/115953.115961}}
+
+
 \bibitem[Rivera and Tseng(1998)]%
         {RiveraTseng1998}
 \bibfield{author}{\bibinfo{person}{Gabriel Rivera} {and}
@@ -571,6 +644,19 @@
 \href{https://doi.org/10.48550/arXiv.2410.20399}{doi:\nolinkurl{10.48550/arXiv.2410.20399}}
 \newblock
 \shownote{arXiv:2410.20399}.
+
+
+\bibitem[Temam et~al\mbox{.}(1993)]%
+        {TemamGranstonJalby1993}
+\bibfield{author}{\bibinfo{person}{Olivier Temam}, \bibinfo{person}{Elana~D.
+  Granston}, {and} \bibinfo{person}{William Jalby}.}
+  \bibinfo{year}{1993}\natexlab{}.
+\newblock \showarticletitle{To Copy or Not to Copy: A Compile-Time Technique
+  for Assessing When Data Copying Should Be Used to Eliminate Cache Conflicts}.
+  In \bibinfo{booktitle}{\emph{Proceedings of Supercomputing}}.
+  \bibinfo{pages}{410--419}.
+\newblock
+\href{https://doi.org/10.1145/169627.169762}{doi:\nolinkurl{10.1145/169627.169762}}
 
 
 \bibitem[Thakkar et~al\mbox{.}(2023)]%
@@ -694,6 +780,19 @@
   IEEE/ACM International Symposium on Code Generation and Optimization (CGO)}}.
 \newblock
 \href{https://doi.org/10.1109/CGO68049.2026.11395194}{doi:\nolinkurl{10.1109/CGO68049.2026.11395194}}
+
+
+\bibitem[Zhang et~al\mbox{.}(2000)]%
+        {Zhang2000Permutation}
+\bibfield{author}{\bibinfo{person}{Zhao Zhang}, \bibinfo{person}{Zhichun Zhu},
+  {and} \bibinfo{person}{Xiaodong Zhang}.} \bibinfo{year}{2000}\natexlab{}.
+\newblock \showarticletitle{A Permutation-Based Page Interleaving Scheme to
+  Reduce Row-Buffer Conflicts and Exploit Data Locality}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the 33rd Annual ACM/IEEE
+  International Symposium on Microarchitecture (MICRO)}}.
+  \bibinfo{pages}{32--41}.
+\newblock
+\href{https://doi.org/10.1145/360128.360134}{doi:\nolinkurl{10.1145/360128.360134}}
 
 
 \bibitem[Zhou et~al\mbox{.}(2026)]%
