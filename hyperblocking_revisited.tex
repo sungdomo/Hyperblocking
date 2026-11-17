@@ -1,41 +1,45 @@
-\documentclass{article}
-
 \newif\ifanonymous
-\anonymousfalse % Switch to \anonymoustrue for double-blind journal review
+\anonymousfalse % Switch to \anonymoustrue for double-blind ACM TACO review
+\ifanonymous
+  \PassOptionsToClass{anonymous,review}{acmart}
+\fi
 
-\usepackage[preprint,nonatbib]{neurips_2025}
-\usepackage[T1]{fontenc}
-\usepackage{amsmath,amssymb,amsthm,bm}
-\usepackage{graphicx}
-\usepackage{booktabs}
+\documentclass[acmsmall,screen]{acmart}
+
+\acmJournal{TACO}
+\setcopyright{none}
+\settopmatter{printacmref=false,printccs=true,printfolios=true}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\acmYear{2026}
+
+\usepackage{bm}
 \usepackage{array}
 \usepackage{tabularx}
-\usepackage{xcolor}
 \usepackage{listings}
-\usepackage{caption}
 \usepackage{subcaption}
 \usepackage{float}
-\usepackage{microtype}
-\usepackage[hyphens]{url}
-\usepackage{cite}
-\usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
+
+\makeatletter
+\let\@ACM@checkaffil\relax
+\AtBeginDocument{%
+  \g@addto@macro\ps@firstpagestyle{\fancyfoot[RO,LE]{\footnotesize \if@ACM@anonymous Manuscript submitted to \@journalNameShort\else \@journalNameShort\ Preprint, \@acmPubDate\fi.}}%
+  \g@addto@macro\ps@standardpagestyle{\fancyfoot[RO,LE]{\footnotesize \if@ACM@anonymous Manuscript submitted to \@journalNameShort\else \@journalNameShort\ Preprint, \@acmPubDate\fi.}}%
+  \pagestyle{standardpagestyle}%
+}
+\makeatother
+
 \hypersetup{
   pdftitle={Hyperblocking Revisited: Conflict-Free Layouts for Partitioned Memories},
   pdfauthor={\ifanonymous Anonymous Authors\else Sungdo Moon\fi},
   pdfsubject={Computer Architecture and Compilers}
 }
 \Urlmuskip=0mu plus 1mu\relax
-\newcommand{\bibdoi}[1]{DOI: \href{https://doi.org/#1}{\nolinkurl{#1}}}
 
 % Standardized 4-tier evidence labels (hyperref bookmark safe)
 \newcommand{\evgpu}{\texorpdfstring{\textbf{[Physical GPU]}}{[Physical GPU]}}
-\newcommand{\evdram}{\texorpdfstring{\textbf{[DRAMsim3 HBM2 Model]}}{[DRAMsim3 HBM2 Model]}}
+\newcommand{\evdram}{\texorpdfstring{\textbf{[DRAM\-sim3 HBM2 Model]}}{[DRAMsim3 HBM2 Model]}}
 \newcommand{\evtrace}{\texorpdfstring{\textbf{[Analytical / Trace]}}{[Analytical / Trace]}}
 \newcommand{\evproj}{\texorpdfstring{\textbf{[NPU / PIM Projection]}}{[NPU / PIM Projection]}}
-
-\newtheorem{theorem}{Theorem}
-\newtheorem{proposition}{Proposition}
-\newtheorem{definition}{Definition}
 
 \definecolor{codebg}{rgb}{0.97,0.97,0.98}
 \definecolor{codeframe}{rgb}{0.82,0.84,0.88}
@@ -51,31 +55,55 @@
   belowskip=4pt
 }
 
-\captionsetup{font=small,labelfont=bf}
-\captionsetup[table]{position=top,skip=5pt}
-\captionsetup[figure]{position=bottom,skip=5pt}
-
-\title{Hyperblocking Revisited: Conflict-Free Layouts for Partitioned Memories}
-
-\author{%
-\ifanonymous
-  Anonymous Authors \\
-  Paper under double-blind review%
-\else
-  Sungdo Moon\thanks{This manuscript modernizes and extends the direct-mapped hyperblocking formulation of Moon and Saavedra (USC Technical Report USC--CS--98--671, 1998) for partitioned accelerators. Artifact code, compiler pass, traces, and silicon benchmarks: \url{https://github.com/sungdomo/Hyperblocking}.} \\
-  Independent Researcher \\
-  \texttt{sungdo.moon@gmail.com}%
-\fi
-}
-
 \begin{document}
-\maketitle
+
+\title[Hyperblocking Revisited]{Hyperblocking Revisited: Conflict-Free Layouts for Partitioned Memories}
+\ifanonymous\else
+\titlenote{This manuscript modernizes and extends the direct-mapped hyperblocking formulation of Moon and Saavedra (USC Technical Report USC--CS--98--671, 1998) for partitioned accelerators. Artifact code, compiler pass, traces, and silicon benchmarks: \url{https://github.com/sungdomo/Hyperblocking}.}
+\fi
+
+\author{Sungdo Moon}
+\affiliation{%
+  \institution{Independent Researcher}
+}
+\email{sungdo.moon@gmail.com}
+\ifanonymous\else
+\authorsaddresses{Author's Contact Information: Sungdo Moon, Independent Researcher, \href{mailto:sungdo.moon@gmail.com}{sungdo.moon@gmail.com}.}
+\fi
 
 \begin{abstract}
 \textbf{Primary Contribution \& Physical GPU Validation:} Explicitly partitioned, non-associative accelerator memories---exemplified by 32-bank GPU shared memory (\texttt{SMEM})---exhibit the same conflict and copy-vs.-bypass pathologies formalized for direct-mapped CPU caches in 1998~\cite{MoonSaavedra1998}. We present \texttt{hb\_compiler.py}, an automated layout-synthesis pass targeting a unified \texttt{ZAPMTarget}/\texttt{WorkloadSpec} representation ($8.4\text{ ms}$ end-to-end compile time across all benchmark suites) whose core contribution is \emph{joint minimum-$\mathrm{nnz}$ $\mathbb{F}_2$ shared-memory swizzle synthesis} composed with exact integer \emph{column-Hermite Normal Form} (HNF) compression, Hopper \texttt{TMA} lowering, and a frozen-parameter dynamic Mixture-of-Experts (MoE) gating rule ($M_{\mathrm{crit}}$). Evaluated physically across \textbf{NVIDIA T4 (\texttt{sm\_75}), A100 PCIe (\texttt{sm\_80}), and H100 HBM3 (\texttt{sm\_90a})}: (i) sparse $\mathbb{F}_2$ swizzling ($\mathrm{nnz}{=}4$, $-30\%$ \texttt{LOP3} vs.\ dense $\mathbb{F}_2$) eliminates residual stage and \texttt{LDS.32} bank conflicts ($504{\to}0$ \texttt{st} vs.\ \texttt{CuTe<3,2,3>}; $33{\to}0$ \texttt{ld} vs.\ \texttt{CuTe<3,2,7>}) and scales a 2-warpgroup Hopper \texttt{TMA+wgmma} kernel to \textbf{516.8~TFLOPS} ($3.99\times$ isolated speedup over matched \texttt{SWIZZLE\_NONE}, matching matched-tile \texttt{CUTLASS 3.x} at $502.1$~TFLOPS vs.\ $751.7$~TFLOPS \texttt{cuBLAS}); (ii) \texttt{Exp 6B} FlashAttention reaches $260.9$~TFLOPS on H100 ($5.19\times$ isolated vs.\ unpadded, $1.98\times$ PyTorch Mem-Efficient, $0.84\times$ \texttt{FA-2}, $0.49\times$ \texttt{cuDNN}), whereas full-warp dynamic stage rotation consistently degrades throughput ($-3.2\%$--$-19.1\%$) and is disabled by the compiler; (iii) compiler-emitted HNF strided convolution reduces buffer footprint $1.88\times$ and pack latency $1.58\times$--$2.10\times$ vs.\ \texttt{Im2Col}; and (iv) an end-to-end Decoder+Top-2 Zipf MoE layer (\texttt{Exp 8}) accelerates PyTorch eager by \textbf{1.65$\times$--2.34$\times$} (A100) and \textbf{1.76$\times$--1.96$\times$} (H100) with $0.95\times$--$1.09\times$ parity against grouped \texttt{Triton}, while zero-shot SM-wave transfer of $M_{\mathrm{crit}}$ achieves \textbf{282/300 (94.0\%}, 95\% CI $[90.7\%, 96.2\%]$, $1.00\%$ mean regret) across four unseen LLM MoE models.
 
 \textbf{Secondary Simulator \& Analytical Extensions:} To explore non-GPU tiers within the same compiler representation, we pair historical 1998 HNF/LU/SOR repairs (detailed in Appendix~A) with cycle-accurate \textbf{JEDEC HBM2 \texttt{DRAMsim3}} replay and analytical mixed-radix NPU modeling. Under HBM2 simulation, coupled $1\text{ KB}$ weight-scale capsules reduce storage overhead ($98.44\%$ vs.\ $88.73\%$ density, $-9.9\%$ allocation vs.\ \texttt{Row-Aligned Wave-BDL}), halve row misses, and improve in-order \texttt{FIFO} bandwidth ($+6.2$--$6.8\text{ pp}$), while out-of-order \texttt{FR-FCFS} stays within $1.2$--$1.4\text{ pp}$ of aligned separate tiles. All HBM2, HBM3e/PIM, and NPU \texttt{SBUF} ($\mathcal{L}_{\mathrm{mod}}$) evaluations outside NVIDIA \texttt{SMEM}/GPU kernels are strictly simulation or analytical projections rather than physical silicon measurements.
 \end{abstract}
+
+\begin{CCSXML}
+<ccs2012>
+   <concept>
+       <concept_id>10011007.10011006.10011041</concept_id>
+       <concept_desc>Software and its engineering~Compilers</concept_desc>
+       <concept_significance>500</concept_significance>
+   </concept>
+   <concept>
+       <concept_id>10010520.10010521.10010528.10010534</concept_id>
+       <concept_desc>Computer systems organization~Single instruction, multiple data</concept_desc>
+       <concept_significance>500</concept_significance>
+   </concept>
+   <concept>
+       <concept_id>10003752.10003809.10010170.10010171</concept_id>
+       <concept_desc>Theory of computation~Shared memory algorithms</concept_desc>
+       <concept_significance>300</concept_significance>
+   </concept>
+</ccs2012>
+\end{CCSXML}
+
+\ccsdesc[500]{Software and its engineering~Compilers}
+\ccsdesc[500]{Computer systems organization~Single instruction, multiple data}
+\ccsdesc[300]{Theory of computation~Shared memory algorithms}
+
+\keywords{layout synthesis, GPU shared memory, bank conflicts, GF(2) swizzling, Hermite normal form, Tensor Memory Accelerator, Mixture-of-Experts, DRAM row buffer}
+
+\maketitle
 
 % =============================================================================
 \section{Introduction}
@@ -85,7 +113,7 @@ Explicitly partitioned, non-associative local memories---notably 32-bank GPU sha
 
 \begin{table}[t]
 \centering
-\caption{Original 1998 Hyperblocking (\cite{MoonSaavedra1998}) vs.\ This Work's Unified Compiler Formulation (\texttt{hb\_compiler.py}).}
+\caption{Original 1998 Hyperblocking (Moon and Saavedra~\cite{MoonSaavedra1998}) vs.\ This Work's Unified Compiler Formulation (\texttt{hb\_compiler.py}).}
 \label{tab:retrospective}
 \scriptsize
 \setlength{\tabcolsep}{3.5pt}
@@ -103,7 +131,7 @@ Multi-ref / swizzling & Unhandled self-aliasing / SOR skew & Joint minimal-$\mat
 \end{table}
 
 \paragraph{Single Primary Claim and Unifying Compiler Architecture.}
-This paper advances \textbf{one primary systems contribution}: \emph{automated conflict-free layout synthesis across partitioned accelerator memories through a single compiler-facing representation (\texttt{ZAPMTarget} and \texttt{WorkloadSpec} in \texttt{sim/hb\_compiler.py})}. Rather than treating algebraic lattice repairs, shared-memory XOR swizzling, DRAM capsule packing, NPU modular rotation, and dynamic MoE cutoffs as disconnected papers, \texttt{hb\_compiler.py} ingests one structured specification and lowers every supported tier into C++/CUDA primitives (\texttt{sim/generated\_hb\_kernels.cuh}) or routes unsupported non-affine subscripts to a frozen-parameter runtime switch ($M_{\mathrm{crit}}$). Because only NVIDIA GPUs (\textbf{T4 \texttt{sm\_75}}, \textbf{A100 PCIe \texttt{sm\_80}}, and \textbf{H100 HBM3 \texttt{sm\_90a}}) are measured on physical silicon in this study, our empirical flagship is GPU \texttt{SMEM} / \texttt{TMA} layout synthesis and end-to-end MoE dispatch, while HBM2 \texttt{DRAMsim3} replay and NPU/PIM models serve strictly as secondary simulation validation of the same compiler representation. Table~\ref{tab:evidence_matrix} explicitly classifies the evidence level, hardware/simulator testbed, baselines, and limitations of every claim in the paper.
+This paper advances \textbf{one primary systems contribution}: \emph{automated conflict-free layout synthesis across partitioned accelerator memories through a single compiler-facing representation (\textup{\texttt{ZAPMTarget}} and \textup{\texttt{WorkloadSpec}} in \textup{\texttt{sim/\allowbreak hb\_\allowbreak compiler.py}})}. Rather than treating algebraic lattice repairs, shared-memory XOR swizzling, DRAM capsule packing, NPU modular rotation, and dynamic MoE cutoffs as disconnected papers, \texttt{hb\_compiler.py} ingests one structured specification and lowers every supported tier into C++/CUDA primitives (\texttt{sim/\allowbreak generated\_\allowbreak hb\_\allowbreak kernels.cuh}) or routes unsupported non-affine subscripts to a frozen-parameter runtime switch ($M_{\mathrm{crit}}$). Because only NVIDIA GPUs (\textbf{T4 \texttt{sm\_75}}, \textbf{A100 PCIe \texttt{sm\_80}}, and \textbf{H100 HBM3 \texttt{sm\_90a}}) are measured on physical silicon in this study, our empirical flagship is GPU \texttt{SMEM} / \texttt{TMA} layout synthesis and end-to-end MoE dispatch, while HBM2 \texttt{DRAMsim3} replay and NPU/PIM models serve strictly as secondary simulation validation of the same compiler representation. Table~\ref{tab:evidence_matrix} explicitly classifies the evidence level, hardware/simulator testbed, baselines, and limitations of every claim in the paper.
 
 \begin{table}[t]
 \centering
@@ -176,6 +204,7 @@ When layout padding reserves a fraction $\omega \in [0, 1)$ of capacity, the eff
   \centering
   \includegraphics[width=\textwidth]{figures/fig1_unified_contour.pdf}
   \caption{\evtrace\ Analytical model surfaces (diagnostic curves, not silicon measurements): \textbf{(a)} 1998 $CCM^*(\varepsilon,\rho)$ contours vs.\ tile eccentricity $\varepsilon$ ($C{=}1024, b{=}4, N{\in}[128,512]$). \textbf{(b)} Extended heuristic cost surface $\mathcal{J}^*(\varepsilon,\kappa)$ ($\rho{=}1$, reference weights $\alpha_{\mathrm{mem}}{=}\alpha_{\mathrm{sram}}{=}1$): on $128\times 128\times 32$, \texttt{Unpadded PoT} sits at $\kappa{=}8$ ($\mathcal{J}^*{=}4.50$; $3.54$ under H100 $\alpha_{\mathrm{sram}}{=}0.58$), \texttt{Aligned Pad} at $\kappa{=}4$ ($\mathcal{J}^*{=}2.51$), \texttt{1998 Dummy HT} at $\kappa{=}1$ with $25\%$ waste ($\mathcal{J}^*{=}1.09$), and \texttt{Generalized HT} at $\mathcal{J}^*{=}1.00$.}
+  \Description{Two-panel plot showing (a) 1998 CCM* curves versus tile eccentricity and (b) the extended heuristic cost surface J* with Unpadded PoT at kappa=8, Aligned Pad at kappa=4, 1998 Dummy HT at kappa=1 with 25 percent waste, and Generalized HT at J*=1.00.}
   \label{fig:unified_contour}
 \end{figure}
 
@@ -224,7 +253,7 @@ GPU \texttt{sm\_80} (A100) & 0.53 & 661 & 384 & 20/21 (95.2\%) & 0.62\% / -- / 1
 GPU \texttt{sm\_90a} (H100)& 0.58 & 291 & 320 & 20/21 (95.2\%) & 0.02\% / -- / 0.2\%  & -- & 132 SMs (\texttt{Exp 4}) \\
 \textbf{3-GPU Combined}    & --   &  -- &  -- & \textbf{58/63 (92.1\%)} & \textbf{0.38\%} mean & -- & vs.\ Fixed 48/63 (3.0\%) / LOO 42/63 (7.9\%) \\
 \midrule
-\multicolumn{8}{@{}l}{\emph{Frozen-parameter zero-shot cross-model (\texttt{Train\_E8\_K1024\_N512} $\{16,64,256\} \to$ 4 unseen LLMs $\times 15\; M_e$):}} \\
+\multicolumn{8}{@{}l}{\emph{Frozen-parameter zero-shot cross-model (\textup{\texttt{Train\_E8\_K1024\_N512}} $\{16,64,256\} \to$ 4 unseen LLMs $\times 15\; M_e$):}} \\
 T4 \texttt{FP32} ($\hat{M}_{\mathrm{tr}}{=}47$)   & 0.59 & 47 & 48 & \textbf{60/60} (100\%) & 0.00\% / 0.00\% / 0.00\% & $0.731\times$ & CI $[94.0, 100]\%$ (\texttt{Exp 4B}) \\
 A100 \texttt{FP32} ($\hat{M}_{\mathrm{tr}}{=}202$)& 0.53 & 120 & 64--128 & 48/60 (80.0\%) & 4.32\% / -- / 57.9\% & $\mathbf{1.042\times}$ & CI $[68.2, 88.2]\%$ (\texttt{Exp 4B}) \\
 H100 \texttt{FP32} ($\hat{M}_{\mathrm{tr}}{=}114$)& 0.58 & 55--57 & 64--96 & \textbf{54/60} (90.0\%) & 0.70\% / -- / 18.9\% & $0.732\times$ & CI $[79.9, 95.3]\%$ (\texttt{Exp 4B}) \\
@@ -290,7 +319,7 @@ where $\mathrm{dist}_B(a,b) \equiv \min((a{-}b)\bmod B,\, (b{-}a)\bmod B)$ and $
 \subsection{Unified Compiler Workflow and Comparison Against Modern Layout Systems}
 \label{sec:compiler}
 
-In \texttt{sim/hb\_compiler.py}, \texttt{compile\_workload(spec: WorkloadSpec, target: ZAPMTarget)} provides a single entry point unifying every tier of this paper before emitting \texttt{sim/generated\_hb\_kernels.cuh}. Table~\ref{tab:layout_systems} answers five key design questions comparing \texttt{hb\_compiler.py} against modern layout systems.
+In \texttt{sim/\allowbreak hb\_\allowbreak compiler.py}, \texttt{compile\_\allowbreak workload(spec: WorkloadSpec, target: ZAPMTarget)} provides a single entry point unifying every tier of this paper before emitting \texttt{sim/\allowbreak generated\_\allowbreak hb\_\allowbreak kernels.cuh}. Table~\ref{tab:layout_systems} answers five key design questions comparing \texttt{hb\_\allowbreak compiler.py} against modern layout systems.
 
 \begin{table}[t]
 \centering
@@ -324,7 +353,7 @@ Table~\ref{tab:theory_chain} traces each mathematical formulation directly to it
 
 \begin{table}[t]
 \centering
-\caption{Theory-to-Practice Chain Linking Each Formulation to \texttt{sim/hb\_compiler.py}, \texttt{sim/generated\_hb\_kernels.cuh}, and Evaluation.}
+\caption{Theory-to-Practice Chain Linking Each Formulation to \texttt{sim/\allowbreak hb\_\allowbreak compiler.py}, \texttt{sim/\allowbreak generated\_\allowbreak hb\_\allowbreak kernels.cuh}, and Evaluation.}
 \label{tab:theory_chain}
 \scriptsize
 \setlength{\tabcolsep}{1.8pt}
@@ -355,13 +384,14 @@ f(m,k) = \bigl((k \gg 2) \mathbin{\&} 7\bigr) \oplus \bigl((m \gg 5) \mathbin{\&
 \end{equation}
 simultaneously clearing \texttt{A\_stage} ($504{\to}0$ \texttt{st}) and Model~S/Q \texttt{A\_frag} ($33{\to}0$ \texttt{ld}) at $\omega{=}0\%$ while cutting SIMT GEMM \texttt{LOP3} count by $30\%$ ($56$ vs.\ $80$ dense $\mathbb{F}_2$).
 
-\paragraph{Sub-Beat Stage Rotation, Hopper \texttt{TMA} Probe, and Negative Full-Warp Finding.}
-On narrow $8$-bank (32~B) sub-beats ($R w_{\mathrm{slice}}{=}24 \le 32$, \texttt{Exp 1C}), $\delta_0{=}44 \equiv 12 \pmod{32}$ separates windows onto $\{0..7\}, \{12..19\}, \{24..31\}$, cutting H100 \texttt{ncu} conflicts $128/130{\to}0/0$ ($1.12\times$ A100, $1.15\times$ H100). On Hopper \texttt{TMA}+\texttt{wgmma}, \texttt{Exp 5c} verifies $128\text{ B}$ descriptor alignment (at $+384\text{ B}$ stage offset, \texttt{base\_offset=0} matches \texttt{cuBLAS} within $1.19{\times}10^{-7}$ vs.\ $1.30$ corruption when double-shifted). Crucially, however, \texttt{Exp 6A}/\texttt{6B} show that \textbf{dynamic per-stage phase rotation hurts full-warp GPU pipelines} ($-3.2\%$ to $-19.1\%$, raising \texttt{LOP3} count $56{\to}66$ in GEMM and $41{\to}95$ in FlashAttention), so \texttt{hb\_compiler.py} disables rotation whenever $R w_{\mathrm{slice}} > B$.
+\paragraph{Sub-Beat Stage Rotation, Hopper \textup{\texttt{TMA}} Probe, and Negative Full-Warp Finding.}
+On narrow $8$-bank (32~B) sub-beats ($R w_{\mathrm{slice}}{=}24 \le 32$, \texttt{Exp 1C}), $\delta_0{=}44 \equiv 12 \pmod{32}$ separates windows onto $\{0..7\}, \{12..19\}, \{24..31\}$, cutting H100 \texttt{ncu} conflicts $128/130{\to}0/0$ ($1.12\times$ A100, $1.15\times$ H100). On Hopper \texttt{TMA}+\texttt{wgmma}, \texttt{Exp 5c} verifies $128\text{ B}$ descriptor alignment (at $+384\text{ B}$ stage offset, \texttt{base\_\allowbreak offset=0} matches \texttt{cuBLAS} within $1.19{\times}10^{-7}$ vs.\ $1.30$ corruption when double-shifted). Crucially, however, \texttt{Exp 6A}/\texttt{6B} show that \textbf{dynamic per-stage phase rotation hurts full-warp GPU pipelines} ($-3.2\%$ to $-19.1\%$, raising \texttt{LOP3} count $56{\to}66$ in GEMM and $41{\to}95$ in FlashAttention), so \texttt{hb\_\allowbreak compiler.py} disables rotation whenever $R w_{\mathrm{slice}} > B$.
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig2_gpu_stages.pdf}
-  \caption{\evtrace\ + \evgpu\ \textbf{(a)} Exact SMEM wavefront serialization for $128\times 128\times 32$ \texttt{fp32} (\texttt{CuTe<3,2,3>} retains $8\times$ stage conflicts; \texttt{CuTe<3,2,7>} retains $2\times$ Model~S \texttt{LDS.32}; \texttt{MinGF2} hits $1.0\times$ with $30\%$ fewer \texttt{LOP3} than \texttt{DenseF2}). \textbf{(b)} \emph{Measured H100 (\texttt{sm\_90a}) silicon} \texttt{FP16} GEMM ($N{=}8192$): 2-WG \texttt{TMA+wgmma} \texttt{SWIZZLE\_128B} reaches \textbf{516.8~TFLOPS} ($3.99\times$ \texttt{NONE}), matching matched-tile \texttt{CUTLASS 3.x} ($502.1$~TF) vs.\ Coop \texttt{CUTLASS} ($574.1$~TF), \texttt{Triton} ($694.7$~TF), and \texttt{cuBLAS} ($751.7$~TF).}
+  \caption{\evtrace\ + \evgpu\ \textbf{(a)} Exact SMEM wavefront serialization for $128\times 128\times 32$ \texttt{fp32} (\texttt{CuTe<3,2,3>} retains $8\times$ stage conflicts; \texttt{CuTe<3,2,7>} retains $2\times$ Model~S \texttt{LDS.32}; \texttt{MinGF2} hits $1.0\times$ with $30\%$ fewer \texttt{LOP3} than \texttt{DenseF2}). \textbf{(b)} \emph{Measured H100 (\textup{\texttt{sm\_90a}}) silicon} \texttt{FP16} GEMM ($N{=}8192$): 2-WG \texttt{TMA+wgmma} \texttt{SWIZZLE\_\allowbreak 128B} reaches \textbf{516.8~TFLOPS} ($3.99\times$ \texttt{NONE}), matching matched-tile \texttt{CUTLASS 3.x} ($502.1$~TF) vs.\ Coop \texttt{CUTLASS} ($574.1$~TF), \texttt{Triton} ($694.7$~TF), and \texttt{cuBLAS} ($751.7$~TF).}
+  \Description{Two-panel figure comparing GPU shared memory swizzle bank conflicts and H100 FP16 Tensor Core GEMM throughput: MinGF2 achieves 1.0x serialization with 56 LOP3 instructions, and 2-warpgroup TMA+wgmma SWIZZLE_128B achieves 516.8 TFLOPS matching CUTLASS 128x128.}
   \label{fig:gpu_stages}
 \end{figure}
 
@@ -378,12 +408,13 @@ For PagedAttention~\cite{Kwon2023PagedAttention}, partitioning $K$ onto banks $\
 \subsection{\evgpu\ + \evproj\ Ragged MoE Dispatch}
 \label{sec:npu}
 
-For dynamic Mixture-of-Experts routing, non-affine gather indexing (\texttt{idx[m]}) triggers \texttt{NON\_AFFINE\_INDEX} in \texttt{hb\_compiler.py} and routes execution to Proposition~\ref{prop:m_crit}: run unpacked micro-tiles when $M_e < \hat{M}_{\mathrm{crit}}$, and hyperblocked tiles when $M_e \ge \hat{M}_{\mathrm{crit}}$, validated both physically inside an End-to-End Decoder+Top-2 Zipf MoE layer (\texttt{Exp 8}) and in silicon-driven EP64 collective replays (Figure~\ref{fig:npu_moe}).
+For dynamic Mixture-of-Experts routing, non-affine gather indexing (\texttt{idx[m]}) triggers \texttt{NON\_\allowbreak AFFINE\_\allowbreak INDEX} in \texttt{hb\_\allowbreak compiler.py} and routes execution to Proposition~\ref{prop:m_crit}: run unpacked micro-tiles when $M_e < \hat{M}_{\mathrm{crit}}$, and hyperblocked tiles when $M_e \ge \hat{M}_{\mathrm{crit}}$, validated both physically inside an End-to-End Decoder+Top-2 Zipf MoE layer (\texttt{Exp 8}) and in silicon-driven EP64 collective replays (Figure~\ref{fig:npu_moe}).
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig3_hbm_pim_llm.pdf}
   \caption{\evdram\ Cycle-accurate JEDEC \textbf{HBM2} \texttt{DRAMsim3} replay (\texttt{HBM2\_8Gb\_x128}, $1\text{ KB}$ row, $D{\in}\{2048,4096,8192\}$, $L{=}4096$; simulation model, not physical HBM3e/PIM hardware). \texttt{Row-Aligned Wave-BDL} matches raw \texttt{FR-FCFS} throughput ($89.4\%$--$89.8\%$), while \texttt{Coupled HT} halves row misses ($3.50\%{\to}1.94\%$), lifts \texttt{FIFO} by $+6.2$--$6.8\text{ pp}$, and reduces footprint allocation vs.\ $1{,}136\text{ B}$ Wave-BDL ($-9.9\%$).}
+  \Description{Cycle-accurate JEDEC HBM2 DRAMsim3 simulation comparison showing Coupled HT matching Wave-BDL under FR-FCFS, halving row misses, lifting FIFO bandwidth by 6.2 to 6.8 percentage points, and reducing allocation by 9.9 percent.}
   \label{fig:hbm_pim}
 \end{figure}
 
@@ -391,6 +422,7 @@ For dynamic Mixture-of-Experts routing, non-affine gather indexing (\texttt{idx[
   \centering
   \includegraphics[width=\textwidth]{figures/fig4_npu_moe_ragged.pdf}
   \caption{\evgpu\ \textbf{(a)} Measured H100 (\texttt{sm\_90a}) 24-point MoE kernel latency across $M_e{\in}[8,1024]$ (\texttt{Always-HB} $64{\times}64$ beats \texttt{Unpacked 64x64}, \texttt{Pack-Unsw}, and \texttt{Pad64} on $24/24$ shapes; $\hat{M}_{\mathrm{crit}}{=}291$ classifies $20/21$ held-out shapes at $0.02\%$ regret). \textbf{(b)} End-to-End Decoder+Top-2 Zipf MoE (\texttt{Exp 8}, A100 \& H100, $B_{\mathrm{tok}}{\in}[64,1024]$): $M_{\mathrm{crit}}$ hybrid gating achieves \textbf{1.65$\times$--2.34$\times$} (A100) and \textbf{1.76$\times$--1.96$\times$} (H100) vs.\ PyTorch eager and $0.95\times$--$1.09\times$ parity vs.\ grouped \texttt{Triton}.}
+  \Description{Two-panel plot of (a) measured H100 MoE kernel latency across expert batch sizes M_e from 8 to 1024 and (b) End-to-End Decoder plus Top-2 Zipf MoE latency on A100 and H100 showing M_crit hybrid gating beating PyTorch eager and matching grouped Triton.}
   \label{fig:npu_moe}
 \end{figure}
 
@@ -403,7 +435,7 @@ We evaluate across four strictly labeled tiers%
 \else
 ~(\url{https://github.com/sungdomo/Hyperblocking})%
 \fi
-: (1) \evgpu\ measured NVIDIA silicon (\texttt{T4 sm\_75}, $40$ SMs; \texttt{A100 PCIe sm\_80}, $108$ SMs; \texttt{H100 HBM3 sm\_90a}, $132$ SMs) alongside \texttt{CUTLASS 3.x}, autotuned \texttt{Triton}, \texttt{FlashAttention-2}/\texttt{cuDNN}, official \texttt{IST-DASLab/marlin}, \texttt{torch.\_weight\_int4pack\_mm}, \texttt{cuBLAS}, \texttt{cuobjdump}, and \texttt{ncu}; (2) \evdram\ 1-/8-channel JEDEC HBM2 replay in \texttt{DRAMsim3}~\cite{Li2020DRAMsim3}; (3) \evtrace\ exact algebraic/wavefront verification (\texttt{hb\_compiler.py --self-test}, \texttt{HOST\_SELF\_TEST}); and (4) \evproj\ mixed-radix NPU \texttt{SBUF} and HBM-PIM models.
+: (1)~\evgpu\ measured NVIDIA silicon (\texttt{T4 sm\_75}, $40$ SMs; \texttt{A100 PCIe sm\_80}, $108$ SMs; \texttt{H100 HBM3 sm\_90a}, $132$ SMs) versus \texttt{CUTLASS 3.x}, autotuned \texttt{Triton}, \texttt{FlashAttention-2}/\allowbreak\texttt{cuDNN}, official \texttt{IST-DASLab/\allowbreak marlin}, \texttt{torch.\_\allowbreak weight\_\allowbreak int4pack\_\allowbreak mm}, \texttt{cuBLAS}, \texttt{cuobjdump}, and \texttt{ncu}. (2)~\evdram\ 1-/8-channel JEDEC HBM2 replay in \texttt{DRAMsim3}~\cite{Li2020DRAMsim3}. (3)~\evtrace\ exact algebraic/wavefront verification (\texttt{hb\_compiler.py --self-test}, \texttt{HOST\_SELF\_TEST}). (4)~\evproj\ mixed-radix NPU \texttt{SBUF} and HBM-PIM models.
 
 \subsection{\evgpu\ + \evtrace\ + \evproj\ GPU SMEM and Mixed-Radix Scratchpad Contention}
 
@@ -566,7 +598,7 @@ Four boundaries delimit our claims: \textbf{(1) Warp-specialized clusters \& Bla
 \section{Conclusion}
 \label{sec:conclusion}
 
-\evgpu\ Framing hyperblocking around a single unified layout-synthesis pass (\texttt{sim/hb\_compiler.py}) resolves longstanding algebraic limitations and delivers validated conflict-free acceleration on partitioned GPU \texttt{SMEM}. Across T4, A100 PCIe, and H100 silicon, sparse joint $\mathbb{F}_2$ swizzles clear conflicts left by contiguous \texttt{CuTe} slices with $30\%$ fewer \texttt{LOP3} ops, propel Hopper 2-WG \texttt{TMA+wgmma} to parity with matched-tile \texttt{CUTLASS 3.x}, enable $1.88\times$ smaller convolution intermediates via compiler-emitted column HNF, accelerate end-to-end Decoder+MoE layers past PyTorch eager and to parity with grouped \texttt{Triton}, and transfer zero-shot across four unseen MoE models ($94.0\%$ accuracy, $1.00\%$ mean regret)---while rigorously documenting where full-warp cross-stage rotation hurts.
+\evgpu\ Framing hyperblocking around a single unified layout-synthesis pass (\texttt{sim/\allowbreak hb\_\allowbreak compiler.py}) resolves longstanding algebraic limitations and delivers validated conflict-free acceleration on partitioned GPU \texttt{SMEM}. Across T4, A100 PCIe, and H100 silicon, sparse joint $\mathbb{F}_2$ swizzles clear conflicts left by contiguous \texttt{CuTe} slices with $30\%$ fewer \texttt{LOP3} ops, propel Hopper 2-WG \texttt{TMA+wgmma} to parity with matched-tile \texttt{CUTLASS 3.x}, enable $1.88\times$ smaller convolution intermediates via compiler-emitted column HNF, accelerate end-to-end Decoder+MoE layers past PyTorch eager and to parity with grouped \texttt{Triton}, and transfer zero-shot across four unseen MoE models ($94.0\%$ accuracy, $1.00\%$ mean regret)---while rigorously documenting where full-warp cross-stage rotation hurts.
 
 \evdram\ + \evproj\ On unmeasured off-chip and mixed-radix tiers under the same compiler IR, JEDEC HBM2 simulation demonstrates that coupled $1\text{ KB}$ row capsules cut misses and capacity waste over \texttt{Row-Aligned Wave-BDL} while improving in-order \texttt{FIFO} throughput, and modular $\mathcal{L}_{\mathrm{mod}}$ eliminates odd-radix NPU scratchpad conflicts at zero capacity overhead. Integrating capsule co-location directly into warp-specialized Tensor-Core DMA loaders and modeling multi-piece wave inflections remain promising directions for future compiler back ends.
 
@@ -597,8 +629,8 @@ To maintain self-contained archival clarity without detracting from the primary 
 
 This appendix provides the granular measurements underlying Section~\ref{sec:calib} and Section~\ref{sec:silicon}.
 
-\paragraph{\evgpu\ Detailed Kernel \& Counter Notes (\texttt{Exp 1C}, \texttt{2}, \texttt{5}, \texttt{6C}, \texttt{7}).}
-On \texttt{Exp 1A} across T4/A100/H100, min-$\mathrm{nnz}$ $\mathbb{F}_2$ reduces transposed \texttt{A\_stage} cycles $3.42\times$--$3.59\times$ ($16.11{\to}4.49$ T4, $16.06{\to}4.70$ A100, $15.72{\to}4.42$ H100). On \texttt{Exp 1C} 128~B 3-stage sub-beats, $(3s)\bmod 8$ lifts A100 ($15.74{\to}14.11$ cyc, $1.12\times$) and H100 ($16.52{\to}14.41$ cyc, $1.15\times$). On Hopper \texttt{Exp 5a}, \texttt{UTMALDG SWIZZLE\_128B} holds producer cycles unchanged ($609.0\text{ cyc}$) while eliminating $119{\to}0$ \texttt{ncu} gather conflicts. On \texttt{Exp 2} \texttt{FP32} SIMT GEMM, equal-tiling \texttt{Pack+HB} wins at $N{=}1088$ ($9.42$ vs.\ $8.98/8.64\text{ TF}$ A100; $16.59$ vs.\ $15.41/15.98\text{ TF}$ H100), whereas at $N{=}8192$ \texttt{Pack-Unsw} leads ($40.01\text{ e2e}$ vs.\ $31.14\text{ TF}$ H100) because inner-loop XOR raises \texttt{LOP3} ops from $12$ to $58$. On \texttt{Exp 6A} ($N{=}4096$), \texttt{Swizzle 128B} eliminates $5{,}505{,}024{\to}0$ \texttt{ncu} \texttt{ld} conflicts and reduces L2 read sectors $2.31\times$ vs.\ \texttt{Pad72} ($655{,}112$ vs.\ $1{,}513{,}384$); on \texttt{Exp 6B}, \texttt{ld} conflicts drop $4{,}128{,}768{\to}0$ with $3.68\times$ fewer L2 read sectors ($209{,}528$ vs.\ $771{,}188$). On \texttt{Exp 7} HNF conv, H100 \texttt{ncu} confirms \texttt{hnf\_gf2} drops contraction DRAM reads by $31.6\%$ ($8.64$ vs.\ $12.63\text{ MB}$ \texttt{im2col\_gf2}) and \texttt{st} bank conflicts by $95.0\%$ vs.\ \texttt{direct\_unswizzled} ($92{,}650$ vs.\ $1{,}835{,}008$), while equal-$64{\times}64$ \texttt{Always-HB} beats \texttt{Pack-Unpad} $24/24$ on \texttt{Exp 4} ($1.00\times$--$1.22\times$ A100/H100) and \texttt{Exp 6C} \texttt{FP16} MoE ($2.81\times$--$3.59\times$ A100, $2.18\times$--$4.12\times$ H100).
+\paragraph{\evgpu\ Detailed Kernel \& Counter Notes (\textup{\texttt{Exp 1C}}, \textup{\texttt{2}}, \textup{\texttt{5}}, \textup{\texttt{6C}}, \textup{\texttt{7}}).}
+On \texttt{Exp 1A} across T4/A100/H100, min-$\mathrm{nnz}$ $\mathbb{F}_2$ reduces transposed \texttt{A\_stage} cycles $3.42\times$--$3.59\times$ ($16.11{\to}4.49$ T4, $16.06{\to}4.70$ A100, $15.72{\to}4.42$ H100). On \texttt{Exp 1C} 128~B 3-stage sub-beats, $(3s)\bmod 8$ lifts A100 ($15.74{\to}14.11$ cyc, $1.12\times$) and H100 ($16.52{\to}14.41$ cyc, $1.15\times$). On Hopper \texttt{Exp 5a}, \texttt{UTMALDG} \texttt{SWIZZLE\_\allowbreak 128B} holds producer cycles unchanged ($609.0\text{ cyc}$) while eliminating $119{\to}0$ \texttt{ncu} gather conflicts. On \texttt{Exp 2} \texttt{FP32} SIMT GEMM, equal-tiling \texttt{Pack+HB} wins at $N{=}1088$ ($9.42$ vs.\ $8.98/8.64\text{ TF}$ A100; $16.59$ vs.\ $15.41/15.98\text{ TF}$ H100), whereas at $N{=}8192$ \texttt{Pack-Unsw} leads ($40.01\text{ e2e}$ vs.\ $31.14\text{ TF}$ H100) because inner-loop XOR raises \texttt{LOP3} ops from $12$ to $58$. On \texttt{Exp 6A} ($N{=}4096$), \texttt{Swizzle 128B} eliminates $5{,}505{,}024{\to}0$ \texttt{ncu} \texttt{ld} conflicts and reduces L2 read sectors $2.31\times$ vs.\ \texttt{Pad72} ($655{,}112$ vs.\ $1{,}513{,}384$); on \texttt{Exp 6B}, \texttt{ld} conflicts drop $4{,}128{,}768{\to}0$ with $3.68\times$ fewer L2 read sectors ($209{,}528$ vs.\ $771{,}188$). On \texttt{Exp 7} HNF conv, H100 \texttt{ncu} confirms \texttt{hnf\_gf2} drops contraction DRAM reads by $31.6\%$ ($8.64$ vs.\ $12.63\text{ MB}$ \texttt{im2col\_\allowbreak gf2}) and \texttt{st} bank conflicts by $95.0\%$ vs.\ \texttt{direct\_\allowbreak unswizzled} ($92{,}650$ vs.\ $1{,}835{,}008$), while equal-$64{\times}64$ \texttt{Always-HB} beats \texttt{Pack-Unpad} $24/24$ on \texttt{Exp 4} ($1.00\times$--$1.22\times$ A100/H100) and \texttt{Exp 6C} \texttt{FP16} MoE ($2.81\times$--$3.59\times$ A100, $2.18\times$--$4.12\times$ H100).
 
 \begin{table}[t]
 \centering
@@ -673,14 +705,12 @@ Wave-Striped BDL + 16-Bank   & \texttt{FIFO} / \texttt{FR-FCFS} & 379,073 / 294,
 
 \ifanonymous
 \else
-\begin{ack}
+\begin{acks}
 Research development, algebraic modeling, \texttt{DRAMsim3} and CUDA benchmark implementation, compiler automation, and manuscript writing were heavily assisted by Antigravity, an agentic AI assistant developed by Google DeepMind. All quantitative claims were verified through deterministic suites in \texttt{sim/}: Python compiler tests (\texttt{hb\_compiler.py --self-test}), 12 C++17 host invariant checks (\texttt{HOST\_SELF\_TEST}), \texttt{DRAMsim3} trace checks, FP32/FP16 parity checks against \texttt{cuBLAS}, PyTorch, \texttt{CUTLASS 3.x}, \texttt{Triton}, \texttt{FA-2}, and \texttt{IST-DASLab/marlin}, plus \texttt{cuobjdump} and \texttt{ncu} counters. The author takes full responsibility for all contents of this paper.
-\end{ack}
+\end{acks}
 \fi
 
-{\small
-\bibliographystyle{plain}
+\bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
-}
 
 \end{document}

@@ -1,378 +1,716 @@
-\begin{thebibliography}{10}
+%%% -*-BibTeX-*-
+%%% Do NOT edit. File created by BibTeX with style
+%%% ACM-Reference-Format-Journals [18-Jan-2012].
 
-\bibitem{Bandishti2012Diamond}
-Vinay Bandishti, Irshad Pananilath, and Uday Bondhugula.
-\newblock Tiling stencil computations to maximize parallelism.
-\newblock In {\em Proceedings of the International Conference for High
-  Performance Computing, Networking, Storage and Analysis (SC)}, pages
-  40:1--40:11, 2012.
-\newblock \bibdoi{10.1109/SC.2012.107}.
+\begin{thebibliography}{48}
 
-\bibitem{Bilmes1997PHiPAC}
-Jeff Bilmes, Krste Asanovi\'{c}, Chee-Whye Chin, and Jim Demmel.
-\newblock Optimizing matrix multiply using {PHiPAC}: A portable,
-  high-performance, {ANSI C} coding methodology.
-\newblock In {\em Proceedings of the 11th International Conference on
-  Supercomputing (ICS)}, pages 340--347, 1997.
-\newblock \bibdoi{10.1145/263580.263662}.
+%%% ====================================================================
+%%% NOTE TO THE USER: you can override these defaults by providing
+%%% customized versions of any of these macros before the \bibliography
+%%% command.  Each of them MUST provide its own final punctuation,
+%%% except for \shownote{} and \showURL{}.  The latter does
+%%% not use final punctuation, in order to avoid confusing it with
+%%% the Web address.
+%%%
+%%% To suppress output of a particular field, define its macro to expand
+%%% to an empty string, or better, \unskip, like this:
+%%%
+%%% \newcommand{\showURL}[1]{\unskip}   % LaTeX syntax
+%%%
+%%% \def \showURL #1{\unskip}           % plain TeX syntax
+%%%
+%%% ====================================================================
 
-\bibitem{Bondhugula2020MLIR}
-Uday Bondhugula.
-\newblock High performance code generation in {MLIR}: An early case study with
-  {GEMM}.
-\newblock {\em arXiv preprint arXiv:2003.00532}, 2020.
-\newblock \bibdoi{10.48550/arXiv.2003.00532}.
+\ifx \showCODEN    \undefined \def \showCODEN     #1{\unskip}     \fi
+\ifx \showISBNx    \undefined \def \showISBNx     #1{\unskip}     \fi
+\ifx \showISBNxiii \undefined \def \showISBNxiii  #1{\unskip}     \fi
+\ifx \showISSN     \undefined \def \showISSN      #1{\unskip}     \fi
+\ifx \showLCCN     \undefined \def \showLCCN      #1{\unskip}     \fi
+\ifx \shownote     \undefined \def \shownote      #1{#1}          \fi
+\ifx \showarticletitle \undefined \def \showarticletitle #1{#1}   \fi
+\ifx \showURL      \undefined \def \showURL       {\relax}        \fi
+% The following commands are used for tagged output and should be
+% invisible to TeX
+\providecommand\bibfield[2]{#2}
+\providecommand\bibinfo[2]{#2}
+\providecommand\natexlab[1]{#1}
+\providecommand\showeprint[2][]{arXiv:#2}
+\makeatletter
+\@ifundefined{NAT@parse@date}{}{\let\NAT@parse@date@orig\NAT@parse@date}
+\@ifundefined{NAT@parse@date}{}{\def\NAT@parse@date#1#2#3#4#5#6@@{\NAT@parse@date@orig#1#2#3#4#5#6@@\def\NAT@tempyear{0000}\def\NAT@tempexlab{{?}}\ifx\NAT@year\NAT@tempyear\ifx\NAT@exlab\NAT@tempexlab\def\NAT@date{[n.\,d.]}\else\edef\NAT@date{[n.\,d.]\NAT@exlab}\fi\fi}}
+\makeatother
 
-\bibitem{Bondhugula2008PLUTO}
-Uday Bondhugula, Albert Hartono, J.~Ramanujam, and P.~Sadayappan.
-\newblock A practical automatic polyhedral parallelizer and locality optimizer.
-\newblock In {\em Proceedings of the ACM SIGPLAN Conference on Programming
-  Language Design and Implementation (PLDI)}, pages 101--113, 2008.
-\newblock \bibdoi{10.1145/1375581.1375595}.
+\bibitem[Bandishti et~al\mbox{.}(2012)]%
+        {Bandishti2012Diamond}
+\bibfield{author}{\bibinfo{person}{Vinay Bandishti}, \bibinfo{person}{Irshad
+  Pananilath}, {and} \bibinfo{person}{Uday Bondhugula}.}
+  \bibinfo{year}{2012}\natexlab{}.
+\newblock \showarticletitle{Tiling Stencil Computations to Maximize
+  Parallelism}. In \bibinfo{booktitle}{\emph{Proceedings of the International
+  Conference for High Performance Computing, Networking, Storage and Analysis
+  (SC)}}. \bibinfo{pages}{40:1--40:11}.
+\newblock
+\href{https://doi.org/10.1109/SC.2012.107}{doi:\nolinkurl{10.1109/SC.2012.107}}
 
-\bibitem{Bose2026TMA}
-Christin~David Bose, Cesar~Avalos Baddouh, Junrui Pan, and Timothy~G. Rogers.
-\newblock When and why to use {TMA}: A workload-grounded characterization of
-  tensor memory acceleration on {NVIDIA} {Hopper} {GPUs}.
-\newblock {\em arXiv preprint arXiv:2610.34907}, 2026.
-\newblock \bibdoi{10.48550/arXiv.2610.34907}.
 
-\bibitem{Chatterjee1999}
-Siddhartha Chatterjee, Vibhor~V. Jain, Alvin~R. Lebeck, Shyam Mundhra, and
-  Mithuna Thottethodi.
-\newblock Nonlinear array layouts for hierarchical memory systems.
-\newblock In {\em Proceedings of the 13th International Conference on
-  Supercomputing (ICS)}, pages 444--453, 1999.
-\newblock \bibdoi{10.1145/305138.305231}.
+\bibitem[Bilmes et~al\mbox{.}(1997)]%
+        {Bilmes1997PHiPAC}
+\bibfield{author}{\bibinfo{person}{Jeff Bilmes}, \bibinfo{person}{Krste
+  Asanovi\'{c}}, \bibinfo{person}{Chee-Whye Chin}, {and} \bibinfo{person}{Jim
+  Demmel}.} \bibinfo{year}{1997}\natexlab{}.
+\newblock \showarticletitle{Optimizing Matrix Multiply Using {PHiPAC}: A
+  Portable, High-Performance, {ANSI C} Coding Methodology}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the 11th International Conference on
+  Supercomputing (ICS)}}. \bibinfo{pages}{340--347}.
+\newblock
+\href{https://doi.org/10.1145/263580.263662}{doi:\nolinkurl{10.1145/263580.263662}}
 
-\bibitem{Chen2018TVM}
-Tianqi Chen, Thierry Moreau, Ziheng Jiang, Lianmin Zheng, Eddie Yan, Meghan
-  Cowan, Haichen Shen, Leyuan Wang, Yuwei Hu, Luis Ceze, Carlos Guestrin, and
-  Arvind Krishnamurthy.
-\newblock {TVM}: An automated end-to-end optimizing compiler for deep learning.
-\newblock In {\em Proceedings of the 13th USENIX Symposium on Operating Systems
-  Design and Implementation (OSDI)}, pages 578--594, 2018.
-\newblock \url{https://www.usenix.org/conference/osdi18/presentation/chen};
-  preprint \bibdoi{10.48550/arXiv.1802.04799}.
 
-\bibitem{ColemanMcKinley1995}
-Stephanie Coleman and Kathryn~S. McKinley.
-\newblock Tile size selection using cache organization and data layout.
-\newblock In {\em Proceedings of the ACM SIGPLAN Conference on Programming
-  Language Design and Implementation (PLDI)}, pages 279--290, 1995.
-\newblock \bibdoi{10.1145/207110.207162}.
+\bibitem[Bondhugula(2020)]%
+        {Bondhugula2020MLIR}
+\bibfield{author}{\bibinfo{person}{Uday Bondhugula}.}
+  \bibinfo{year}{2020}\natexlab{}.
+\newblock \showarticletitle{High Performance Code Generation in {MLIR}: An
+  Early Case Study with {GEMM}}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2003.00532}}
+  (\bibinfo{year}{2020}).
+\newblock
+\href{https://doi.org/10.48550/arXiv.2003.00532}{doi:\nolinkurl{10.48550/arXiv.2003.00532}}
 
-\bibitem{Cui2026MoEOverlap}
-Minyu Cui, Anna Wingkvist, and Morgan Ericsson.
-\newblock Fine-grained computation-communication overlap via tile-level
-  signaling and scheduling for mixture-of-experts.
-\newblock In {\em Proceedings of the 55th International Conference on Parallel
-  Processing (ICPP)}, 2026.
-\newblock \bibdoi{10.1145/3832810.3832907}.
 
-\bibitem{Dai2024DeepSeekMoE}
-Damai Dai, Chengqi Deng, Chenggang Zhao, R.~X. Xu, Huazuo Gao, Deli Chen,
-  Jiashi Li, Wangding Zeng, Xingkai Yu, Y.~Wu, Zhenda Xie, Y.~K. Li, Panpan
-  Huang, Fuli Luo, Chong Ruan, and Zhifang Sui.
-\newblock {DeepSeekMoE}: Towards ultimate expert specialization in
-  mixture-of-experts language models.
-\newblock In {\em Proceedings of the Association for Computational Linguistics
-  (ACL)}, 2024.
-\newblock arXiv:2401.06066; \bibdoi{10.48550/arXiv.2401.06066}.
+\bibitem[Bondhugula et~al\mbox{.}(2008)]%
+        {Bondhugula2008PLUTO}
+\bibfield{author}{\bibinfo{person}{Uday Bondhugula}, \bibinfo{person}{Albert
+  Hartono}, \bibinfo{person}{J. Ramanujam}, {and} \bibinfo{person}{P.
+  Sadayappan}.} \bibinfo{year}{2008}\natexlab{}.
+\newblock \showarticletitle{A Practical Automatic Polyhedral Parallelizer and
+  Locality Optimizer}. In \bibinfo{booktitle}{\emph{Proceedings of the ACM
+  SIGPLAN Conference on Programming Language Design and Implementation
+  (PLDI)}}. \bibinfo{pages}{101--113}.
+\newblock
+\href{https://doi.org/10.1145/1375581.1375595}{doi:\nolinkurl{10.1145/1375581.1375595}}
 
-\bibitem{Dao2024FlashAttention2}
-Tri Dao.
-\newblock {FlashAttention-2}: Faster attention with better parallelism and work
-  partitioning.
-\newblock In {\em International Conference on Learning Representations (ICLR)},
-  2024.
-\newblock arXiv:2307.08691; \bibdoi{10.48550/arXiv.2307.08691}.
 
-\bibitem{DarteSchreiberVillard2005}
-Alain Darte, Robert Schreiber, and Gilles Villard.
-\newblock Lattice-based memory allocation.
-\newblock {\em IEEE Transactions on Computers}, 54(10):1242--1257, 2005.
-\newblock \bibdoi{10.1109/TC.2005.195}.
+\bibitem[Bose et~al\mbox{.}(2026)]%
+        {Bose2026TMA}
+\bibfield{author}{\bibinfo{person}{Christin~David Bose},
+  \bibinfo{person}{Cesar~Avalos Baddouh}, \bibinfo{person}{Junrui Pan}, {and}
+  \bibinfo{person}{Timothy~G. Rogers}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{When and Why to Use {TMA}: A Workload-Grounded
+  Characterization of Tensor Memory Acceleration on {NVIDIA} {Hopper} {GPUs}}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2610.34907}}
+  (\bibinfo{year}{2026}).
+\newblock
+\href{https://doi.org/10.48550/arXiv.2610.34907}{doi:\nolinkurl{10.48550/arXiv.2610.34907}}
 
-\bibitem{Esseghir1993}
-Karim Esseghir.
-\newblock Improving data locality for caches.
-\newblock Master's thesis, Department of Computer Science, Rice University,
-  1993.
-\newblock Handle: \url{https://hdl.handle.net/1911/17049}.
 
-\bibitem{Frantar2025Marlin}
-Elias Frantar, Roberto~L. Castro, Jiale Chen, Torsten Hoefler, and Dan
-  Alistarh.
-\newblock {MARLIN}: Mixed-precision auto-regressive parallel inference on large
-  language models.
-\newblock In {\em Proceedings of the 30th ACM SIGPLAN Annual Symposium on
-  Principles and Practice of Parallel Programming (PPoPP)}, pages 239--251,
-  2025.
-\newblock \bibdoi{10.1145/3710848.3710871}.
+\bibitem[Chatterjee et~al\mbox{.}(1999)]%
+        {Chatterjee1999}
+\bibfield{author}{\bibinfo{person}{Siddhartha Chatterjee},
+  \bibinfo{person}{Vibhor~V. Jain}, \bibinfo{person}{Alvin~R. Lebeck},
+  \bibinfo{person}{Shyam Mundhra}, {and} \bibinfo{person}{Mithuna
+  Thottethodi}.} \bibinfo{year}{1999}\natexlab{}.
+\newblock \showarticletitle{Nonlinear Array Layouts for Hierarchical Memory
+  Systems}. In \bibinfo{booktitle}{\emph{Proceedings of the 13th International
+  Conference on Supercomputing (ICS)}}. \bibinfo{pages}{444--453}.
+\newblock
+\href{https://doi.org/10.1145/305138.305231}{doi:\nolinkurl{10.1145/305138.305231}}
 
-\bibitem{Gale2023MegaBlocks}
-Trevor Gale, Deepak Narayanan, Cliff Young, and Matei Zaharia.
-\newblock {MegaBlocks}: Efficient sparse training with mixture-of-experts.
-\newblock In {\em Proceedings of Machine Learning and Systems (MLSys)}, 2023.
-\newblock arXiv:2211.15841; \bibdoi{10.48550/arXiv.2211.15841}.
 
-\bibitem{Gareev2018PolyhedralGEMM}
-Roman Gareev, Tobias Grosser, and Michael Kruse.
-\newblock High-performance generalized tensor operations: A polyhedral
-  approach.
-\newblock {\em ACM Transactions on Architecture and Code Optimization},
-  15(3):34:1--34:27, 2018.
-\newblock \bibdoi{10.1145/3235029}.
+\bibitem[Chen et~al\mbox{.}(2018)]%
+        {Chen2018TVM}
+\bibfield{author}{\bibinfo{person}{Tianqi Chen}, \bibinfo{person}{Thierry
+  Moreau}, \bibinfo{person}{Ziheng Jiang}, \bibinfo{person}{Lianmin Zheng},
+  \bibinfo{person}{Eddie Yan}, \bibinfo{person}{Meghan Cowan},
+  \bibinfo{person}{Haichen Shen}, \bibinfo{person}{Leyuan Wang},
+  \bibinfo{person}{Yuwei Hu}, \bibinfo{person}{Luis Ceze},
+  \bibinfo{person}{Carlos Guestrin}, {and} \bibinfo{person}{Arvind
+  Krishnamurthy}.} \bibinfo{year}{2018}\natexlab{}.
+\newblock \showarticletitle{{TVM}: An Automated End-to-End Optimizing Compiler
+  for Deep Learning}. In \bibinfo{booktitle}{\emph{Proceedings of the 13th
+  USENIX Symposium on Operating Systems Design and Implementation (OSDI)}}.
+  \bibinfo{pages}{578--594}.
+\newblock
+\href{https://doi.org/10.48550/arXiv.1802.04799}{doi:\nolinkurl{10.48550/arXiv.1802.04799}}
+\newblock
+\shownote{arXiv:1802.04799}.
 
-\bibitem{GotoVanDeGeijn2008}
-Kazushige Goto and Robert~A. van~de Geijn.
-\newblock Anatomy of high-performance matrix multiplication.
-\newblock {\em ACM Transactions on Mathematical Software}, 34(3):12:1--12:25,
-  2008.
-\newblock \bibdoi{10.1145/1356052.1356053}.
 
-\bibitem{Horga2022BankConflicts}
-Adrian Horga, Ahmed Rezine, Sudipta Chattopadhyay, Petru Eles, and Zebo Peng.
-\newblock Symbolic identification of shared memory based bank conflicts for
-  {GPUs}.
-\newblock {\em Journal of Systems Architecture}, 127:102518, 2022.
-\newblock \bibdoi{10.1016/j.sysarc.2022.102518}.
+\bibitem[Coleman and McKinley(1995)]%
+        {ColemanMcKinley1995}
+\bibfield{author}{\bibinfo{person}{Stephanie Coleman} {and}
+  \bibinfo{person}{Kathryn~S. McKinley}.} \bibinfo{year}{1995}\natexlab{}.
+\newblock \showarticletitle{Tile Size Selection Using Cache Organization and
+  Data Layout}. In \bibinfo{booktitle}{\emph{Proceedings of the ACM SIGPLAN
+  Conference on Programming Language Design and Implementation (PLDI)}}.
+  \bibinfo{pages}{279--290}.
+\newblock
+\href{https://doi.org/10.1145/207110.207162}{doi:\nolinkurl{10.1145/207110.207162}}
 
-\bibitem{Jiang2024Mixtral}
-Albert~Q. Jiang, Alexandre Sablayrolles, Antoine Roux, Arthur Mensch, Blanche
-  Savary, Chris Bamford, Devendra~Singh Chaplot, Diego de~las Casas, Emma~Bou
-  Hanna, Florian Bressand, et~al.
-\newblock Mixtral of experts.
-\newblock {\em arXiv preprint arXiv:2401.04088}, 2024.
-\newblock \bibdoi{10.48550/arXiv.2401.04088}.
 
-\bibitem{Jung2026RHPlus}
-Yongchan Jung, Shafayat~Mowla Anik, Byeong~Kil Lee, and Jeeho Ryoo.
-\newblock {RH+}: Row-hit-optimized scheduling for {PIM}-based {LLM} inference.
-\newblock {\em arXiv preprint arXiv:2606.05511}, 2026.
-\newblock \bibdoi{10.48550/arXiv.2606.05511}.
+\bibitem[Cui et~al\mbox{.}(2026)]%
+        {Cui2026MoEOverlap}
+\bibfield{author}{\bibinfo{person}{Minyu Cui}, \bibinfo{person}{Anna
+  Wingkvist}, {and} \bibinfo{person}{Morgan Ericsson}.}
+  \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{Fine-grained Computation-Communication Overlap via
+  Tile-level Signaling and Scheduling for Mixture-of-Experts}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the 55th International Conference on
+  Parallel Processing (ICPP)}}.
+\newblock
+\href{https://doi.org/10.1145/3832810.3832907}{doi:\nolinkurl{10.1145/3832810.3832907}}
 
-\bibitem{Kim2026PATTON}
-Hangyeol Kim, Sanghyun Lee, Teokkyu Suh, and Joo-Young Kim.
-\newblock {PATTON}: Enabling commodity {PIM} for production {LLM} serving.
-\newblock {\em arXiv preprint arXiv:2609.11392}, 2026.
-\newblock \bibdoi{10.48550/arXiv.2609.11392}.
 
-\bibitem{Krishnamoorthy2007}
-Sriram Krishnamoorthy, Muthu Baskaran, Uday Bondhugula, J.~Ramanujam, Atanas
-  Rountev, and P.~Sadayappan.
-\newblock Effective automatic parallelization of stencil computations.
-\newblock In {\em Proceedings of the ACM SIGPLAN Conference on Programming
-  Language Design and Implementation (PLDI)}, pages 235--244, 2007.
-\newblock \bibdoi{10.1145/1250734.1250761}.
+\bibitem[Dai et~al\mbox{.}(2024)]%
+        {Dai2024DeepSeekMoE}
+\bibfield{author}{\bibinfo{person}{Damai Dai}, \bibinfo{person}{Chengqi Deng},
+  \bibinfo{person}{Chenggang Zhao}, \bibinfo{person}{R.~X. Xu},
+  \bibinfo{person}{Huazuo Gao}, \bibinfo{person}{Deli Chen},
+  \bibinfo{person}{Jiashi Li}, \bibinfo{person}{Wangding Zeng},
+  \bibinfo{person}{Xingkai Yu}, \bibinfo{person}{Y. Wu},
+  \bibinfo{person}{Zhenda Xie}, \bibinfo{person}{Y.~K. Li},
+  \bibinfo{person}{Panpan Huang}, \bibinfo{person}{Fuli Luo},
+  \bibinfo{person}{Chong Ruan}, {and} \bibinfo{person}{Zhifang Sui}.}
+  \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{DeepSeekMoE}: Towards Ultimate Expert
+  Specialization in Mixture-of-Experts Language Models}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the Association for Computational
+  Linguistics (ACL)}}.
+\newblock
+\href{https://doi.org/10.48550/arXiv.2401.06066}{doi:\nolinkurl{10.48550/arXiv.2401.06066}}
+\newblock
+\shownote{arXiv:2401.06066}.
 
-\bibitem{Kwon2023PagedAttention}
-Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody~Hao Yu,
-  Joseph~E. Gonzalez, Hao Zhang, and Ion Stoica.
-\newblock Efficient memory management for large language model serving with
-  {PagedAttention}.
-\newblock In {\em Proceedings of the 29th Symposium on Operating Systems
-  Principles (SOSP)}, pages 611--626, 2023.
-\newblock \bibdoi{10.1145/3600006.3613165}.
 
-\bibitem{Kwon2021FIMDRAM}
-Young-Cheon Kwon, Suk~Han Lee, Jaehoon Lee, Sang-Hyuk Kwon, Je~Min Ryu,
-  Jong-Pil Son, O~Seongil, Hak-Soo Yu, Haesuk Lee, Soo~Young Kim, Youngmin Cho,
-  Jin~Guk Kim, Jongyoon Choi, Hyun-Sung Shin, Jin Kim, BengSeng Phuah,
-  HyoungMin Kim, Myeong~Jun Song, Ahn Choi, Daeyoung Kim, SooYoung Kim,
-  Eun-Bong Kim, David Wang, Shinhaeng Kang, Yuhwan Ro, Seungwoo Seo, Jinsu
-  Song, Jaeyoun Youn, Kyomin Sohn, and Nam~Sung Kim.
-\newblock A {20nm} {6GB} function-in-memory {DRAM}, based on {HBM2} with a
-  {1.2TFLOPS} programmable computing unit using bank-level parallelism, for
-  machine learning applications.
-\newblock In {\em IEEE International Solid-State Circuits Conference (ISSCC)},
-  pages 350--352, 2021.
-\newblock \bibdoi{10.1109/ISSCC42613.2021.9365862}.
+\bibitem[Dao(2024)]%
+        {Dao2024FlashAttention2}
+\bibfield{author}{\bibinfo{person}{Tri Dao}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{FlashAttention-2}: Faster Attention with Better
+  Parallelism and Work Partitioning}. In
+  \bibinfo{booktitle}{\emph{International Conference on Learning
+  Representations (ICLR)}}.
+\newblock
+\href{https://doi.org/10.48550/arXiv.2307.08691}{doi:\nolinkurl{10.48550/arXiv.2307.08691}}
+\newblock
+\shownote{arXiv:2307.08691}.
 
-\bibitem{LamRothbergWolf1991}
-Monica~S. Lam, Edward~E. Rothberg, and Michael~E. Wolf.
-\newblock The cache performance and optimizations of blocked algorithms.
-\newblock In {\em Proceedings of the Fourth International Conference on
-  Architectural Support for Programming Languages and Operating Systems
-  (ASPLOS)}, pages 63--74, 1991.
-\newblock \bibdoi{10.1145/106972.106981}.
 
-\bibitem{LefebvreFeautrier1998}
-Vincent Lefebvre and Paul Feautrier.
-\newblock Automatic storage management for parallel programs.
-\newblock {\em Parallel Computing}, 24(3--4):649--671, 1998.
-\newblock \bibdoi{10.1016/S0167-8191(98)00029-5}.
+\bibitem[Darte et~al\mbox{.}(2005)]%
+        {DarteSchreiberVillard2005}
+\bibfield{author}{\bibinfo{person}{Alain Darte}, \bibinfo{person}{Robert
+  Schreiber}, {and} \bibinfo{person}{Gilles Villard}.}
+  \bibinfo{year}{2005}\natexlab{}.
+\newblock \showarticletitle{Lattice-Based Memory Allocation}.
+\newblock \bibinfo{journal}{\emph{IEEE Trans. Comput.}} \bibinfo{volume}{54},
+  \bibinfo{number}{10} (\bibinfo{year}{2005}), \bibinfo{pages}{1242--1257}.
+\newblock
+\href{https://doi.org/10.1109/TC.2005.195}{doi:\nolinkurl{10.1109/TC.2005.195}}
 
-\bibitem{Li2020DRAMsim3}
-Shang Li, Zhiyuan Yang, Dhiraj Reddy, Ankur Srivastava, and Bruce Jacob.
-\newblock {DRAMsim3}: A cycle-accurate, thermal-capable {DRAM} simulator.
-\newblock {\em IEEE Computer Architecture Letters}, 19(2):106--109, 2020.
-\newblock \bibdoi{10.1109/LCA.2020.2973991}.
 
-\bibitem{LiPingali1993}
-Wei Li and Keshav Pingali.
-\newblock Access normalization: Loop restructuring for {NUMA} computers.
-\newblock {\em ACM Transactions on Computer Systems}, 11(4):353--375, 1993.
-\newblock \bibdoi{10.1145/161568.161599}.
+\bibitem[Esseghir(1993)]%
+        {Esseghir1993}
+\bibfield{author}{\bibinfo{person}{Karim Esseghir}.}
+  \bibinfo{year}{1993}\natexlab{}.
+\newblock \emph{\bibinfo{title}{Improving Data Locality for Caches}}.
+\newblock \bibinfo{thesistype}{Master's\ thesis}. \bibinfo{school}{Department
+  of Computer Science, Rice University}.
+\newblock
+\urldef\tempurl%
+\url{https://hdl.handle.net/1911/17049}
+\showURL{%
+\tempurl}
 
-\bibitem{Mo2026TileSight}
-Zhiwen Mo, Yu~Cheng, Lei Wang, Zhengju Tang, Lei Xu, Guoyu Li, Yuqi Dong,
-  Lingxiao Ma, Yuqing Xia, Jilong Xue, Fan Yang, Luo Mai, Zhi Yang, Wayne Luk,
-  and Hongxiang Fan.
-\newblock {TileSight}: A first-principles tile-centric analytical {GPU}
-  performance model from cores to clusters.
-\newblock {\em arXiv preprint arXiv:2607.22432}, 2026.
-\newblock \bibdoi{10.48550/arXiv.2607.22432}.
 
-\bibitem{MoonSaavedra1998}
-Sungdo Moon and Rafael~H. Saavedra.
-\newblock Hyperblocking: A data reorganization method to eliminate cache
-  conflicts in tiled loop nests.
-\newblock Technical Report USC--CS--98--671, Computer Science Department,
-  University of Southern California, Los Angeles, CA, 1998.
+\bibitem[Frantar et~al\mbox{.}(2025)]%
+        {Frantar2025Marlin}
+\bibfield{author}{\bibinfo{person}{Elias Frantar}, \bibinfo{person}{Roberto~L.
+  Castro}, \bibinfo{person}{Jiale Chen}, \bibinfo{person}{Torsten Hoefler},
+  {and} \bibinfo{person}{Dan Alistarh}.} \bibinfo{year}{2025}\natexlab{}.
+\newblock \showarticletitle{{MARLIN}: Mixed-Precision Auto-Regressive Parallel
+  Inference on Large Language Models}. In \bibinfo{booktitle}{\emph{Proceedings
+  of the 30th ACM SIGPLAN Annual Symposium on Principles and Practice of
+  Parallel Programming (PPoPP)}}. \bibinfo{pages}{239--251}.
+\newblock
+\href{https://doi.org/10.1145/3710848.3710871}{doi:\nolinkurl{10.1145/3710848.3710871}}
 
-\bibitem{Mullin2026MachineShape}
-Lenore~M. Mullin.
-\newblock Machine shape and hierarchical blocking: A mathematics of arrays
-  formalization, with an open problem in hierarchical shape occupancy.
-\newblock {\em arXiv preprint arXiv:2608.10119}, 2026.
-\newblock \bibdoi{10.48550/arXiv.2608.10119}.
 
-\bibitem{Park2024AttAcc}
-Jaehyun Park, Jaewan Choi, Kwanhee Kyung, Michael~Jaemin Kim, Yongsuk Kwon,
-  Nam~Sung Kim, and Jung~Ho Ahn.
-\newblock {AttAcc!} unleashing the power of {PIM} for batched transformer-based
-  generative model inference.
-\newblock In {\em Proceedings of the 29th ACM International Conference on
-  Architectural Support for Programming Languages and Operating Systems
-  (ASPLOS)}, pages 103--119, 2024.
-\newblock \bibdoi{10.1145/3620665.3640422}.
+\bibitem[Gale et~al\mbox{.}(2023)]%
+        {Gale2023MegaBlocks}
+\bibfield{author}{\bibinfo{person}{Trevor Gale}, \bibinfo{person}{Deepak
+  Narayanan}, \bibinfo{person}{Cliff Young}, {and} \bibinfo{person}{Matei
+  Zaharia}.} \bibinfo{year}{2023}\natexlab{}.
+\newblock \showarticletitle{{MegaBlocks}: Efficient Sparse Training with
+  Mixture-of-Experts}. In \bibinfo{booktitle}{\emph{Proceedings of Machine
+  Learning and Systems (MLSys)}}.
+\newblock
+\href{https://doi.org/10.48550/arXiv.2211.15841}{doi:\nolinkurl{10.48550/arXiv.2211.15841}}
+\newblock
+\shownote{arXiv:2211.15841}.
 
-\bibitem{ParkHongPrasanna2003}
-Neungsoo Park, Bo~Hong, and Viktor~K. Prasanna.
-\newblock Tiling, block data layout, and memory hierarchy performance.
-\newblock {\em IEEE Transactions on Parallel and Distributed Systems},
-  14(7):640--654, 2003.
-\newblock \bibdoi{10.1109/TPDS.2003.1214317}.
 
-\bibitem{RiveraTseng1998}
-Gabriel Rivera and Chau-Wen Tseng.
-\newblock Data transformations for eliminating conflict misses.
-\newblock In {\em Proceedings of the ACM SIGPLAN Conference on Programming
-  Language Design and Implementation (PLDI)}, pages 38--49, 1998.
-\newblock \bibdoi{10.1145/277650.277661}.
+\bibitem[Gareev et~al\mbox{.}(2018)]%
+        {Gareev2018PolyhedralGEMM}
+\bibfield{author}{\bibinfo{person}{Roman Gareev}, \bibinfo{person}{Tobias
+  Grosser}, {and} \bibinfo{person}{Michael Kruse}.}
+  \bibinfo{year}{2018}\natexlab{}.
+\newblock \showarticletitle{High-Performance Generalized Tensor Operations: A
+  Polyhedral Approach}.
+\newblock \bibinfo{journal}{\emph{ACM Transactions on Architecture and Code
+  Optimization}} \bibinfo{volume}{15}, \bibinfo{number}{3}
+  (\bibinfo{year}{2018}), \bibinfo{pages}{34:1--34:27}.
+\newblock
+\href{https://doi.org/10.1145/3235029}{doi:\nolinkurl{10.1145/3235029}}
 
-\bibitem{Saab2026ExactMoE}
-Amjad Saab.
-\newblock Every expert counts: {ExactMoE} for memory-efficient {W4A16}
-  inference.
-\newblock {\em arXiv preprint arXiv:2608.15383}, 2026.
-\newblock \bibdoi{10.48550/arXiv.2608.15383}.
 
-\bibitem{Shah2024FlashAttention3}
-Jay Shah, Ganesh Bikshandi, Ying Zhang, Vijay Thakkar, Pradeep Ramani, and Tri
-  Dao.
-\newblock {FlashAttention-3}: Fast and accurate attention with asynchrony and
-  low-precision.
-\newblock In {\em Advances in Neural Information Processing Systems (NeurIPS)},
-  2024.
-\newblock arXiv:2407.08608; \bibdoi{10.48550/arXiv.2407.08608}.
+\bibitem[Goto and van~de Geijn(2008)]%
+        {GotoVanDeGeijn2008}
+\bibfield{author}{\bibinfo{person}{Kazushige Goto} {and}
+  \bibinfo{person}{Robert~A. van~de Geijn}.} \bibinfo{year}{2008}\natexlab{}.
+\newblock \showarticletitle{Anatomy of High-Performance Matrix Multiplication}.
+\newblock \bibinfo{journal}{\emph{ACM Trans. Math. Software}}
+  \bibinfo{volume}{34}, \bibinfo{number}{3} (\bibinfo{year}{2008}),
+  \bibinfo{pages}{12:1--12:25}.
+\newblock
+\href{https://doi.org/10.1145/1356052.1356053}{doi:\nolinkurl{10.1145/1356052.1356053}}
 
-\bibitem{Sharma2026RaMP}
-Vyom Sharma and Debajyoti Datta.
-\newblock {RaMP}: Runtime-aware megakernel polymorphism for mixture-of-experts.
-\newblock {\em arXiv preprint arXiv:2604.26039}, 2026.
-\newblock \bibdoi{10.48550/arXiv.2604.26039}.
 
-\bibitem{Spector2025ThunderKittens}
-Benjamin~F. Spector, Simran Arora, Aaryan Singhal, Daniel~Y. Fu, and
-  Christopher R\'{e}.
-\newblock {ThunderKittens}: Simple, fast, and adorable {AI} kernels.
-\newblock In {\em International Conference on Learning Representations (ICLR)},
-  2025.
-\newblock arXiv:2410.20399; \bibdoi{10.48550/arXiv.2410.20399}.
+\bibitem[Horga et~al\mbox{.}(2022)]%
+        {Horga2022BankConflicts}
+\bibfield{author}{\bibinfo{person}{Adrian Horga}, \bibinfo{person}{Ahmed
+  Rezine}, \bibinfo{person}{Sudipta Chattopadhyay}, \bibinfo{person}{Petru
+  Eles}, {and} \bibinfo{person}{Zebo Peng}.} \bibinfo{year}{2022}\natexlab{}.
+\newblock \showarticletitle{Symbolic identification of shared memory based bank
+  conflicts for {GPUs}}.
+\newblock \bibinfo{journal}{\emph{Journal of Systems Architecture}}
+  \bibinfo{volume}{127} (\bibinfo{year}{2022}), \bibinfo{pages}{102518}.
+\newblock
+\href{https://doi.org/10.1016/j.sysarc.2022.102518}{doi:\nolinkurl{10.1016/j.sysarc.2022.102518}}
 
-\bibitem{Thakkar2023CuTe}
-Vijay Thakkar, Pradeep Ramani, Cris Cecka, Aniket Shivam, Honghao Lu, Ethan
-  Yan, Jack Kosaian, Mark Hoemmen, Haicheng Wu, Andrew Kerr, Matt Nicely, Duane
-  Merrill, Dustyn Blasig, Fengqi Qiao, Piotr Majcher, Paul Springer, Markus
-  Hohnerbach, Jin Wang, and Manish Gupta.
-\newblock {CUTLASS} 3.x and {CuTe}: Hierarchical layouts for high-performance
-  tensor linear algebra.
-\newblock \url{https://github.com/NVIDIA/cutlass}, 2023.
 
-\bibitem{Tillet2019Triton}
-Philippe Tillet, H.~T. Kung, and David Cox.
-\newblock Triton: An intermediate language and compiler for tiled neural
-  network computations.
-\newblock In {\em Proceedings of the 3rd ACM SIGPLAN International Workshop on
-  Machine Learning and Programming Languages (MAPL)}, 2019.
-\newblock \bibdoi{10.1145/3315326.3318025}.
+\bibitem[Jiang et~al\mbox{.}(2024)]%
+        {Jiang2024Mixtral}
+\bibfield{author}{\bibinfo{person}{Albert~Q. Jiang}, \bibinfo{person}{Alexandre
+  Sablayrolles}, \bibinfo{person}{Antoine Roux}, \bibinfo{person}{Arthur
+  Mensch}, \bibinfo{person}{Blanche Savary}, \bibinfo{person}{Chris Bamford},
+  \bibinfo{person}{Devendra~Singh Chaplot}, \bibinfo{person}{Diego de~las
+  Casas}, \bibinfo{person}{Emma~Bou Hanna}, \bibinfo{person}{Florian Bressand},
+  {et~al\mbox{.}}} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{Mixtral of Experts}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2401.04088}}
+  (\bibinfo{year}{2024}).
+\newblock
+\href{https://doi.org/10.48550/arXiv.2401.04088}{doi:\nolinkurl{10.48550/arXiv.2401.04088}}
 
-\bibitem{VolkovDemmel2008}
-Vasily Volkov and James~W. Demmel.
-\newblock Benchmarking {GPUs} to tune dense linear algebra.
-\newblock In {\em Proceedings of the ACM/IEEE Conference on Supercomputing
-  (SC)}, pages 31:1--31:11, 2008.
-\newblock \bibdoi{10.1145/1413370.1413402}.
 
-\bibitem{Wang2026BuddyMoE}
-Yun Wang, Lingyun Yang, Senhao Yu, Yixiao Wang, Ruixing Li, Zhixiang Wei, James
-  Yen, and Zhengwei Qi.
-\newblock {BuddyMoE}: Exploiting expert redundancy to accelerate
-  memory-constrained mixture-of-experts inference.
-\newblock In {\em Proceedings of the ACM SIGPLAN Symposium on Principles and
-  Practice of Parallel Programming (PPoPP)}, 2026.
-\newblock arXiv:2511.10054; \bibdoi{10.48550/arXiv.2511.10054}.
+\bibitem[Jung et~al\mbox{.}(2026)]%
+        {Jung2026RHPlus}
+\bibfield{author}{\bibinfo{person}{Yongchan Jung},
+  \bibinfo{person}{Shafayat~Mowla Anik}, \bibinfo{person}{Byeong~Kil Lee},
+  {and} \bibinfo{person}{Jeeho Ryoo}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{{RH+}: Row-Hit-Optimized Scheduling for {PIM}-based
+  {LLM} Inference}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2606.05511}}
+  (\bibinfo{year}{2026}).
+\newblock
+\href{https://doi.org/10.48550/arXiv.2606.05511}{doi:\nolinkurl{10.48550/arXiv.2606.05511}}
 
-\bibitem{WhaleyDongarra1998ATLAS}
-R.~Clint Whaley and Jack~J. Dongarra.
-\newblock Automatically tuned linear algebra software.
-\newblock In {\em Proceedings of Supercomputing (SC)}, pages 1--27, 1998.
-\newblock \bibdoi{10.1109/SC.1998.10004}.
 
-\bibitem{WolfLam1991}
-Michael~E. Wolf and Monica~S. Lam.
-\newblock A data locality optimizing algorithm.
-\newblock In {\em Proceedings of the ACM SIGPLAN Conference on Programming
-  Language Design and Implementation (PLDI)}, pages 30--44, 1991.
-\newblock \bibdoi{10.1145/113445.113449}.
+\bibitem[Kim et~al\mbox{.}(2026)]%
+        {Kim2026PATTON}
+\bibfield{author}{\bibinfo{person}{Hangyeol Kim}, \bibinfo{person}{Sanghyun
+  Lee}, \bibinfo{person}{Teokkyu Suh}, {and} \bibinfo{person}{Joo-Young Kim}.}
+  \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{{PATTON}: Enabling Commodity {PIM} for Production
+  {LLM} Serving}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2609.11392}}
+  (\bibinfo{year}{2026}).
+\newblock
+\href{https://doi.org/10.48550/arXiv.2609.11392}{doi:\nolinkurl{10.48550/arXiv.2609.11392}}
 
-\bibitem{Yuan2026TileMind}
-Shihan Yuan, Zuoyan Zhang, Guanghui Song, Jun Peng, Fang Wang, Zhuo Tang, Kenli
-  Li, and Jie Zhao.
-\newblock A decoupled analytical model for tile size selection in affine
-  programs.
-\newblock {\em ACM Transactions on Architecture and Code Optimization},
-  23(2):20:1--20:25, 2026.
-\newblock \bibdoi{10.1145/3806056}.
 
-\bibitem{VanZee2015BLIS}
-Field G.~Van Zee and Robert~A. van~de Geijn.
-\newblock {BLIS}: A framework for rapidly instantiating {BLAS} functionality.
-\newblock {\em ACM Transactions on Mathematical Software}, 41(3):14:1--14:33,
-  2015.
-\newblock \bibdoi{10.1145/2764454}.
+\bibitem[Krishnamoorthy et~al\mbox{.}(2007)]%
+        {Krishnamoorthy2007}
+\bibfield{author}{\bibinfo{person}{Sriram Krishnamoorthy},
+  \bibinfo{person}{Muthu Baskaran}, \bibinfo{person}{Uday Bondhugula},
+  \bibinfo{person}{J. Ramanujam}, \bibinfo{person}{Atanas Rountev}, {and}
+  \bibinfo{person}{P. Sadayappan}.} \bibinfo{year}{2007}\natexlab{}.
+\newblock \showarticletitle{Effective Automatic Parallelization of Stencil
+  Computations}. In \bibinfo{booktitle}{\emph{Proceedings of the ACM SIGPLAN
+  Conference on Programming Language Design and Implementation (PLDI)}}.
+  \bibinfo{pages}{235--244}.
+\newblock
+\href{https://doi.org/10.1145/1250734.1250761}{doi:\nolinkurl{10.1145/1250734.1250761}}
 
-\bibitem{Zhang2026Hexcute}
-Xiao Zhang, Yaoyao Ding, Bolin Sun, Yang Hu, Tatiana Shpeisman, and Gennady
-  Pekhimenko.
-\newblock Hexcute: A compiler framework for automating layout synthesis in
-  {GPU} programs.
-\newblock In {\em Proceedings of the IEEE/ACM International Symposium on Code
-  Generation and Optimization (CGO)}, 2026.
-\newblock \bibdoi{10.1109/CGO68049.2026.11395194}.
 
-\bibitem{Zhou2025TritonLinearLayouts}
-Keren Zhou, Mario Lezcano-Casado, Adam~P. Goucher, Akhmed Rakhmati, Jeff Niu,
-  Justin Lebar, Pawel Szczerbuk, Peter Bell, Phil Tillet, Thomas Raoux, and
-  Zahi Moudallal.
-\newblock Linear layouts: Robust code generation of efficient tensor
-  computation using {$\mathbb{F}_2$}.
-\newblock In {\em Proceedings of the 31st ACM International Conference on
-  Architectural Support for Programming Languages and Operating Systems, Volume
-  1 (ASPLOS)}, pages 132--146, 2026.
-\newblock \bibdoi{10.1145/3760250.3762221}.
+\bibitem[Kwon et~al\mbox{.}(2023)]%
+        {Kwon2023PagedAttention}
+\bibfield{author}{\bibinfo{person}{Woosuk Kwon}, \bibinfo{person}{Zhuohan Li},
+  \bibinfo{person}{Siyuan Zhuang}, \bibinfo{person}{Ying Sheng},
+  \bibinfo{person}{Lianmin Zheng}, \bibinfo{person}{Cody~Hao Yu},
+  \bibinfo{person}{Joseph~E. Gonzalez}, \bibinfo{person}{Hao Zhang}, {and}
+  \bibinfo{person}{Ion Stoica}.} \bibinfo{year}{2023}\natexlab{}.
+\newblock \showarticletitle{Efficient Memory Management for Large Language
+  Model Serving with {PagedAttention}}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the 29th Symposium on Operating
+  Systems Principles (SOSP)}}. \bibinfo{pages}{611--626}.
+\newblock
+\href{https://doi.org/10.1145/3600006.3613165}{doi:\nolinkurl{10.1145/3600006.3613165}}
+
+
+\bibitem[Kwon et~al\mbox{.}(2021)]%
+        {Kwon2021FIMDRAM}
+\bibfield{author}{\bibinfo{person}{Young-Cheon Kwon}, \bibinfo{person}{Suk~Han
+  Lee}, \bibinfo{person}{Jaehoon Lee}, \bibinfo{person}{Sang-Hyuk Kwon},
+  \bibinfo{person}{Je~Min Ryu}, \bibinfo{person}{Jong-Pil Son},
+  \bibinfo{person}{O Seongil}, \bibinfo{person}{Hak-Soo Yu},
+  \bibinfo{person}{Haesuk Lee}, \bibinfo{person}{Soo~Young Kim},
+  \bibinfo{person}{Youngmin Cho}, \bibinfo{person}{Jin~Guk Kim},
+  \bibinfo{person}{Jongyoon Choi}, \bibinfo{person}{Hyun-Sung Shin},
+  \bibinfo{person}{Jin Kim}, \bibinfo{person}{BengSeng Phuah},
+  \bibinfo{person}{HyoungMin Kim}, \bibinfo{person}{Myeong~Jun Song},
+  \bibinfo{person}{Ahn Choi}, \bibinfo{person}{Daeyoung Kim},
+  \bibinfo{person}{SooYoung Kim}, \bibinfo{person}{Eun-Bong Kim},
+  \bibinfo{person}{David Wang}, \bibinfo{person}{Shinhaeng Kang},
+  \bibinfo{person}{Yuhwan Ro}, \bibinfo{person}{Seungwoo Seo},
+  \bibinfo{person}{Jinsu Song}, \bibinfo{person}{Jaeyoun Youn},
+  \bibinfo{person}{Kyomin Sohn}, {and} \bibinfo{person}{Nam~Sung Kim}.}
+  \bibinfo{year}{2021}\natexlab{}.
+\newblock \showarticletitle{A {20nm} {6GB} Function-In-Memory {DRAM}, Based on
+  {HBM2} with a {1.2TFLOPS} Programmable Computing Unit Using Bank-Level
+  Parallelism, for Machine Learning Applications}. In
+  \bibinfo{booktitle}{\emph{IEEE International Solid-State Circuits Conference
+  (ISSCC)}}. \bibinfo{pages}{350--352}.
+\newblock
+\href{https://doi.org/10.1109/ISSCC42613.2021.9365862}{doi:\nolinkurl{10.1109/ISSCC42613.2021.9365862}}
+
+
+\bibitem[Lam et~al\mbox{.}(1991)]%
+        {LamRothbergWolf1991}
+\bibfield{author}{\bibinfo{person}{Monica~S. Lam}, \bibinfo{person}{Edward~E.
+  Rothberg}, {and} \bibinfo{person}{Michael~E. Wolf}.}
+  \bibinfo{year}{1991}\natexlab{}.
+\newblock \showarticletitle{The Cache Performance and Optimizations of Blocked
+  Algorithms}. In \bibinfo{booktitle}{\emph{Proceedings of the Fourth
+  International Conference on Architectural Support for Programming Languages
+  and Operating Systems (ASPLOS)}}. \bibinfo{pages}{63--74}.
+\newblock
+\href{https://doi.org/10.1145/106972.106981}{doi:\nolinkurl{10.1145/106972.106981}}
+
+
+\bibitem[Lefebvre and Feautrier(1998)]%
+        {LefebvreFeautrier1998}
+\bibfield{author}{\bibinfo{person}{Vincent Lefebvre} {and}
+  \bibinfo{person}{Paul Feautrier}.} \bibinfo{year}{1998}\natexlab{}.
+\newblock \showarticletitle{Automatic Storage Management for Parallel
+  Programs}.
+\newblock \bibinfo{journal}{\emph{Parallel Comput.}} \bibinfo{volume}{24},
+  \bibinfo{number}{3--4} (\bibinfo{year}{1998}), \bibinfo{pages}{649--671}.
+\newblock
+\href{https://doi.org/10.1016/S0167-8191(98)00029-5}{doi:\nolinkurl{10.1016/S0167-8191(98)00029-5}}
+
+
+\bibitem[Li et~al\mbox{.}(2020)]%
+        {Li2020DRAMsim3}
+\bibfield{author}{\bibinfo{person}{Shang Li}, \bibinfo{person}{Zhiyuan Yang},
+  \bibinfo{person}{Dhiraj Reddy}, \bibinfo{person}{Ankur Srivastava}, {and}
+  \bibinfo{person}{Bruce Jacob}.} \bibinfo{year}{2020}\natexlab{}.
+\newblock \showarticletitle{{DRAMsim3}: A Cycle-Accurate, Thermal-Capable
+  {DRAM} Simulator}.
+\newblock \bibinfo{journal}{\emph{IEEE Computer Architecture Letters}}
+  \bibinfo{volume}{19}, \bibinfo{number}{2} (\bibinfo{year}{2020}),
+  \bibinfo{pages}{106--109}.
+\newblock
+\href{https://doi.org/10.1109/LCA.2020.2973991}{doi:\nolinkurl{10.1109/LCA.2020.2973991}}
+
+
+\bibitem[Li and Pingali(1993)]%
+        {LiPingali1993}
+\bibfield{author}{\bibinfo{person}{Wei Li} {and} \bibinfo{person}{Keshav
+  Pingali}.} \bibinfo{year}{1993}\natexlab{}.
+\newblock \showarticletitle{Access Normalization: Loop Restructuring for {NUMA}
+  Computers}.
+\newblock \bibinfo{journal}{\emph{ACM Transactions on Computer Systems}}
+  \bibinfo{volume}{11}, \bibinfo{number}{4} (\bibinfo{year}{1993}),
+  \bibinfo{pages}{353--375}.
+\newblock
+\href{https://doi.org/10.1145/161568.161599}{doi:\nolinkurl{10.1145/161568.161599}}
+
+
+\bibitem[Mo et~al\mbox{.}(2026)]%
+        {Mo2026TileSight}
+\bibfield{author}{\bibinfo{person}{Zhiwen Mo}, \bibinfo{person}{Yu Cheng},
+  \bibinfo{person}{Lei Wang}, \bibinfo{person}{Zhengju Tang},
+  \bibinfo{person}{Lei Xu}, \bibinfo{person}{Guoyu Li}, \bibinfo{person}{Yuqi
+  Dong}, \bibinfo{person}{Lingxiao Ma}, \bibinfo{person}{Yuqing Xia},
+  \bibinfo{person}{Jilong Xue}, \bibinfo{person}{Fan Yang},
+  \bibinfo{person}{Luo Mai}, \bibinfo{person}{Zhi Yang}, \bibinfo{person}{Wayne
+  Luk}, {and} \bibinfo{person}{Hongxiang Fan}.}
+  \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{{TileSight}: A First-Principles Tile-Centric
+  Analytical {GPU} Performance Model from Cores to Clusters}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2607.22432}}
+  (\bibinfo{year}{2026}).
+\newblock
+\href{https://doi.org/10.48550/arXiv.2607.22432}{doi:\nolinkurl{10.48550/arXiv.2607.22432}}
+
+
+\bibitem[Moon and Saavedra(1998)]%
+        {MoonSaavedra1998}
+\bibfield{author}{\bibinfo{person}{Sungdo Moon} {and}
+  \bibinfo{person}{Rafael~H. Saavedra}.} \bibinfo{year}{1998}\natexlab{}.
+\newblock \bibinfo{booktitle}{\emph{Hyperblocking: A Data Reorganization Method
+  to Eliminate Cache Conflicts in Tiled Loop Nests}}.
+\newblock \bibinfo{type}{{T}echnical {R}eport} USC--CS--98--671.
+  \bibinfo{institution}{Computer Science Department, University of Southern
+  California}, \bibinfo{address}{Los Angeles, CA}.
+\newblock
+
+
+\bibitem[Mullin(2026)]%
+        {Mullin2026MachineShape}
+\bibfield{author}{\bibinfo{person}{Lenore~M. Mullin}.}
+  \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{Machine Shape and Hierarchical Blocking: A
+  Mathematics of Arrays Formalization, with an Open Problem in Hierarchical
+  Shape Occupancy}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2608.10119}}
+  (\bibinfo{year}{2026}).
+\newblock
+\href{https://doi.org/10.48550/arXiv.2608.10119}{doi:\nolinkurl{10.48550/arXiv.2608.10119}}
+
+
+\bibitem[Park et~al\mbox{.}(2024)]%
+        {Park2024AttAcc}
+\bibfield{author}{\bibinfo{person}{Jaehyun Park}, \bibinfo{person}{Jaewan
+  Choi}, \bibinfo{person}{Kwanhee Kyung}, \bibinfo{person}{Michael~Jaemin Kim},
+  \bibinfo{person}{Yongsuk Kwon}, \bibinfo{person}{Nam~Sung Kim}, {and}
+  \bibinfo{person}{Jung~Ho Ahn}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{AttAcc!} Unleashing the Power of {PIM} for Batched
+  Transformer-Based Generative Model Inference}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the 29th ACM International
+  Conference on Architectural Support for Programming Languages and Operating
+  Systems (ASPLOS)}}. \bibinfo{pages}{103--119}.
+\newblock
+\href{https://doi.org/10.1145/3620665.3640422}{doi:\nolinkurl{10.1145/3620665.3640422}}
+
+
+\bibitem[Park et~al\mbox{.}(2003)]%
+        {ParkHongPrasanna2003}
+\bibfield{author}{\bibinfo{person}{Neungsoo Park}, \bibinfo{person}{Bo Hong},
+  {and} \bibinfo{person}{Viktor~K. Prasanna}.} \bibinfo{year}{2003}\natexlab{}.
+\newblock \showarticletitle{Tiling, Block Data Layout, and Memory Hierarchy
+  Performance}.
+\newblock \bibinfo{journal}{\emph{IEEE Transactions on Parallel and Distributed
+  Systems}} \bibinfo{volume}{14}, \bibinfo{number}{7} (\bibinfo{year}{2003}),
+  \bibinfo{pages}{640--654}.
+\newblock
+\href{https://doi.org/10.1109/TPDS.2003.1214317}{doi:\nolinkurl{10.1109/TPDS.2003.1214317}}
+
+
+\bibitem[Rivera and Tseng(1998)]%
+        {RiveraTseng1998}
+\bibfield{author}{\bibinfo{person}{Gabriel Rivera} {and}
+  \bibinfo{person}{Chau-Wen Tseng}.} \bibinfo{year}{1998}\natexlab{}.
+\newblock \showarticletitle{Data Transformations for Eliminating Conflict
+  Misses}. In \bibinfo{booktitle}{\emph{Proceedings of the ACM SIGPLAN
+  Conference on Programming Language Design and Implementation (PLDI)}}.
+  \bibinfo{pages}{38--49}.
+\newblock
+\href{https://doi.org/10.1145/277650.277661}{doi:\nolinkurl{10.1145/277650.277661}}
+
+
+\bibitem[Saab(2026)]%
+        {Saab2026ExactMoE}
+\bibfield{author}{\bibinfo{person}{Amjad Saab}.}
+  \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{Every Expert Counts: {ExactMoE} for
+  Memory-Efficient {W4A16} Inference}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2608.15383}}
+  (\bibinfo{year}{2026}).
+\newblock
+\href{https://doi.org/10.48550/arXiv.2608.15383}{doi:\nolinkurl{10.48550/arXiv.2608.15383}}
+
+
+\bibitem[Shah et~al\mbox{.}(2024)]%
+        {Shah2024FlashAttention3}
+\bibfield{author}{\bibinfo{person}{Jay Shah}, \bibinfo{person}{Ganesh
+  Bikshandi}, \bibinfo{person}{Ying Zhang}, \bibinfo{person}{Vijay Thakkar},
+  \bibinfo{person}{Pradeep Ramani}, {and} \bibinfo{person}{Tri Dao}.}
+  \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{FlashAttention-3}: Fast and Accurate Attention
+  with Asynchrony and Low-precision}. In \bibinfo{booktitle}{\emph{Advances in
+  Neural Information Processing Systems (NeurIPS)}}.
+\newblock
+\href{https://doi.org/10.48550/arXiv.2407.08608}{doi:\nolinkurl{10.48550/arXiv.2407.08608}}
+\newblock
+\shownote{arXiv:2407.08608}.
+
+
+\bibitem[Sharma and Datta(2026)]%
+        {Sharma2026RaMP}
+\bibfield{author}{\bibinfo{person}{Vyom Sharma} {and}
+  \bibinfo{person}{Debajyoti Datta}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{{RaMP}: Runtime-Aware Megakernel Polymorphism for
+  Mixture-of-Experts}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2604.26039}}
+  (\bibinfo{year}{2026}).
+\newblock
+\href{https://doi.org/10.48550/arXiv.2604.26039}{doi:\nolinkurl{10.48550/arXiv.2604.26039}}
+
+
+\bibitem[Spector et~al\mbox{.}(2025)]%
+        {Spector2025ThunderKittens}
+\bibfield{author}{\bibinfo{person}{Benjamin~F. Spector},
+  \bibinfo{person}{Simran Arora}, \bibinfo{person}{Aaryan Singhal},
+  \bibinfo{person}{Daniel~Y. Fu}, {and} \bibinfo{person}{Christopher R\'{e}}.}
+  \bibinfo{year}{2025}\natexlab{}.
+\newblock \showarticletitle{{ThunderKittens}: Simple, Fast, and Adorable {AI}
+  Kernels}. In \bibinfo{booktitle}{\emph{International Conference on Learning
+  Representations (ICLR)}}.
+\newblock
+\href{https://doi.org/10.48550/arXiv.2410.20399}{doi:\nolinkurl{10.48550/arXiv.2410.20399}}
+\newblock
+\shownote{arXiv:2410.20399}.
+
+
+\bibitem[Thakkar et~al\mbox{.}(2023)]%
+        {Thakkar2023CuTe}
+\bibfield{author}{\bibinfo{person}{Vijay Thakkar}, \bibinfo{person}{Pradeep
+  Ramani}, \bibinfo{person}{Cris Cecka}, \bibinfo{person}{Aniket Shivam},
+  \bibinfo{person}{Honghao Lu}, \bibinfo{person}{Ethan Yan},
+  \bibinfo{person}{Jack Kosaian}, \bibinfo{person}{Mark Hoemmen},
+  \bibinfo{person}{Haicheng Wu}, \bibinfo{person}{Andrew Kerr},
+  \bibinfo{person}{Matt Nicely}, \bibinfo{person}{Duane Merrill},
+  \bibinfo{person}{Dustyn Blasig}, \bibinfo{person}{Fengqi Qiao},
+  \bibinfo{person}{Piotr Majcher}, \bibinfo{person}{Paul Springer},
+  \bibinfo{person}{Markus Hohnerbach}, \bibinfo{person}{Jin Wang}, {and}
+  \bibinfo{person}{Manish Gupta}.} \bibinfo{year}{2023}\natexlab{}.
+\newblock \bibinfo{title}{{CUTLASS} 3.x and {CuTe}: Hierarchical Layouts for
+  High-Performance Tensor Linear Algebra}.
+\newblock \bibinfo{howpublished}{\url{https://github.com/NVIDIA/cutlass}}.
+\newblock
+
+
+\bibitem[Tillet et~al\mbox{.}(2019)]%
+        {Tillet2019Triton}
+\bibfield{author}{\bibinfo{person}{Philippe Tillet}, \bibinfo{person}{H.~T.
+  Kung}, {and} \bibinfo{person}{David Cox}.} \bibinfo{year}{2019}\natexlab{}.
+\newblock \showarticletitle{Triton: An Intermediate Language and Compiler for
+  Tiled Neural Network Computations}. In \bibinfo{booktitle}{\emph{Proceedings
+  of the 3rd ACM SIGPLAN International Workshop on Machine Learning and
+  Programming Languages (MAPL)}}.
+\newblock
+\href{https://doi.org/10.1145/3315326.3318025}{doi:\nolinkurl{10.1145/3315326.3318025}}
+
+
+\bibitem[Volkov and Demmel(2008)]%
+        {VolkovDemmel2008}
+\bibfield{author}{\bibinfo{person}{Vasily Volkov} {and}
+  \bibinfo{person}{James~W. Demmel}.} \bibinfo{year}{2008}\natexlab{}.
+\newblock \showarticletitle{Benchmarking {GPUs} to Tune Dense Linear Algebra}.
+  In \bibinfo{booktitle}{\emph{Proceedings of the ACM/IEEE Conference on
+  Supercomputing (SC)}}. \bibinfo{pages}{31:1--31:11}.
+\newblock
+\href{https://doi.org/10.1145/1413370.1413402}{doi:\nolinkurl{10.1145/1413370.1413402}}
+
+
+\bibitem[Wang et~al\mbox{.}(2026)]%
+        {Wang2026BuddyMoE}
+\bibfield{author}{\bibinfo{person}{Yun Wang}, \bibinfo{person}{Lingyun Yang},
+  \bibinfo{person}{Senhao Yu}, \bibinfo{person}{Yixiao Wang},
+  \bibinfo{person}{Ruixing Li}, \bibinfo{person}{Zhixiang Wei},
+  \bibinfo{person}{James Yen}, {and} \bibinfo{person}{Zhengwei Qi}.}
+  \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{{BuddyMoE}: Exploiting Expert Redundancy to
+  Accelerate Memory-Constrained Mixture-of-Experts Inference}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the ACM SIGPLAN Symposium on
+  Principles and Practice of Parallel Programming (PPoPP)}}.
+\newblock
+\href{https://doi.org/10.48550/arXiv.2511.10054}{doi:\nolinkurl{10.48550/arXiv.2511.10054}}
+\newblock
+\shownote{arXiv:2511.10054}.
+
+
+\bibitem[Whaley and Dongarra(1998)]%
+        {WhaleyDongarra1998ATLAS}
+\bibfield{author}{\bibinfo{person}{R.~Clint Whaley} {and}
+  \bibinfo{person}{Jack~J. Dongarra}.} \bibinfo{year}{1998}\natexlab{}.
+\newblock \showarticletitle{Automatically Tuned Linear Algebra Software}. In
+  \bibinfo{booktitle}{\emph{Proceedings of Supercomputing (SC)}}.
+  \bibinfo{pages}{1--27}.
+\newblock
+\href{https://doi.org/10.1109/SC.1998.10004}{doi:\nolinkurl{10.1109/SC.1998.10004}}
+
+
+\bibitem[Wolf and Lam(1991)]%
+        {WolfLam1991}
+\bibfield{author}{\bibinfo{person}{Michael~E. Wolf} {and}
+  \bibinfo{person}{Monica~S. Lam}.} \bibinfo{year}{1991}\natexlab{}.
+\newblock \showarticletitle{A Data Locality Optimizing Algorithm}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the ACM SIGPLAN Conference on
+  Programming Language Design and Implementation (PLDI)}}.
+  \bibinfo{pages}{30--44}.
+\newblock
+\href{https://doi.org/10.1145/113445.113449}{doi:\nolinkurl{10.1145/113445.113449}}
+
+
+\bibitem[Yuan et~al\mbox{.}(2026)]%
+        {Yuan2026TileMind}
+\bibfield{author}{\bibinfo{person}{Shihan Yuan}, \bibinfo{person}{Zuoyan
+  Zhang}, \bibinfo{person}{Guanghui Song}, \bibinfo{person}{Jun Peng},
+  \bibinfo{person}{Fang Wang}, \bibinfo{person}{Zhuo Tang},
+  \bibinfo{person}{Kenli Li}, {and} \bibinfo{person}{Jie Zhao}.}
+  \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{A Decoupled Analytical Model for Tile Size
+  Selection in Affine Programs}.
+\newblock \bibinfo{journal}{\emph{ACM Transactions on Architecture and Code
+  Optimization}} \bibinfo{volume}{23}, \bibinfo{number}{2}
+  (\bibinfo{year}{2026}), \bibinfo{pages}{20:1--20:25}.
+\newblock
+\href{https://doi.org/10.1145/3806056}{doi:\nolinkurl{10.1145/3806056}}
+
+
+\bibitem[Zee and van~de Geijn(2015)]%
+        {VanZee2015BLIS}
+\bibfield{author}{\bibinfo{person}{Field G.~Van Zee} {and}
+  \bibinfo{person}{Robert~A. van~de Geijn}.} \bibinfo{year}{2015}\natexlab{}.
+\newblock \showarticletitle{{BLIS}: A Framework for Rapidly Instantiating
+  {BLAS} Functionality}.
+\newblock \bibinfo{journal}{\emph{ACM Trans. Math. Software}}
+  \bibinfo{volume}{41}, \bibinfo{number}{3} (\bibinfo{year}{2015}),
+  \bibinfo{pages}{14:1--14:33}.
+\newblock
+\href{https://doi.org/10.1145/2764454}{doi:\nolinkurl{10.1145/2764454}}
+
+
+\bibitem[Zhang et~al\mbox{.}(2026)]%
+        {Zhang2026Hexcute}
+\bibfield{author}{\bibinfo{person}{Xiao Zhang}, \bibinfo{person}{Yaoyao Ding},
+  \bibinfo{person}{Bolin Sun}, \bibinfo{person}{Yang Hu},
+  \bibinfo{person}{Tatiana Shpeisman}, {and} \bibinfo{person}{Gennady
+  Pekhimenko}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{Hexcute: A Compiler Framework for Automating Layout
+  Synthesis in {GPU} Programs}. In \bibinfo{booktitle}{\emph{Proceedings of the
+  IEEE/ACM International Symposium on Code Generation and Optimization (CGO)}}.
+\newblock
+\href{https://doi.org/10.1109/CGO68049.2026.11395194}{doi:\nolinkurl{10.1109/CGO68049.2026.11395194}}
+
+
+\bibitem[Zhou et~al\mbox{.}(2026)]%
+        {Zhou2025TritonLinearLayouts}
+\bibfield{author}{\bibinfo{person}{Keren Zhou}, \bibinfo{person}{Mario
+  Lezcano-Casado}, \bibinfo{person}{Adam~P. Goucher}, \bibinfo{person}{Akhmed
+  Rakhmati}, \bibinfo{person}{Jeff Niu}, \bibinfo{person}{Justin Lebar},
+  \bibinfo{person}{Pawel Szczerbuk}, \bibinfo{person}{Peter Bell},
+  \bibinfo{person}{Phil Tillet}, \bibinfo{person}{Thomas Raoux}, {and}
+  \bibinfo{person}{Zahi Moudallal}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{Linear Layouts: Robust Code Generation of Efficient
+  Tensor Computation Using {$\mathbb{F}_2$}}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the 31st ACM International
+  Conference on Architectural Support for Programming Languages and Operating
+  Systems, Volume 1 (ASPLOS)}}. \bibinfo{pages}{132--146}.
+\newblock
+\href{https://doi.org/10.1145/3760250.3762221}{doi:\nolinkurl{10.1145/3760250.3762221}}
+
 
 \end{thebibliography}
