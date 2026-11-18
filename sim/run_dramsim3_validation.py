@@ -182,8 +182,27 @@ def build_gemv_traces(d_dim: int) -> Dict[str, List[int]]:
             for t in range(16):
                 trace_row_wave_bdl.append((wave + t) * row_bytes + b * burst_bytes)
 
-    # 6. Coupled Row-Aligned Hyperblocking: 16 capsules/wave distributed across banks 0..15,
-    #    pipelining bank activations while servicing all 64 bursts inside each 1 KB row buffer
+    # 6. Natural 64-group 1 KB Row-BDL (100.0% storage density: 1024 B W row + 128 B S striped 8/row):
+    #    3,584 tiles x 64 groups = exact same 229,376 groups (M*D) as 4,096 x 56-group tiles,
+    #    emitting 3,584 x (64 W + 8 S) = 258,048 unique 16 B bursts (matches 63-burst capsule work).
+    num_nat_tiles = 3584
+    assert num_nat_tiles % 16 == 0 and (num_nat_tiles // 16) % 8 == 0
+    trace_nat_1kb_bdl: List[int] = []
+    for wave_idx, wave in enumerate(range(0, num_nat_tiles, 16)):
+        oct_id = wave_idx // 8
+        sub_s = wave_idx % 8
+        for sub in range(8):
+            for t in range(16):
+                trace_nat_1kb_bdl.append(
+                    bdl_s_base + (oct_id * 16 + t) * row_bytes + sub_s * 128 + sub * burst_bytes
+                )
+        for b in range(64):
+            for t in range(16):
+                trace_nat_1kb_bdl.append((wave + t) * row_bytes + b * burst_bytes)
+    assert_unique_bursts(trace_nat_1kb_bdl, 258048, f"INT4_GEMV_D{d_dim}/Natural 1KB Row-BDL")
+
+    # 7. Coupled Row-Aligned Hyperblocking (64 bursts = 1024 B/capsule, 98.44% density)
+    #    16 capsules/wave distributed across banks 0..15.
     trace_hyper: List[int] = []
     for wave in range(0, num_tiles, 16):
         for b in range(64):
@@ -191,16 +210,28 @@ def build_gemv_traces(d_dim: int) -> Dict[str, List[int]]:
                 capsule_id = wave + bank
                 trace_hyper.append(capsule_id * row_bytes + b * burst_bytes)
 
+    # 8. Coupled Hyperblocking fetching only the 63 useful bursts (1,008 B useful; 1024 B row stride)
+    trace_hyper_63: List[int] = []
+    for wave in range(0, num_tiles, 16):
+        for b in range(63):
+            for bank in range(16):
+                capsule_id = wave + bank
+                trace_hyper_63.append(capsule_id * row_bytes + b * burst_bytes)
+    assert_unique_bursts(trace_hyper_63, 4096 * 63, f"INT4_GEMV_D{d_dim}/Coupled HT (63-burst useful)")
+
     traces = {
         "Separate W+S": trace_sep,
         "Tiled Unpacked": trace_tiled,
         "Single-Array BDL": trace_bdl,
         "Wave-Striped BDL": trace_wave_bdl,
         "Row-Aligned Wave-BDL": trace_row_wave_bdl,
+        "Natural 1KB Row-BDL": trace_nat_1kb_bdl,
         "Coupled Hyperblocking": trace_hyper,
+        "Coupled HT (63-burst useful)": trace_hyper_63,
     }
     for name, tr in traces.items():
-        assert_unique_bursts(tr, 262144, f"INT4_GEMV_D{d_dim}/{name}")
+        if name not in ("Natural 1KB Row-BDL", "Coupled HT (63-burst useful)"):
+            assert_unique_bursts(tr, 262144, f"INT4_GEMV_D{d_dim}/{name}")
     return traces
 
 
@@ -321,6 +352,23 @@ def build_gemv_traces_8ch(d_dim: int) -> Dict[str, List[int]]:
     assert_unique_bursts(trace_row_wave_bdl_8ch, 262144, f"INT4_GEMV_8CH_D{d_dim}/Row-Aligned Wave-BDL")
     traces["Row-Aligned Wave-BDL"] = trace_row_wave_bdl_8ch
 
+    num_nat_tiles = 3584
+    assert num_nat_tiles % 128 == 0
+    trace_nat_1kb_8ch: List[int] = []
+    for wave_idx, wave in enumerate(range(0, num_nat_tiles, 128)):
+        oct_id = wave_idx // 8
+        sub_s = wave_idx % 8
+        for sub in range(8):
+            for c in range(128):
+                trace_nat_1kb_8ch.append(
+                    bdl_s_base + (oct_id * 128 + c) * row_bytes + sub_s * 128 + sub * burst_bytes
+                )
+        for b in range(64):
+            for c in range(128):
+                trace_nat_1kb_8ch.append((wave + c) * row_bytes + b * burst_bytes)
+    assert_unique_bursts(trace_nat_1kb_8ch, 258048, f"INT4_GEMV_8CH_D{d_dim}/Natural 1KB Row-BDL")
+    traces["Natural 1KB Row-BDL"] = trace_nat_1kb_8ch
+
     trace_hyper_8ch: List[int] = []
     for wave in range(0, num_tiles, 128):
         for b in range(64):
@@ -329,7 +377,38 @@ def build_gemv_traces_8ch(d_dim: int) -> Dict[str, List[int]]:
                 trace_hyper_8ch.append(capsule_id * row_bytes + b * burst_bytes)
     assert_unique_bursts(trace_hyper_8ch, 262144, f"INT4_GEMV_8CH_D{d_dim}/Coupled Hyperblocking")
     traces["Coupled Hyperblocking"] = trace_hyper_8ch
+
+    trace_hyper63_8ch: List[int] = []
+    for wave in range(0, num_tiles, 128):
+        for b in range(63):
+            for container in range(128):
+                capsule_id = wave + container
+                trace_hyper63_8ch.append(capsule_id * row_bytes + b * burst_bytes)
+    assert_unique_bursts(trace_hyper63_8ch, 4096 * 63, f"INT4_GEMV_8CH_D{d_dim}/Coupled HT (63-burst useful)")
+    traces["Coupled HT (63-burst useful)"] = trace_hyper63_8ch
     return traces
+
+
+def useful_ratio_for_gemv(scheme: str) -> tuple[float, float]:
+    """Return (fetched_useful_ratio, allocated_footprint_density_pct) for each GEMV layout.
+
+    All 56-group layouts (Separate W+S, Tiled Unpacked, Single-Array BDL, Wave-Striped BDL,
+    Row-Aligned Wave-BDL, Coupled Hyperblocking) issue 64 x 16B = 1,024 B of bus transfers
+    per tile for 56 * (16B W + 2B FP16 scale) = 1,008 B of useful data (63/64 = 98.44% bus
+    efficiency; Row-Aligned Wave-BDL skips its 128B W-row pad on the bus while still paying
+    88.73% allocated capacity at 1,136 B). Natural 1KB Row-BDL (64 groups/tile = 1,024B W +
+    128B S = 1,152B) and Coupled HT (63-burst useful, skipping the 16B Slack burst) achieve
+    100.00% fetched payload efficiency.
+    """
+    if scheme == "Natural 1KB Row-BDL":
+        return 1.0, 100.0
+    if scheme == "Coupled HT (63-burst useful)":
+        return 1.0, round(100.0 * 1008.0 / 1024.0, 2)
+    if scheme == "Row-Aligned Wave-BDL":
+        return 1008.0 / 1024.0, round(100.0 * 1008.0 / 1136.0, 2)
+    if scheme == "Coupled Hyperblocking":
+        return 1008.0 / 1024.0, round(100.0 * 1008.0 / 1024.0, 2)
+    return 1008.0 / 1024.0, 100.0
 
 
 def build_kv_cache_traces_8ch(seed: int = 42) -> Dict[str, List[int]]:
@@ -338,7 +417,8 @@ def build_kv_cache_traces_8ch(seed: int = 42) -> Dict[str, List[int]]:
     Under rorababgchco (ch = container % 8, bank_in_ch = container // 8), assigns head h
     exclusively to channel h with K on banks 0..7 and V on banks 8..15, striping 8
     blocks per wave across all 128 banks concurrently.
-    Also builds 8-channel Wave versions of Bank-Colored 4 KB PagedAttn and Bank-XOR 1 KB KV.
+    Also builds 8-channel Wave versions of Bank-Colored 4 KB PagedAttn, Bank-XOR 1 KB KV,
+    and a rochrababgco-aware Bank-XOR 1 KB KV baseline.
     """
     kv = build_kv_cache_traces(seed)
     num_banks_per_ch = 16
@@ -371,7 +451,7 @@ def build_kv_cache_traces_8ch(seed: int = 42) -> Dict[str, List[int]]:
     assert_unique_bursts(trace_colored_4kb_8ch, 524288, "PagedKV_8CH/Bank-Colored 4KB PagedAttn")
     kv["Bank-Colored 4KB PagedAttn"] = trace_colored_4kb_8ch
 
-    # Practitioner 2 (8ch): Bank-XOR 1 KB sub-paged KV balanced across 128 containers (non-overlapped K then V)
+    # Practitioner 2 (8ch, rorab-aligned): Bank-XOR 1 KB sub-paged KV balanced under rorababgchco
     trace_xor_1kb_8ch: List[int] = []
     for wave in range(0, 128, 8):
         for r_sub in range(rows_per_page):
@@ -388,6 +468,25 @@ def build_kv_cache_traces_8ch(seed: int = 42) -> Dict[str, List[int]]:
                         trace_xor_1kb_8ch.append(((row_wave * 2 + 1) * total_containers + c_v) * row_bytes + off)
     assert_unique_bursts(trace_xor_1kb_8ch, 524288, "PagedKV_8CH/Bank-XOR 1KB Sub-Paged KV")
     kv["Bank-XOR 1KB Sub-Paged KV"] = trace_xor_1kb_8ch
+
+    # Practitioner 3 (8ch, rochr-aware): Bank-XOR 1 KB sub-paged KV placing channel in high container bits
+    # (ch = container // 16, bank_in_ch = container % 16) matching rochrababgco without K/V overlap
+    trace_xor_rochr_8ch: List[int] = []
+    for wave in range(0, 128, 8):
+        for r_sub in range(rows_per_page):
+            row_wave = (wave // 8) * rows_per_page + r_sub
+            for off in range(0, row_bytes, burst_bytes):
+                for b_loc in range(8):
+                    for h in range(num_kv_heads):
+                        c_k = h * num_banks_per_ch + ((wave * 3 + b_loc + r_sub) % num_banks_per_ch)
+                        trace_xor_rochr_8ch.append(((row_wave * 2 + 0) * total_containers + c_k) * row_bytes + off)
+            for off in range(0, row_bytes, burst_bytes):
+                for b_loc in range(8):
+                    for h in range(num_kv_heads):
+                        c_v = h * num_banks_per_ch + ((wave * 5 + 4 + b_loc + r_sub) % num_banks_per_ch)
+                        trace_xor_rochr_8ch.append(((row_wave * 2 + 1) * total_containers + c_v) * row_bytes + off)
+    assert_unique_bursts(trace_xor_rochr_8ch, 524288, "PagedKV_8CH/Bank-XOR 1KB (rochr-aware)")
+    kv["Bank-XOR 1KB (rochr-aware)"] = trace_xor_rochr_8ch
 
     trace_hyper_8ch: List[int] = []
     # Process waves of 8 blocks x 8 heads x 2 (K/V) = 128 active 1 KB rows across 128 containers
@@ -473,14 +572,13 @@ def run_layout_vs_schedule_ablation(
         gemv_out[name] = {}
         for pol_name, ini in policies:
             res = run_single_trace(runner_bin, ini, tr, scratch)
-            if "Capsule" in name:
-                res["useful_payload_density_pct"] = round(100.0 * payload_density, 2)
-                res["useful_payload_bw_gbps"] = round(res["achieved_bw_gbps"] * payload_density, 3)
-                res["useful_payload_pct_of_peak"] = round(res["pct_of_16gbps_peak"] * payload_density, 2)
-            else:
-                res["useful_payload_density_pct"] = 100.0
-                res["useful_payload_bw_gbps"] = res["achieved_bw_gbps"]
-                res["useful_payload_pct_of_peak"] = res["pct_of_16gbps_peak"]
+            # All four 56-group GEMV traces fetch 1024 B (896 B weights + 128 B scale octets)
+            # for 1008 B of useful payload (1008/1024 = 98.44% bus payload efficiency).
+            # Separate BDL allocates 100% dense contiguous arrays, while Capsule aligns rows to 1024 B (98.44%).
+            res["allocated_density_pct"] = 98.44 if "Capsule" in name else 100.0
+            res["useful_payload_density_pct"] = round(100.0 * payload_density, 2)
+            res["useful_payload_bw_gbps"] = round(res["achieved_bw_gbps"] * payload_density, 3)
+            res["useful_payload_pct_of_peak"] = round(res["pct_of_16gbps_peak"] * payload_density, 2)
             gemv_out[name][pol_name] = res
 
     # KV-cache L=4096 ablation: same bank-partitioned K(0..7)/V(8..15) 1 KB layout
@@ -525,6 +623,148 @@ def run_layout_vs_schedule_ablation(
     }
 
 
+def run_queue_depth_sweep(runner_bin: Path, scratch: Path) -> Dict[str, List[Dict]]:
+    """Sweep FR-FCFS reorder queue depth Q in {1, 2, 4, 8, 16, 32} (Q=1 is FIFO)."""
+    base_ini = INI_FRFCFS.read_text(encoding="utf-8")
+    gemv_tr = build_gemv_traces(4096)
+    kv_tr = build_kv_cache_traces(42)
+
+    depths = [1, 2, 4, 8, 16, 32]
+    gemv_sweep: List[Dict] = []
+    kv_sweep: List[Dict] = []
+
+    for q_depth in depths:
+        cmd_q = min(8, q_depth)
+        ini_txt = base_ini.replace("cmd_queue_size = 8", f"cmd_queue_size = {cmd_q}").replace(
+            "trans_queue_size = 32", f"trans_queue_size = {q_depth}"
+        )
+        ini_q = scratch / f"hbm2_1ch_q{q_depth}.ini"
+        ini_q.write_text(ini_txt, encoding="utf-8")
+
+        g_row: Dict[str, object] = {"queue_depth": q_depth, "cmd_queue_size": cmd_q}
+        for key, lbl in (
+            ("Wave-Striped BDL", "wave_bdl"),
+            ("Natural 1KB Row-BDL", "nat_1kb_bdl"),
+            ("Coupled Hyperblocking", "coupled_ht"),
+            ("Coupled HT (63-burst useful)", "coupled_ht_63"),
+        ):
+            r = run_single_trace(runner_bin, ini_q, gemv_tr[key], scratch)
+            g_row[lbl] = {"bw_pct": r["pct_of_16gbps_peak"], "miss_pct": r["row_miss_pct"]}
+        gemv_sweep.append(g_row)
+
+        k_row: Dict[str, object] = {"queue_depth": q_depth, "cmd_queue_size": cmd_q}
+        for key, lbl in (
+            ("Bank-XOR 1KB Sub-Paged KV", "bank_xor_1kb"),
+            ("Bank-Partitioned KV Hyperblocking", "bank_part_ht"),
+        ):
+            r = run_single_trace(runner_bin, ini_q, kv_tr[key], scratch)
+            k_row[lbl] = {"bw_pct": r["pct_of_16gbps_peak"], "miss_pct": r["row_miss_pct"]}
+        kv_sweep.append(k_row)
+
+    return {"int4_gemv_D4096": gemv_sweep, "paged_kv_L4096": kv_sweep}
+
+
+def run_stock_hbm2_64b_check(runner_bin: Path, scratch: Path) -> Dict[str, Dict]:
+    """
+    Verify INT4 GEMV (D=4096) under 128-bit channel / BL=4 (64 B burst) HBM2 configs:
+      - `1KB_row_64B_burst`: 1 KB row buffer (columns=32, tCCD_S=2, tCCD_L=4 -> 32.0 GB/s peak)
+      - `stock_HBM2_8Gb_x128_2KB_row`: upstream DRAMSim3 HBM2_8Gb_x128.ini timing (columns=64 -> 2 KB row,
+        128-bit BL=4 -> 64 B burst, 32.0 GB/s DDR bus limit = bus_width * 2 / (8 * tCK))
+    """
+    base_fr = INI_FRFCFS.read_text(encoding="utf-8")
+    num_tiles = 4096
+    w_row_bytes = 2048
+    num_k_blks = 16
+    r_groups = 256
+    s_base = 8 * 1024 * 1024
+
+    t_sep, t_wave, t_roww, t_nat, t_cap = [], [], [], [], []
+    for rg in range(r_groups):
+        for kb in range(num_k_blks):
+            kb_b = kb * 128
+            for sub in range(2):
+                for rs in range(7):
+                    t_sep.append((rg * 7 + rs) * w_row_bytes + kb_b + sub * 64)
+                t_sep.append(s_base + rg * w_row_bytes + kb_b + sub * 64)
+    for wi, w in enumerate(range(0, num_tiles, 16)):
+        for sub in range(2):
+            for t in range(16):
+                t_wave.append(s_base + (w + t) * 128 + sub * 64)
+        for b in range(14):
+            for t in range(16):
+                t_wave.append((w + t) * 896 + b * 64)
+        oct_id, sub_s = wi // 8, wi % 8
+        for sub in range(2):
+            for t in range(16):
+                t_roww.append(s_base + (oct_id * 16 + t) * 1024 + sub_s * 128 + sub * 64)
+        for b in range(14):
+            for t in range(16):
+                t_roww.append((w + t) * 1024 + b * 64)
+        for b in range(16):
+            for bk in range(16):
+                t_cap.append((w + bk) * 1024 + b * 64)
+    for wi, w in enumerate(range(0, 3584, 16)):
+        oct_id, sub_s = wi // 8, wi % 8
+        for sub in range(2):
+            for t in range(16):
+                t_nat.append(s_base + (oct_id * 16 + t) * 1024 + sub_s * 128 + sub * 64)
+        for b in range(16):
+            for t in range(16):
+                t_nat.append((w + t) * 1024 + b * 64)
+
+    traces_64b = {
+        "Separate W+S": t_sep,
+        "Wave-Striped BDL": t_wave,
+        "Row-Aligned Wave-BDL": t_roww,
+        "Natural 1KB Row-BDL": t_nat,
+        "Coupled Hyperblocking": t_cap,
+    }
+
+    def make_ini_64b(cols: int, tccd_s: int, tccd_l: int, fifo: bool) -> str:
+        txt = (
+            base_fr.replace("columns = 64", f"columns = {cols}")
+            .replace("device_width = 64", "device_width = 128")
+            .replace("BL = 2", "BL = 4")
+            .replace("bus_width = 64", "bus_width = 128")
+            .replace("channel_size = 512", "channel_size = 1024")
+            .replace("tCCD_S = 1", f"tCCD_S = {tccd_s}")
+            .replace("tCCD_L = 2", f"tCCD_L = {tccd_l}")
+        )
+        if fifo:
+            txt = txt.replace("cmd_queue_size = 8", "cmd_queue_size = 1").replace(
+                "trans_queue_size = 32", "trans_queue_size = 1"
+            )
+        return txt
+
+    out: Dict[str, Dict] = {}
+    for cfg_name, cols, s, l in (
+        ("1KB_row_64B_burst_32GBs", 32, 2, 4),
+        ("stock_HBM2_8Gb_x128_2KB_row_32GBs", 64, 1, 2),
+    ):
+        cfg_res: Dict[str, Dict] = {}
+        for pol_name, fifo in (("fifo", True), ("frfcfs", False)):
+            ini_p = scratch / f"{cfg_name}_{pol_name}.ini"
+            ini_p.write_text(make_ini_64b(cols, s, l, fifo), encoding="utf-8")
+            pol_res: Dict[str, Dict] = {}
+            for sch, tr in traces_64b.items():
+                r = run_single_trace(runner_bin, ini_p, tr, scratch)
+                # True physical 128-bit DDR HBM2 peak at tCK=1.0 ns is 32.0 GB/s (burst_cycle=BL/2=2)
+                raw_32 = round(100.0 * r["achieved_bw_gbps"] / 32.0, 2)
+                u_ratio, alloc_pct = useful_ratio_for_gemv(sch)
+                pol_res[sch] = {
+                    "exact_cycles": r["exact_cycles"],
+                    "achieved_bw_gbps": r["achieved_bw_gbps"],
+                    "pct_of_32gbps_peak": raw_32,
+                    "useful_pct_of_32gbps_peak": round(raw_32 * u_ratio, 2),
+                    "allocated_density_pct": alloc_pct,
+                    "row_miss_pct": r["row_miss_pct"],
+                    "num_act_cmds": r["num_act_cmds"],
+                }
+            cfg_res[pol_name] = pol_res
+        out[cfg_name] = cfg_res
+    return out
+
+
 def main() -> None:
     runner_bin = ensure_dramsim3_runner()
     policies = [("fifo", INI_FIFO), ("frfcfs", INI_FRFCFS)]
@@ -560,9 +800,11 @@ def main() -> None:
         for scheme, tr in kv_traces.items():
             kv_results[scheme] = {}
             for pol_name, ini in policies:
-                kv_results[scheme][pol_name] = run_single_trace(
-                    runner_bin, ini, tr, scratch
-                )
+                res = run_single_trace(runner_bin, ini, tr, scratch)
+                res["fetched_useful_pct"] = 100.0
+                res["allocated_density_pct"] = 100.0
+                res["useful_pct_of_peak"] = res["pct_of_peak"]
+                kv_results[scheme][pol_name] = res
         for pol_name, _ in policies:
             base_cyc = kv_results["Contiguous Strided KV"][pol_name]["exact_cycles"]
             for scheme in kv_traces:
@@ -578,20 +820,29 @@ def main() -> None:
             "Single-Array BDL",
             "Wave-Striped BDL",
             "Row-Aligned Wave-BDL",
+            "Natural 1KB Row-BDL",
             "Coupled Hyperblocking",
+            "Coupled HT (63-burst useful)",
         )
         # Useful-payload storage efficiency per 1008 B useful data (896 B W + 112 B FP16 scales):
-        # Row-Aligned Wave-BDL pays 1024 B W-row + 112 B S = 1136 B (88.73%; or 87.50% on 128 B aligned S),
+        # Row-Aligned Wave-BDL pays 1024 B W-row + 112 B S = 1136 B (88.73%; does not fetch the 128 B W-row pad),
         # while Coupled Hyperblocking co-locates W+S in one 1024 B row (1008/1024 = 98.44%).
         gemv_mean: Dict[str, Dict] = {}
         for scheme in gemv_schemes:
+            u_ratio, alloc_pct = useful_ratio_for_gemv(scheme)
             gemv_mean[scheme] = {}
             for pol_name, _ in policies:
                 rows = [gemv_results[f"D={d}"][scheme][pol_name] for d in (2048, 4096, 8192)]
+                raw_bw = sum(r["pct_of_16gbps_peak"] for r in rows) / 3.0
+                raw_gbps = sum(r["achieved_bw_gbps"] for r in rows) / 3.0
                 gemv_mean[scheme][pol_name] = {
                     "row_miss_pct": round(sum(r["row_miss_pct"] for r in rows) / 3.0, 2),
-                    "achieved_bw_gbps": round(sum(r["achieved_bw_gbps"] for r in rows) / 3.0, 3),
-                    "pct_of_16gbps_peak": round(sum(r["pct_of_16gbps_peak"] for r in rows) / 3.0, 2),
+                    "achieved_bw_gbps": round(raw_gbps, 3),
+                    "useful_bw_gbps": round(raw_gbps * u_ratio, 3),
+                    "pct_of_16gbps_peak": round(raw_bw, 2),
+                    "useful_pct_of_peak": round(raw_bw * u_ratio, 2),
+                    "fetched_useful_pct": round(100.0 * u_ratio, 2),
+                    "allocated_density_pct": alloc_pct,
                     "avg_read_latency_cycles": round(sum(r["avg_read_latency_cycles"] for r in rows) / 3.0, 2),
                     "energy_pj_per_byte": round(sum(r["energy_pj_per_byte"] for r in rows) / 3.0, 2),
                     "speedup_vs_baseline": round(
@@ -628,13 +879,20 @@ def main() -> None:
 
         gemv_8ch_mean: Dict[str, Dict] = {}
         for scheme in gemv_schemes:
+            u_ratio, alloc_pct = useful_ratio_for_gemv(scheme)
             gemv_8ch_mean[scheme] = {}
             for pol_name, _ in policies_8ch:
                 rows = [gemv_8ch_results[f"D={d}"][scheme][pol_name] for d in (2048, 4096, 8192)]
+                raw_bw = sum(r["pct_of_peak"] for r in rows) / 3.0
+                raw_gbps = sum(r["achieved_bw_gbps"] for r in rows) / 3.0
                 gemv_8ch_mean[scheme][pol_name] = {
                     "row_miss_pct": round(sum(r["row_miss_pct"] for r in rows) / 3.0, 2),
-                    "achieved_bw_gbps": round(sum(r["achieved_bw_gbps"] for r in rows) / 3.0, 3),
-                    "pct_of_peak": round(sum(r["pct_of_peak"] for r in rows) / 3.0, 2),
+                    "achieved_bw_gbps": round(raw_gbps, 3),
+                    "useful_bw_gbps": round(raw_gbps * u_ratio, 3),
+                    "pct_of_peak": round(raw_bw, 2),
+                    "useful_pct_of_peak": round(raw_bw * u_ratio, 2),
+                    "fetched_useful_pct": round(100.0 * u_ratio, 2),
+                    "allocated_density_pct": alloc_pct,
                     "avg_read_latency_cycles": round(sum(r["avg_read_latency_cycles"] for r in rows) / 3.0, 2),
                     "energy_pj_per_byte": round(sum(r["energy_pj_per_byte"] for r in rows) / 3.0, 2),
                     "channel_imbalance_ratio": round(sum(r["channel_imbalance_ratio"] for r in rows) / 3.0, 3),
@@ -650,9 +908,11 @@ def main() -> None:
         for scheme, tr in kv_8ch_traces.items():
             kv_8ch_results[scheme] = {}
             for pol_name, ini in policies_8ch:
-                kv_8ch_results[scheme][pol_name] = run_single_trace(
-                    runner_bin, ini, tr, scratch
-                )
+                res = run_single_trace(runner_bin, ini, tr, scratch)
+                res["fetched_useful_pct"] = 100.0
+                res["allocated_density_pct"] = 100.0
+                res["useful_pct_of_peak"] = res["pct_of_peak"]
+                kv_8ch_results[scheme][pol_name] = res
         for pol_name, _ in policies_8ch:
             base_cyc = kv_8ch_results["Contiguous Strided KV"][pol_name]["exact_cycles"]
             for scheme in kv_8ch_traces:
@@ -662,18 +922,27 @@ def main() -> None:
                 )
 
         ablation_results = run_layout_vs_schedule_ablation(runner_bin, scratch)
+        queue_sweep_results = run_queue_depth_sweep(runner_bin, scratch)
+        stock_64b_results = run_stock_hbm2_64b_check(runner_bin, scratch)
 
     payload = {
         "config": {
             "simulator": "umd-memsys/DRAMSim3",
+            "ini_preset": "custom 64-bit HBM2 pseudo-channel / FIMDRAM-style near-bank (derived from HBM2 timing)",
             "protocol": "HBM",
             "channels": 1,
             "banks": 16,
             "bankgroups": 4,
             "banks_per_group": 4,
+            "bus_width_bits": 64,
+            "device_width_bits": 64,
+            "burst_length": 2,
+            "columns_ini": 64,
+            "hbm_dual_cmd": True,
             "row_buffer_bytes": 1024,
             "burst_bytes": 16,
             "tCK_ns": 1.0,
+            "data_rate_gbps_per_pin": 2.0,
             "raw_channel_peak_gbps": 16.0,
             "timings_cycles": {"tRP": 14, "tRCDRD": 14, "CL": 14, "tRAS": 34, "tRRD_S": 4, "tRRD_L": 6, "tCCD_S": 1, "tCCD_L": 2, "tFAW": 30, "tREFI": 3900, "tRFC": 260},
             "address_mapping": "rorababgchco",
@@ -686,6 +955,8 @@ def main() -> None:
         "gemv_by_dimension": gemv_results,
         "paged_kv_cache_L4096": kv_results,
         "layout_vs_schedule_ablation": ablation_results,
+        "queue_depth_sweep_1ch": queue_sweep_results,
+        "stock_hbm2_128b_64B_burst_check": stock_64b_results,
         "multi_channel_8ch_stack": {
             "config": {"channels": 8, "total_banks": 128, "raw_stack_peak_gbps": 128.0, "address_mappings": ["rorababgchco", "rochrababgco"]},
             "gemv_mean_2048_4096_8192": gemv_8ch_mean,
@@ -700,6 +971,8 @@ def main() -> None:
     print("Layout vs schedule ablation:", json.dumps(ablation_results, indent=2))
     print("GEMV mean (8ch 128GB/s stack):", json.dumps(gemv_8ch_mean, indent=2))
     print("Paged KV (8ch 128GB/s stack):", json.dumps(kv_8ch_results, indent=2))
+    print("Queue-depth sweep (1ch):", json.dumps(queue_sweep_results, indent=2))
+    print("Stock 64B-burst HBM2 check (1ch D=4096):", json.dumps(stock_64b_results, indent=2))
 
 
 if __name__ == "__main__":

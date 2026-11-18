@@ -413,33 +413,148 @@ def synthesize_gf2_swizzle(
     )
 
 
-def synthesize_mixed_radix_rotation(
-    B: int, V: int, ld: int, rows: int, cols: int, stages: int = 3
+def synthesize_tma_wgmma_plan(
+    elem_bytes: int,
+    major: str,
+    mn_dim: int,
+    k_dim: int,
 ) -> Dict:
-    """Synthesize zero-waste modular rotation L_mod(r, c; s) on non-PoT bank counts."""
-    stage_words = rows * cols
+    """
+    Synthesize legal Hopper TMA (CUtensorMap) + wgmma (GmmaDescriptor) sub-box
+    decomposition for arbitrary operand majorness (K-major vs MN-major),
+    element width (FP16 2B vs FP8 1B), and non-128B / non-PoT inner widths.
+    """
+    assert major in ("K", "MN")
+    inner_elems = k_dim if major == "K" else mn_dim
+    inner_bytes = inner_elems * elem_bytes
+    outer_elems = mn_dim if major == "K" else k_dim
+    trans_flag = 0 if major == "K" else 1
+
+    atom_meta = {
+        128: ("CU_TENSOR_MAP_SWIZZLE_128B", 1, 1024),
+        64: ("CU_TENSOR_MAP_SWIZZLE_64B", 2, 512),
+        32: ("CU_TENSOR_MAP_SWIZZLE_32B", 3, 256),
+        16: ("CU_TENSOR_MAP_SWIZZLE_NONE", 0, 128),
+    }
+
+    rem_bytes = inner_bytes
+    offset_elems = 0
+    sub_boxes: List[Dict] = []
+    while rem_bytes > 0:
+        chosen = 0
+        for ab in (128, 64, 32, 16):
+            if rem_bytes >= ab:
+                chosen = ab
+                break
+        if chosen == 0:
+            return {"status": "FALLBACK", "reason": f"UNALIGNED_INNER_BYTES_{inner_bytes}"}
+        swz_enum, layout_type, sbo_bytes = atom_meta[chosen]
+        sub_elems = chosen // elem_bytes
+        lbo_bytes = 16 if major == "K" else (outer_elems * chosen if rem_bytes > chosen or offset_elems > 0 else 16)
+        sub_boxes.append({
+            "atom_bytes": chosen,
+            "swizzle_enum": swz_enum,
+            "layout_type": layout_type,
+            "lbo_bytes": lbo_bytes,
+            "sbo_bytes": sbo_bytes,
+            "trans_flag": trans_flag,
+            "inner_elems": sub_elems,
+            "offset_inner_elems": offset_elems,
+            "box_dim_0": sub_elems,
+            "box_dim_1": outer_elems,
+        })
+        offset_elems += sub_elems
+        rem_bytes -= chosen
+
+    naive_128b_legal = (len(sub_boxes) == 1 and sub_boxes[0]["atom_bytes"] == 128 and major == "K")
+    return {
+        "status": "OK",
+        "elem_bytes": elem_bytes,
+        "major": major,
+        "mn_dim": mn_dim,
+        "k_dim": k_dim,
+        "inner_bytes": inner_bytes,
+        "is_heterogeneous": len(sub_boxes) > 1,
+        "naive_k_major_128b_legal": naive_128b_legal,
+        "sub_boxes": sub_boxes,
+    }
+
+
+def synthesize_mixed_radix_rotation(
+    B: int, V: int, ld: int, rows: int, cols: int, stages: int = 3, stage_words_slice: int = 0
+) -> Dict:
+    """
+    Synthesize modular rotation L_mod on non-PoT bank counts B = 2^beta * q:
+      - When B | ld (and cols == ld, V | ld): in-row barrel shift
+            L_mod(r, c; s) = s*(rows*ld) + r*ld + ((c + r*d_row + s*d_stage) % ld)
+        is bijective on stages*rows*ld words with 0.00% waste and kappa_in=kappa_cr=1.
+      - Otherwise (B does not divide ld): linear stride skew + stage gap
+            L_mod(r, c; s) = s*(rows*(ld + d_row) + d_stage) + r*(ld + d_row) + c
+        yields kappa_in=kappa_cr=1 with row waste d_row/(ld+d_row) and small stage gap.
+    """
+    st_words = stage_words_slice if stage_words_slice > 0 else min(8, max(V, (B // stages // V) * V))
     g_target = math.gcd(B, V)
-    # Require V-aligned stage_words so stage offsets remain vector-aligned
+    # Case 1: B | ld -> zero-waste bijective in-row barrel rotation
+    if ld % B == 0 and cols == ld and cols % V == 0:
+        r_grp = B // V
+        for d_row in range(0, B, V):
+            if math.gcd(d_row, B) != g_target and B % V == 0:
+                pass
+            # Check full-tile intra-stage across all row waves & columns
+            intra_ok = True
+            for r0 in range(0, max(1, rows - r_grp + 1)):
+                for c0 in range(0, cols, V):
+                    seen_b = {((r0 + r) * ld + ((c0 + (r0 + r) * d_row) % cols) + v) % B for r in range(r_grp) for v in range(V)}
+                    if len(seen_b) < r_grp * V:
+                        intra_ok = False
+                        break
+                if not intra_ok:
+                    break
+            if not intra_ok:
+                continue
+            for d_stage in range(V, B, V):
+                stage_banks = {((s * rows * ld + ((w + s * d_stage) % cols)) % B) for s in range(stages) for w in range(st_words)}
+                if len(stage_banks) == stages * st_words:
+                    return {
+                        "status": "OK",
+                        "mode": "barrel_in_row",
+                        "B": B,
+                        "V": V,
+                        "ld": ld,
+                        "delta_row": d_row,
+                        "delta_stage": d_stage,
+                        "kappa_intra": 1.0,
+                        "kappa_cross": 1.0,
+                        "row_waste_pct": 0.0,
+                        "waste_pct": 0.0,
+                    }
+
+    # Case 2: B does not divide ld -> coprime stride skew + stage gap
+    useful_words = stages * rows * cols
     for d_row in range(0, B, V):
         if math.gcd(ld + d_row, B) != g_target:
             continue
-        for d_stage in range(V, B, V):
-            # Test concurrent sub-beat accesses: (1) rowbeat [0..V-1] across row increments mod B,
-            # (2) 1 element per stage across S concurrent stages
-            max_intra = 0
+        stride = ld + d_row
+        # Verify full-tile intra-stage across all row waves & columns
+        r_grp = B // V
+        intra_ok = True
+        for r0 in range(0, max(1, rows - r_grp + 1)):
             for c0 in range(0, cols, V):
-                banks = [((r * (ld + d_row) + c0 + v) % B) for r in range(min(B // g_target, rows)) for v in range(V)]
-                # Check per-beat collision within first wave of B // V rows
-                rows_per_wave = B // V
-                beat_banks = [((r * (ld + d_row) + c0 + v) % B) for r in range(rows_per_wave) for v in range(V)]
-                counts: Dict[int, int] = {}
-                for b in beat_banks:
-                    counts[b] = counts.get(b, 0) + 1
-                max_intra = max(max_intra, max(counts.values()))
-            stage_banks = [((s * (stage_words + d_stage)) % B) // V for s in range(stages)]
-            if max_intra == 1 and len(set(stage_banks)) == stages:
+                seen_b = {(((r0 + r) * stride + c0 + v) % B) for r in range(r_grp) for v in range(V)}
+                if len(seen_b) < r_grp * V:
+                    intra_ok = False
+                    break
+            if not intra_ok:
+                break
+        if not intra_ok:
+            continue
+        for d_stage in range(V, B, V):
+            stage_banks = {((s * (rows * stride + d_stage) + w) % B) for s in range(stages) for w in range(st_words)}
+            if len(stage_banks) == stages * st_words:
+                alloc_words = stages * rows * stride + (stages - 1) * d_stage
                 return {
                     "status": "OK",
+                    "mode": "linear_stride_skew",
                     "B": B,
                     "V": V,
                     "ld": ld,
@@ -447,7 +562,8 @@ def synthesize_mixed_radix_rotation(
                     "delta_stage": d_stage,
                     "kappa_intra": 1.0,
                     "kappa_cross": 1.0,
-                    "waste_pct": 0.0,
+                    "row_waste_pct": round(100.0 * (stride - ld) / stride, 2),
+                    "waste_pct": round(100.0 * (alloc_words - useful_words) / alloc_words, 2),
                 }
     return {"status": "FALLBACK", "reason": "NO_FEASIBLE_LMOD"}
 
@@ -623,8 +739,9 @@ def compile_workload(spec: WorkloadSpec, target: ZAPMTarget) -> CompiledLayoutPl
             if gf2_res.status != "OK":
                 fallbacks.append(gf2_res.reason)
         elif not is_pot and target.tier == "npu_sbuf":
+            ld_u = max(target.banks * target.vec_words, 64)
             mr_res = synthesize_mixed_radix_rotation(
-                B=target.banks, V=target.vec_words, ld=max(target.banks * target.vec_words, 64), rows=32, cols=96, stages=spec.num_stages
+                B=target.banks, V=target.vec_words, ld=ld_u, rows=32, cols=ld_u, stages=spec.num_stages
             )
             if mr_res.get("status") != "OK":
                 fallbacks.append(str(mr_res.get("reason", "NO_FEASIBLE_LMOD")))
@@ -679,6 +796,9 @@ def run_compiler_pipeline() -> Dict:
     H_conv, c_conv = parse_subscript_spec(["4*h_o + 6*r"], ["h_o", "r"], {})
     assert c_conv == [0]
     hnf_conv, ms_hnf_conv = _avg_ms(lambda: compute_column_hnf(H_conv))
+    H_conv_s2d1, c_conv_s2d1 = parse_subscript_spec(["2*h_o + r"], ["h_o", "r"], {})
+    assert c_conv_s2d1 == [0]
+    hnf_conv_s2d1, ms_hnf_s2d1 = _avg_ms(lambda: compute_column_hnf(H_conv_s2d1))
 
     # Non-affine MoE gather routed through compile_workload()
     moe_spec = WorkloadSpec("MoE_Ragged_FFN", subscripts=["idx[m]", "k"], loop_vars=["m", "k"], dynamic_m_axis=True)
@@ -689,6 +809,27 @@ def run_compiler_pipeline() -> Dict:
     p_a_frag = AccessPattern("A_frag_ModelS", [0 * 128 + 8 * (lam >> 2) + (lam & 3) for lam in range(32)])
     gf2_fp32, ms_gf2_fp32 = _avg_ms(lambda: synthesize_gf2_swizzle([p_a_stage, p_a_frag], beta=5, v_align=2), reps=10)
     assert gf2_fp32.status == "OK" and gf2_fp32.nnz == 4, f"Unexpected fp32 GF(2): {gf2_fp32}"
+
+    p_a_frag_q = [
+        AccessPattern(
+            f"A_frag_ModelQ_p{ph}",
+            [0 * 128 + 8 * (lam >> 2) + (lam & 3) for lam in range(8 * ph, 8 * (ph + 1))],
+        )
+        for ph in range(4)
+    ]
+    gf2_fp32_q, ms_gf2_fp32_q = _avg_ms(
+        lambda: synthesize_gf2_swizzle([p_a_stage, *p_a_frag_q], beta=5, v_align=2), reps=10
+    )
+    assert gf2_fp32_q.status == "OK" and gf2_fp32_q.nnz == 3, f"Unexpected ModelQ GF(2): {gf2_fp32_q}"
+
+    tma_plans = {
+        "fp16_k64_k": synthesize_tma_wgmma_plan(2, "K", 64, 64),
+        "fp16_k32_k": synthesize_tma_wgmma_plan(2, "K", 64, 32),
+        "fp16_k48_k": synthesize_tma_wgmma_plan(2, "K", 64, 48),
+        "fp16_k96_k": synthesize_tma_wgmma_plan(2, "K", 64, 96),
+        "fp16_k64_mn": synthesize_tma_wgmma_plan(2, "MN", 64, 64),
+        "fp8_k64_k": synthesize_tma_wgmma_plan(1, "K", 64, 64),
+    }
 
     p_tc_ldmatrix = AccessPattern("ldmatrix_8x8", [r * 32 + c * 4 + w for r in range(8) for c in range(1) for w in range(4)])
     p_tc_col_quads = AccessPattern("col_quads_128B", [r * 32 + w for r in range(8) for w in range(4)])
@@ -710,12 +851,12 @@ def run_compiler_pipeline() -> Dict:
     # 4. Mixed-radix scratchpads (Table 4, timed across all 6 plans)
     def _run_mr():
         return [
-            synthesize_mixed_radix_rotation(B=12, V=4, ld=96, rows=32, cols=96),
-            synthesize_mixed_radix_rotation(B=24, V=4, ld=96, rows=32, cols=96),
-            synthesize_mixed_radix_rotation(B=24, V=4, ld=128, rows=32, cols=128),
-            synthesize_mixed_radix_rotation(B=36, V=4, ld=144, rows=32, cols=144),
-            synthesize_mixed_radix_rotation(B=48, V=4, ld=96, rows=32, cols=96),
-            synthesize_mixed_radix_rotation(B=31, V=1, ld=62, rows=32, cols=62),
+            synthesize_mixed_radix_rotation(B=12, V=4, ld=96, rows=32, cols=96, stage_words_slice=4),
+            synthesize_mixed_radix_rotation(B=24, V=4, ld=96, rows=32, cols=96, stage_words_slice=8),
+            synthesize_mixed_radix_rotation(B=24, V=4, ld=128, rows=32, cols=128, stage_words_slice=8),
+            synthesize_mixed_radix_rotation(B=36, V=4, ld=144, rows=32, cols=144, stage_words_slice=8),
+            synthesize_mixed_radix_rotation(B=48, V=4, ld=96, rows=32, cols=96, stage_words_slice=8),
+            synthesize_mixed_radix_rotation(B=31, V=1, ld=62, rows=32, cols=62, stage_words_slice=8),
         ]
 
     mixed_radix, ms_mr6 = _avg_ms(_run_mr, reps=20)
@@ -753,9 +894,12 @@ def run_compiler_pipeline() -> Dict:
         "hnf_1998": hnf_1998,
         "hnf_rankdef": hnf_rankdef,
         "hnf_conv_exp7": hnf_conv,
+        "hnf_conv_s2d1": hnf_conv_s2d1,
         "moe_gather_fallback": {"status": "FALLBACK", "detail": moe_plan.moe_gate},
         "gf2_fp32_128x32": gf2_fp32,
+        "gf2_fp32_model_q": gf2_fp32_q,
         "gf2_fp16_128B": gf2_fp16_128b,
+        "tma_wgmma_plans": tma_plans,
         "rot_subbeat_3stage": rot_subbeat,
         "rot_fullwarp_3stage": rot_fullwarp,
         "mixed_radix_plans": mixed_radix,
@@ -869,6 +1013,22 @@ __host__ __device__ __forceinline__ int gf2_swizzle_fp16_128b_half(int row, int 
   return (swz_word << 1) | (col & 1);
 }}
 
+// Compiler-synthesized Hopper TMA + wgmma descriptor constants
+constexpr int TMA_K32_LAYOUT_TYPE = {ir["tma_wgmma_plans"]["fp16_k32_k"]["sub_boxes"][0]["layout_type"]};
+constexpr int TMA_K32_SBO_BYTES = {ir["tma_wgmma_plans"]["fp16_k32_k"]["sub_boxes"][0]["sbo_bytes"]};
+constexpr int TMA_K48_B0_ELEMS = {ir["tma_wgmma_plans"]["fp16_k48_k"]["sub_boxes"][0]["inner_elems"]};
+constexpr int TMA_K48_B0_LAYOUT = {ir["tma_wgmma_plans"]["fp16_k48_k"]["sub_boxes"][0]["layout_type"]};
+constexpr int TMA_K48_B0_SBO = {ir["tma_wgmma_plans"]["fp16_k48_k"]["sub_boxes"][0]["sbo_bytes"]};
+constexpr int TMA_K48_B1_ELEMS = {ir["tma_wgmma_plans"]["fp16_k48_k"]["sub_boxes"][1]["inner_elems"]};
+constexpr int TMA_K48_B1_LAYOUT = {ir["tma_wgmma_plans"]["fp16_k48_k"]["sub_boxes"][1]["layout_type"]};
+constexpr int TMA_K48_B1_SBO = {ir["tma_wgmma_plans"]["fp16_k48_k"]["sub_boxes"][1]["sbo_bytes"]};
+constexpr int TMA_K96_B0_ELEMS = {ir["tma_wgmma_plans"]["fp16_k96_k"]["sub_boxes"][0]["inner_elems"]};
+constexpr int TMA_K96_B1_ELEMS = {ir["tma_wgmma_plans"]["fp16_k96_k"]["sub_boxes"][1]["inner_elems"]};
+constexpr int TMA_MN64_TRANS_B = {ir["tma_wgmma_plans"]["fp16_k64_mn"]["sub_boxes"][0]["trans_flag"]};
+constexpr int TMA_MN64_SBO = {ir["tma_wgmma_plans"]["fp16_k64_mn"]["sub_boxes"][0]["sbo_bytes"]};
+constexpr int TMA_FP8_K64_LAYOUT = {ir["tma_wgmma_plans"]["fp8_k64_k"]["sub_boxes"][0]["layout_type"]};
+constexpr int TMA_FP8_K64_SBO = {ir["tma_wgmma_plans"]["fp8_k64_k"]["sub_boxes"][0]["sbo_bytes"]};
+
 // ----------------------------------------------------------------------------
 // 3. Coupled 1 KB DRAM Row Capsule Specification (Exp 3 / HBM2 Model)
 //    Packs {cap.groups_per_capsule} groups ({cap.weight_bytes} B W + {cap.scale_bytes} B S + {cap.slack_bytes} B slack = {cap.row_bytes} B, {cap.payload_density_pct}% density)
@@ -975,6 +1135,10 @@ def run_self_test(ir: Dict) -> None:
             phys_set.add(y)
             q_set.add(q)
     assert len(phys_set) == len(q_set) and len(q_set) == 134, f"len={len(q_set)}"
+    h4: HNFResult = ir["hnf_conv_s2d1"]
+    assert h4.Lambda == [[1]] and h4.Q == [[2, 1]] and h4.needs_dedup and not h4.has_dilation
+    q_s2d1 = {h4.Q[0][0] * ho + h4.Q[0][1] * r for ho in range(64) for r in range(7)}
+    assert len(q_s2d1) == 133 and min(q_s2d1) == 0 and max(q_s2d1) == 132
 
     # 2. Verify graceful fallback on non-affine indexing & unsatisfiable GF(2) pattern
     assert ir["moe_gather_fallback"]["status"] == "FALLBACK"
@@ -987,9 +1151,17 @@ def run_self_test(ir: Dict) -> None:
     )
     assert unsat.status == "FALLBACK"
 
-    # 3. Verify GF(2) involution & conflict-freedom + unified Exp 7 plan
+    # 3. Verify GF(2) involution & conflict-freedom + Model Q nnz=3 + TMA sub-box plans
     gf32: GF2SynthResult = ir["gf2_fp32_128x32"]
     assert gf32.status == "OK" and gf32.nnz == 4 and gf32.feasible_count == 672
+    gf32q: GF2SynthResult = ir["gf2_fp32_model_q"]
+    assert gf32q.status == "OK" and gf32q.nnz == 3 and gf32q.src_bits == [9, 10, 11]
+    tmap = ir["tma_wgmma_plans"]
+    assert [b["swizzle_enum"] for b in tmap["fp16_k32_k"]["sub_boxes"]] == ["CU_TENSOR_MAP_SWIZZLE_64B"]
+    assert [b["swizzle_enum"] for b in tmap["fp16_k48_k"]["sub_boxes"]] == ["CU_TENSOR_MAP_SWIZZLE_64B", "CU_TENSOR_MAP_SWIZZLE_32B"]
+    assert [b["swizzle_enum"] for b in tmap["fp16_k96_k"]["sub_boxes"]] == ["CU_TENSOR_MAP_SWIZZLE_128B", "CU_TENSOR_MAP_SWIZZLE_64B"]
+    assert [b["swizzle_enum"] for b in tmap["fp8_k64_k"]["sub_boxes"]] == ["CU_TENSOR_MAP_SWIZZLE_64B"]
+    assert tmap["fp16_k64_mn"]["sub_boxes"][0]["trans_flag"] == 1 and tmap["fp16_k64_mn"]["sub_boxes"][0]["sbo_bytes"] == 1024
     gf16: GF2SynthResult = ir["gf2_fp16_128B"]
     assert gf16.status == "OK" and gf16.tma_swizzle_match == "CU_TENSOR_MAP_SWIZZLE_128B"
     e7p: CompiledLayoutPlan = ir["unified_exp7_plan"]
@@ -1007,18 +1179,26 @@ def run_self_test(ir: Dict) -> None:
     # 5. Verify mixed-radix plans, unified NPU plan & deterministic compiler timings
     for mr in ir["mixed_radix_plans"]:
         assert mr["status"] == "OK" and mr["kappa_intra"] == 1.0 and mr["kappa_cross"] == 1.0
+        if mr["ld"] % mr["B"] == 0:
+            assert mr["mode"] == "barrel_in_row" and mr["waste_pct"] == 0.0
+        else:
+            assert mr["mode"] == "linear_stride_skew" and mr["waste_pct"] > 0.0
     npup: CompiledLayoutPlan = ir["unified_npu_plan"]
     assert npup.mixed_radix is not None and npup.mixed_radix["status"] == "OK" and npup.mixed_radix["waste_pct"] == 0.0
     tm = ir["compile_timings_ms"]
     assert tm["total_all_tiers_ms"] > 0.0 and tm["total_all_tiers_ms"] < 50.0
 
     print("[hb_compiler --self-test] ALL PASS:")
-    print(f"  - Column-HNF Exp7 H=[[4,6]] -> Lambda={h3.Lambda}, Q={h3.Q}, unique_q={len(q_set)} (vs im2col 256)")
-    print(f"  - GF(2) FP32 nnz={gf32.nnz} ({gf32.feasible_count} feasible): {gf32.formula}")
+    print(f"  - Column-HNF Exp7a H=[[4,6]] -> Lambda={h3.Lambda}, Q={h3.Q}, unique_q={len(q_set)} (q-box 136 vs im2col 256)")
+    print(f"  - Column-HNF Exp7b H=[[2,1]] -> Lambda={h4.Lambda}, Q={h4.Q}, has_dilation={h4.has_dilation}, unique_q={len(q_s2d1)} (vs im2col 448)")
+    print(f"  - GF(2) FP32 Model-S nnz={gf32.nnz} ({gf32.feasible_count} feasible): {gf32.formula}")
+    print(f"  - GF(2) FP32 Model-Q nnz={gf32q.nnz} (src={gf32q.src_bits}): {gf32q.formula}")
+    print(f"  - TMA+wgmma K=48 hetero: {[b['swizzle_enum'] for b in tmap['fp16_k48_k']['sub_boxes']]}, K=96: {[b['swizzle_enum'] for b in tmap['fp16_k96_k']['sub_boxes']]}")
     print(f"  - GF(2) FP16 128B nnz={gf16.nnz} (TMA={gf16.tma_swizzle_match}): {gf16.formula}")
     print(f"  - Non-affine MoE fallback: {ir['moe_gather_fallback']['detail']}")
     print(f"  - DRAM 1KB Capsule: G={cap.groups_per_capsule} ({cap.weight_bytes}B W + {cap.scale_bytes}B S, {cap.payload_density_pct}% vs {cap.separate_bdl_density_pct}% BDL)")
-    print(f"  - Mixed-radix L_mod plans verified: {len(ir['mixed_radix_plans'])}/{len(ir['mixed_radix_plans'])}")
+    mr_modes = [(m["B"], m["ld"], m["mode"], m["delta_row"], m["delta_stage"], m["waste_pct"]) for m in ir["mixed_radix_plans"]]
+    print(f"  - Mixed-radix L_mod plans ({len(mr_modes)}/{len(mr_modes)}): {mr_modes}")
     print(f"  - Compile timings (ms): {tm}")
 
 

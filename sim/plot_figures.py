@@ -23,27 +23,25 @@ A100_JSON = ROOT / "sim" / "silicon_results_a100.json"
 H100_JSON = ROOT / "sim" / "silicon_results_h100.json"
 FIG_DIR = ROOT / "figures"
 
-# Modern colorblind-safe publication palette (Okabe-Ito / Paul Tol inspired, RGB in 0..1)
-BLUE = (0.12, 0.47, 0.71)
-BLUE_FILL = (0.22, 0.55, 0.79)
-BLUE_DARK = (0.08, 0.33, 0.52)
-NAVY = (0.13, 0.29, 0.53)
-CORAL = (0.84, 0.22, 0.18)
-CORAL_SOFT = (0.88, 0.46, 0.42)
-TEAL = (0.09, 0.62, 0.52)
-TEAL_FILL = (0.20, 0.69, 0.59)
-TEAL_DARK = (0.05, 0.44, 0.37)
-AMBER = (0.88, 0.56, 0.05)
-AMBER_FILL = (0.95, 0.66, 0.18)
-AMBER_DARK = (0.66, 0.40, 0.02)
-INDIGO = (0.46, 0.32, 0.68)
-SLATE = (0.44, 0.49, 0.56)
-SLATE_LIGHT = (0.64, 0.68, 0.74)
-CONTOUR_SLATE = (0.62, 0.68, 0.76)
-CONTOUR_TEXT = (0.38, 0.44, 0.52)
-HILITE_BAND = (0.94, 0.96, 0.99)
-GRAY_GRID = (0.89, 0.91, 0.94)
-BLACK = (0.15, 0.17, 0.21)
+# Canonical Okabe-Ito categorical palette (exact hex codes in RGB 0..1)
+OI_ORANGE = (230 / 255, 159 / 255, 0 / 255)     # #E69F00
+OI_SKY = (86 / 255, 180 / 255, 233 / 255)       # #56B4E9
+OI_GREEN = (0 / 255, 158 / 255, 115 / 255)      # #009E73
+OI_YELLOW = (240 / 255, 228 / 255, 66 / 255)    # #F0E442
+OI_BLUE = (0 / 255, 114 / 255, 178 / 255)       # #0072B2
+OI_VERMILION = (213 / 255, 94 / 255, 0 / 255)   # #D55E00
+OI_PURPLE = (204 / 255, 121 / 255, 167 / 255)   # #CC79A7
+
+# Neutral achromatic structural tones
+BAR_EDGE = (0.180, 0.200, 0.230)                # #2E333B crisp neutral bar outline
+GRAY_DARK = (0.333, 0.333, 0.333)               # #555555 dark neutral baseline
+GRAY_MID = (0.533, 0.533, 0.533)                # #888888 mid neutral baseline
+SLATE_LIGHT = (0.680, 0.710, 0.750)             # legend frame / separator
+CONTOUR_SLATE = (0.580, 0.620, 0.670)           # background analytical contours
+CONTOUR_TEXT = (0.350, 0.390, 0.440)            # contour labels
+HILITE_BAND = (0.945, 0.960, 0.980)             # subtle band behind HT columns
+GRAY_GRID = (0.895, 0.910, 0.930)               # background grid
+BLACK = (0.120, 0.140, 0.170)                   # axis / text
 WHITE = (1.0, 1.0, 1.0)
 
 
@@ -70,6 +68,7 @@ class EPSCanvas:
             "/marker_sq { newpath -2.3 -2.3 moveto 4.6 0 rlineto 0 4.6 rlineto -4.6 0 rlineto closepath stroke } def",
             "/marker_fillsq { newpath -2.6 -2.6 moveto 5.2 0 rlineto 0 5.2 rlineto -5.2 0 rlineto closepath fill } def",
             "/marker_tri { newpath 0 3.2 moveto -2.8 -2.2 lineto 2.8 -2.2 lineto closepath fill } def",
+            "/marker_diam { newpath 0 3.1 moveto 2.8 0 lineto 0 -3.1 lineto -2.8 0 lineto closepath stroke } def",
             "/marker_plus { newpath -2.6 0 moveto 2.6 0 lineto 0 -2.6 moveto 0 2.6 lineto stroke } def",
             "1 setlinecap 1 setlinejoin",
             f"1 1 1 setrgbcolor 0 0 {width} {height} rectfill",
@@ -89,7 +88,7 @@ class EPSCanvas:
         self.cmds.append(f"newpath {x1:.2f} {y1:.2f} moveto {x2:.2f} {y2:.2f} lineto stroke")
 
     def polyline(self, pts: Sequence[Tuple[float, float]], lw: float = 1.3,
-                 rgb: Tuple[float, float, float] = NAVY, dash: str = "") -> None:
+                 rgb: Tuple[float, float, float] = OI_BLUE, dash: str = "") -> None:
         if len(pts) < 2:
             return
         self.set_color(rgb)
@@ -216,7 +215,7 @@ def make_fig1(data: dict) -> None:
                     upper_pts.append((map_log(eps, 1, 256, ax0, ax0 + aw), map_log(r_hi, 1, 256, ay0, ay0 + ah)))
                 if 1.0 <= r_lo <= 256.0:
                     lower_pts.append((map_log(eps, 1, 256, ax0, ax0 + aw), map_log(r_lo, 1, 256, ay0, ay0 + ah)))
-        col = CONTOUR_SLATE if tgt != 1.25 else CORAL_SOFT
+        col = CONTOUR_SLATE if tgt != 1.25 else OI_VERMILION
         lw_c = 0.85 if tgt != 1.25 else 1.05
         dash = "3 2" if tgt > 1.25 else ""
         if upper_pts:
@@ -227,23 +226,23 @@ def make_fig1(data: dict) -> None:
     for pt in p0["ess_sample"]:
         px = map_log(min(256.0, max(1.0, pt["epsilon"])), 1, 256, ax0, ax0 + aw)
         py = map_log(min(256.0, max(1.0, pt["rho"])), 1, 256, ay0, ay0 + ah)
-        c.marker("sq", px, py, SLATE, lw=0.85)
+        c.marker("sq", px, py, GRAY_DARK, lw=0.85)
     for pt in p0["lrw_sample"]:
         px = map_log(min(256.0, max(1.0, pt["epsilon"])), 1, 256, ax0, ax0 + aw)
         py = map_log(min(256.0, max(1.0, pt["rho"])), 1, 256, ay0, ay0 + ah)
-        c.marker("circ", px, py, BLUE, lw=0.85)
+        c.marker("circ", px, py, OI_BLUE, lw=0.85)
     for pt in p0["tss_sample"]:
         px = map_log(min(256.0, max(1.0, pt["epsilon"])), 1, 256, ax0, ax0 + aw)
         py = map_log(min(256.0, max(1.0, pt["rho"])), 1, 256, ay0, ay0 + ah)
-        c.marker("plus", px, py, AMBER, lw=0.95)
+        c.marker("plus", px, py, OI_ORANGE, lw=0.95)
 
     hx = map_log(1.05, 1, 256, ax0, ax0 + aw)
     hy_98 = map_log(4.0, 1, 256, ay0, ay0 + ah)
-    c.text_box(hx + 8, hy_98 - 2, "HT-98 (1.25)", size=7.8, bold=True, rgb=CORAL, pad_x=1.4, pad_y=0.9)
-    c.marker("fillcirc", hx + 2, hy_98, CORAL)
+    c.text_box(hx + 8, hy_98 - 2, "HT-98 (1.25)", size=7.8, bold=True, rgb=OI_VERMILION, pad_x=1.4, pad_y=0.9)
+    c.marker("fillcirc", hx + 2, hy_98, OI_VERMILION)
     c.clip_end()
 
-    c.text_box(map_log(2.2, 1, 256, ax0, ax0 + aw), map_log(2.0, 1, 256, ay0, ay0 + ah), "1.25", size=7.2, rgb=CORAL, pad_x=1.4, pad_y=0.9)
+    c.text_box(map_log(2.2, 1, 256, ax0, ax0 + aw), map_log(2.0, 1, 256, ay0, ay0 + ah), "1.25", size=7.2, rgb=OI_VERMILION, pad_x=1.4, pad_y=0.9)
     c.text_box(map_log(8.0, 1, 256, ax0, ax0 + aw), map_log(7.5, 1, 256, ay0, ay0 + ah), "1.75", size=7.2, rgb=CONTOUR_TEXT, pad_x=1.4, pad_y=0.9)
     c.text_box(map_log(22.0, 1, 256, ax0, ax0 + aw), map_log(22.0, 1, 256, ay0, ay0 + ah), "3.0", size=7.2, rgb=CONTOUR_TEXT, pad_x=1.4, pad_y=0.9)
     c.text_box(map_log(60.0, 1, 256, ax0, ax0 + aw), map_log(70.0, 1, 256, ay0, ay0 + ah), "6.0", size=7.2, rgb=CONTOUR_TEXT, pad_x=1.4, pad_y=0.9)
@@ -254,10 +253,10 @@ def make_fig1(data: dict) -> None:
 
     lx, ly, lw_b, lh_b = ax0 + aw - 104, ay0 + ah - 68, 98, 62
     c.rect(lx, ly, lw_b, lh_b, fill=WHITE, stroke=SLATE_LIGHT, lw=0.6)
-    c.marker("sq", lx + 12, ly + 50, SLATE); c.text(lx + 22, ly + 47, "ESS (mean 5.47)", size=7.8)
-    c.marker("circ", lx + 12, ly + 36, BLUE); c.text(lx + 22, ly + 33, "LRW (mean 1.40)", size=7.8)
-    c.marker("plus", lx + 12, ly + 22, AMBER); c.text(lx + 22, ly + 19, "TSS (mean 1.30)", size=7.8)
-    c.marker("fillcirc", lx + 12, ly + 9, CORAL); c.text(lx + 22, ly + 6, "HT-98 (fixed 1.25)", size=7.8)
+    c.marker("sq", lx + 12, ly + 50, GRAY_DARK); c.text(lx + 22, ly + 47, "ESS (mean 5.47)", size=7.8)
+    c.marker("circ", lx + 12, ly + 36, OI_BLUE); c.text(lx + 22, ly + 33, "LRW (mean 1.40)", size=7.8)
+    c.marker("plus", lx + 12, ly + 22, OI_ORANGE); c.text(lx + 22, ly + 19, "TSS (mean 1.30)", size=7.8)
+    c.marker("fillcirc", lx + 12, ly + 9, OI_VERMILION); c.text(lx + 22, ly + 6, "HT-98 (fixed 1.25)", size=7.8)
 
     # --- Panel (b): Analytical Cost Envelope J*(epsilon, kappa) ---
     bx0, by0, bw, bh = 415, 44, 275, 196
@@ -290,11 +289,11 @@ def make_fig1(data: dict) -> None:
 
     ops = p0["unified_operating_points"]
     style_map = {
-        "Unpadded PoT": ("fillsq", SLATE, (8, -11), "Unpadded PoT (J*=4.50; GPU: 3.54)"),
-        "Aligned Pad (ld=132)": ("fillsq", AMBER, (8, -2), "Aligned Pad (J*=2.51, 3.0% waste)"),
-        "1998 Dummy HT": ("tri", INDIGO, (52, 24), "1998 Dummy HT (J*=1.09, 25% waste)"),
-        "Goto/BLIS Panel": ("circ", TEAL, (36, 3), "Goto/BLIS Panel (J*=1.03)"),
-        "Gen. Hyperblocking": ("fillcirc", CORAL, (16, 12), "Gen. HT (J*=1.00, 0% waste)"),
+        "Unpadded PoT": ("fillsq", GRAY_DARK, (8, -11), "Unpadded PoT (J*=4.50; GPU: 3.54)"),
+        "Aligned Pad (ld=132)": ("fillsq", OI_ORANGE, (8, -2), "Aligned Pad (J*=2.51, 3.0% waste)"),
+        "1998 Dummy HT": ("tri", OI_PURPLE, (52, 24), "1998 Dummy HT (J*=1.09, 25% waste)"),
+        "Goto/BLIS Panel": ("circ", OI_GREEN, (36, 3), "Goto/BLIS Panel (J*=1.03)"),
+        "Gen. Hyperblocking": ("fillcirc", OI_VERMILION, (16, 12), "Gen. HT (J*=1.00, 0% waste)"),
     }
     for op in ops:
         mk, col, (dx, dy), lbl = style_map[op["name"]]
@@ -305,14 +304,15 @@ def make_fig1(data: dict) -> None:
         c.marker(mk, px, py, col, lw=1.2)
         if op["name"] in ("1998 Dummy HT", "Goto/BLIS Panel", "Gen. Hyperblocking"):
             c.line(px + 2, py, px + dx - 2, py + dy + 2, lw=0.65, rgb=col)
-        c.text_box(px + dx, py + dy, lbl, size=7.4, bold=(op["name"] == "Gen. Hyperblocking"), rgb=col, pad_x=1.4, pad_y=0.9)
+        lbl_col = OI_VERMILION if op["name"] == "Gen. Hyperblocking" else BLACK
+        c.text_box(px + dx, py + dy, lbl, size=7.4, bold=(op["name"] == "Gen. Hyperblocking"), rgb=lbl_col, pad_x=1.4, pad_y=0.9)
 
     x_unp = map_log(1.03, 1, 32, bx0, bx0 + bw)
     y_unp = map_log(8.0, 1, 10, by0, by0 + bh)
     y_pad = map_log(4.0, 1, 10, by0, by0 + bh)
     y_ht = map_log(1.06, 1, 10, by0, by0 + bh)
-    c.line(x_unp, y_unp - 4, x_unp, y_pad + 4, lw=1.1, rgb=BLUE, dash="2 2")
-    c.line(x_unp, y_pad - 4, x_unp, y_ht + 4, lw=1.1, rgb=BLUE, dash="2 2")
+    c.line(x_unp, y_unp - 4, x_unp, y_pad + 4, lw=1.1, rgb=OI_BLUE, dash="2 2")
+    c.line(x_unp, y_pad - 4, x_unp, y_ht + 4, lw=1.1, rgb=OI_BLUE, dash="2 2")
     c.clip_end()
 
     c.rect(bx0, by0, bw, bh, fill=None, stroke=BLACK, lw=0.9)
@@ -330,7 +330,7 @@ def make_fig2(data: dict, h100_data: dict) -> None:
     p1 = data["pillar1_gpu_smem"]
     c = EPSCanvas(720, 275)
 
-    # --- Panel (a): Grouped bar chart of Intra-Tile SMEM Wavefront Multipliers (6 schemes) ---
+    # --- Panel (a): Grouped bar chart of Intra-Tile SMEM Wavefront Multipliers (7 schemes) ---
     ax0, ay0, aw, ah = 54, 52, 296, 184
     c.text(ax0 + aw / 2, 253, "(a) SMEM Intra-Tile Serialization (128x128x32 fp32)", size=9.6, bold=True, align="center")
 
@@ -339,6 +339,7 @@ def make_fig2(data: dict, h100_data: dict) -> None:
         ("Aligned Pad (ld=132)", "Pad132"),
         ("CuTe Swizzle<3,2,3>", "CuTe323"),
         ("CuTe Swizzle<3,2,7>", "CuTe327"),
+        ("Composed CuTe <3,2,3>o<3,2,7>", "CompCuTe"),
         ("Dense GF(2) (nnz=10)", "DenseF2"),
         ("GF(2) Intra-Swizzle Only", "MinGF2"),
     ]
@@ -348,7 +349,7 @@ def make_fig2(data: dict, h100_data: dict) -> None:
         c.line(ax0, py, ax0 + aw, py, lw=0.45, rgb=GRAY_GRID)
         c.text(ax0 - 5, py - 3, f"{yv}x", size=8.0, align="right")
     py1 = map_lin(1.0, 0, y_max, ay0, ay0 + ah)
-    c.line(ax0, py1, ax0 + aw, py1, lw=0.9, rgb=CORAL_SOFT, dash="3 2")
+    c.line(ax0, py1, ax0 + aw, py1, lw=0.9, rgb=OI_VERMILION, dash="3 2")
 
     grp_w = aw / len(scheme_order)
     bar_w = grp_w * 0.24
@@ -358,30 +359,30 @@ def make_fig2(data: dict, h100_data: dict) -> None:
         v_stage = sc["intra"]["kappa_a_stage"]
         v_frag = sc["intra"]["kappa_a_frag_S"]
         v_tot = sc["total_ratio_S"]
-        vals = [(v_stage, BLUE_FILL, BLUE_DARK), (v_frag, AMBER_FILL, AMBER_DARK), (v_tot, TEAL_FILL, TEAL_DARK)]
+        vals = [(v_stage, OI_BLUE, BAR_EDGE), (v_frag, OI_SKY, BAR_EDGE), (v_tot, OI_GREEN, BAR_EDGE)]
         for b_i, (val, col, edge) in enumerate(vals):
-            bx = gx + b_i * (bar_w + 1.2)
+            bx = gx + b_i * (bar_w + 1.0)
             bh_val = map_lin(val, 0, y_max, ay0, ay0 + ah) - ay0
-            c.rect(bx, ay0, bar_w, bh_val, fill=col, stroke=edge, lw=0.55)
+            c.rect(bx, ay0, bar_w, bh_val, fill=col, stroke=edge, lw=0.45)
             if val >= 1.0:
-                c.text(bx + bar_w / 2, ay0 + bh_val + 3, f"{val:.1f}", size=5.8, align="center")
-        c.text(ax0 + (idx + 0.5) * grp_w, ay0 - 12, short, size=7.1, bold=(short == "MinGF2"), rgb=(CORAL if short == "MinGF2" else BLACK), align="center")
+                c.text(bx + bar_w / 2, ay0 + bh_val + 3, f"{val:.1f}", size=5.2, align="center")
+        c.text(ax0 + (idx + 0.5) * grp_w, ay0 - 12, short, size=6.3, bold=(short == "MinGF2"), rgb=(OI_VERMILION if short == "MinGF2" else BLACK), align="center")
 
     c.rect(ax0, ay0, aw, ah, fill=None, stroke=BLACK, lw=0.9)
     c.text(18, ay0 + ah / 2, "Wavefront Serialization Ratio (x Ideal)", size=9.0, align="center", angle=90)
 
     lx, ly = ax0 + aw - 126, ay0 + ah - 50
     c.rect(lx, ly, 120, 44, fill=WHITE, stroke=SLATE_LIGHT, lw=0.6)
-    c.rect(lx + 6, ly + 31, 9, 7, fill=BLUE_FILL, stroke=BLUE_DARK, lw=0.5); c.text(lx + 19, ly + 31, "A_stage Store (Transp.)", size=7.3)
-    c.rect(lx + 6, ly + 18, 9, 7, fill=AMBER_FILL, stroke=AMBER_DARK, lw=0.5); c.text(lx + 19, ly + 18, "A_frag Load (Model S)", size=7.3)
-    c.rect(lx + 6, ly + 5, 9, 7, fill=TEAL_FILL, stroke=TEAL_DARK, lw=0.5); c.text(lx + 19, ly + 5, "Total Intra WF / Ideal", size=7.3)
+    c.rect(lx + 6, ly + 31, 9, 7, fill=OI_BLUE, stroke=BAR_EDGE, lw=0.45); c.text(lx + 19, ly + 31, "A_stage Store (Transp.)", size=7.3)
+    c.rect(lx + 6, ly + 18, 9, 7, fill=OI_SKY, stroke=BAR_EDGE, lw=0.45); c.text(lx + 19, ly + 18, "A_frag Load (Model S)", size=7.3)
+    c.rect(lx + 6, ly + 5, 9, 7, fill=OI_GREEN, stroke=BAR_EDGE, lw=0.45); c.text(lx + 19, ly + 5, "Total Intra WF / Ideal", size=7.3)
 
     # --- Panel (b): Measured NVIDIA H100 FP16 Tensor-Core GEMM Throughput vs. N (Exp 6A + Prod) ---
     bx0, by0, bw, bh = 420, 52, 275, 184
     c.text(bx0 + bw / 2, 253, "(b) H100 FP16 GEMM: TMA, CUTLASS 3.x, Triton, cuBLAS", size=9.2, bold=True, align="center")
 
     x_min, x_max = 700.0, 8600.0
-    y_min, y_max_b = 0.0, 1080.0
+    y_min, y_max_b = 0.0, 1140.0
     for xv in [1024, 2048, 4096, 6144, 8192]:
         px = map_lin(xv, x_min, x_max, bx0, bx0 + bw)
         c.line(px, by0, px, by0 + bh, lw=0.45, rgb=GRAY_GRID)
@@ -398,11 +399,12 @@ def make_fig2(data: dict, h100_data: dict) -> None:
 
     c.clip_begin(bx0, by0, bw, bh)
     series_e6a = [
-        ("unpadded_tflops", SLATE_LIGHT, "1.5 1.5", 1.1, "plus"),
-        ("tma_2wg_none_tflops", SLATE, "2.5 2", 1.25, "plus"),
-        ("pad72_tflops", AMBER, "4 2", 1.35, "circ"),
-        ("tma_2wg_128b_tflops", CORAL, "", 2.0, "fillcirc"),
-        ("cublas_tflops", NAVY, "3 2", 1.4, "sq"),
+        ("unpadded_tflops", GRAY_MID, "1.5 1.5", 1.1, "plus"),
+        ("tma_2wg_none_tflops", GRAY_DARK, "2.5 2", 1.25, "plus"),
+        ("swizzle128_tflops", OI_PURPLE, "2 1.2", 1.35, "fillsq"),
+        ("pad72_tflops", OI_ORANGE, "4 2", 1.35, "circ"),
+        ("tma_2wg_128b_tflops", OI_VERMILION, "", 2.0, "fillcirc"),
+        ("cublas_tflops", OI_BLUE, "3 2", 1.4, "sq"),
     ]
     for key, col, dash, lw, mk in series_e6a:
         pts = [(map_lin(r["N"], x_min, x_max, bx0, bx0 + bw), map_lin(r[key], y_min, y_max_b, by0, by0 + bh)) for r in sweep]
@@ -411,8 +413,8 @@ def make_fig2(data: dict, h100_data: dict) -> None:
             c.marker(mk, px, py, col, lw=0.9)
 
     for mp, col, dash, lw, mk in [
-        (cutlass_by_n, BLUE, "", 1.6, "tri"),
-        (triton_by_n, INDIGO, "", 1.5, "sq"),
+        (cutlass_by_n, OI_SKY, "", 1.6, "tri"),
+        (triton_by_n, OI_GREEN, "", 1.5, "sq"),
     ]:
         pts = [(map_lin(nv, x_min, x_max, bx0, bx0 + bw), map_lin(mp[nv], y_min, y_max_b, by0, by0 + bh)) for nv in sorted(mp)]
         c.polyline(pts, lw=lw, rgb=col, dash=dash)
@@ -424,25 +426,30 @@ def make_fig2(data: dict, h100_data: dict) -> None:
     c.text(bx0 + bw / 2, 18, "Square Matrix Dimension N (NVIDIA H100 Silicon)", size=9.0, align="center")
     c.text(380, by0 + bh / 2, "Achieved Throughput (TFLOPS)", size=9.0, align="center", angle=90)
 
-    # Clear top band above y=780 (all curves <= 767 TFLOPS) -> guaranteed zero overlap
+    # Clear top band above y=760 (all curves <= 752 TFLOPS) -> guaranteed zero overlap
     nmax = sweep[-1]
     cu_top = nmax["cublas_tflops"]
     tr_top = triton_by_n[max(triton_by_n)]
     tw_top = nmax["tma_2wg_128b_tflops"]
     ct_top = cutlass_by_n[max(cutlass_by_n)]
     pd_top = nmax["pad72_tflops"]
+    sw_top = nmax["swizzle128_tflops"]
+    sw_pk = max(r["swizzle128_tflops"] for r in sweep)
     tn_top = nmax["tma_2wg_none_tflops"]
-    lx2, ly2 = bx0 + 4, by0 + bh - 48
-    c.rect(lx2, ly2, 267, 44, fill=WHITE, stroke=SLATE_LIGHT, lw=0.6)
+    un_top = nmax["unpadded_tflops"]
+    lx2, ly2 = bx0 + 4, by0 + bh - 56
+    c.rect(lx2, ly2, 267, 52, fill=WHITE, stroke=SLATE_LIGHT, lw=0.6)
     # Col 1
-    c.line(lx2 + 4, ly2 + 34, lx2 + 17, ly2 + 34, lw=1.4, rgb=NAVY, dash="3 2"); c.marker("sq", lx2 + 10.5, ly2 + 34, NAVY, 0.7); c.text(lx2 + 20, ly2 + 31, f"cuBLAS (Vendor, {cu_top:.0f} TF)", size=6.2)
-    c.line(lx2 + 4, ly2 + 23, lx2 + 17, ly2 + 23, lw=1.5, rgb=INDIGO); c.marker("sq", lx2 + 10.5, ly2 + 23, INDIGO, 0.7); c.text(lx2 + 20, ly2 + 20, f"Triton Auto ({tr_top:.0f} TF)", size=6.2)
-    c.line(lx2 + 4, ly2 + 12, lx2 + 17, ly2 + 12, lw=2.0, rgb=CORAL); c.marker("fillcirc", lx2 + 10.5, ly2 + 12, CORAL, 0.7); c.text(lx2 + 20, ly2 + 9, f"2WG TMA Swz128 ({tw_top:.0f} TF)", size=6.2, bold=True, rgb=CORAL)
+    c.line(lx2 + 4, ly2 + 42, lx2 + 17, ly2 + 42, lw=1.4, rgb=OI_BLUE, dash="3 2"); c.marker("sq", lx2 + 10.5, ly2 + 42, OI_BLUE, 0.7); c.text(lx2 + 20, ly2 + 39, f"cuBLAS (Vendor, {cu_top:.0f} TF)", size=6.0)
+    c.line(lx2 + 4, ly2 + 31, lx2 + 17, ly2 + 31, lw=1.5, rgb=OI_GREEN); c.marker("sq", lx2 + 10.5, ly2 + 31, OI_GREEN, 0.7); c.text(lx2 + 20, ly2 + 28, f"Triton Auto ({tr_top:.0f} TF)", size=6.0)
+    c.line(lx2 + 4, ly2 + 20, lx2 + 17, ly2 + 20, lw=2.0, rgb=OI_VERMILION); c.marker("fillcirc", lx2 + 10.5, ly2 + 20, OI_VERMILION, 0.7); c.text(lx2 + 20, ly2 + 17, f"2WG TMA Swz128 ({tw_top:.0f} TF)", size=6.0, bold=True, rgb=OI_VERMILION)
+    c.line(lx2 + 4, ly2 + 9, lx2 + 17, ly2 + 9, lw=1.25, rgb=GRAY_DARK, dash="2.5 2"); c.marker("plus", lx2 + 10.5, ly2 + 9, GRAY_DARK, 0.7); c.text(lx2 + 20, ly2 + 6, f"2WG TMA None ({tn_top:.0f} TF)", size=6.0)
     # Col 2
-    c2 = lx2 + 137
-    c.line(c2, ly2 + 34, c2 + 13, ly2 + 34, lw=1.6, rgb=BLUE); c.marker("tri", c2 + 6.5, ly2 + 34, BLUE, 0.7); c.text(c2 + 16, ly2 + 31, f"CUTLASS 3.x 128x128 ({ct_top:.0f})", size=6.1, rgb=BLUE)
-    c.line(c2, ly2 + 23, c2 + 13, ly2 + 23, lw=1.35, rgb=AMBER, dash="4 2"); c.marker("circ", c2 + 6.5, ly2 + 23, AMBER, 0.7); c.text(c2 + 16, ly2 + 20, f"Aligned Pad ld=72 ({pd_top:.0f})", size=6.1)
-    c.line(c2, ly2 + 12, c2 + 13, ly2 + 12, lw=1.25, rgb=SLATE, dash="2.5 2"); c.marker("plus", c2 + 6.5, ly2 + 12, SLATE, 0.7); c.text(c2 + 16, ly2 + 9, f"2WG None ({tn_top:.0f}) / Unp", size=6.1)
+    c2 = lx2 + 135
+    c.line(c2, ly2 + 42, c2 + 13, ly2 + 42, lw=1.6, rgb=OI_SKY); c.marker("tri", c2 + 6.5, ly2 + 42, OI_SKY, 0.7); c.text(c2 + 16, ly2 + 39, f"CUTLASS 128x128 ({ct_top:.0f})", size=6.0, rgb=BLACK)
+    c.line(c2, ly2 + 31, c2 + 13, ly2 + 31, lw=1.35, rgb=OI_ORANGE, dash="4 2"); c.marker("circ", c2 + 6.5, ly2 + 31, OI_ORANGE, 0.7); c.text(c2 + 16, ly2 + 28, f"Aligned Pad ld=72 ({pd_top:.0f})", size=6.0)
+    c.line(c2, ly2 + 20, c2 + 13, ly2 + 20, lw=1.35, rgb=OI_PURPLE, dash="2 1.2"); c.marker("fillsq", c2 + 6.5, ly2 + 20, OI_PURPLE, 0.7); c.text(c2 + 16, ly2 + 17, f"1WG SW Swz128 ({sw_top:.0f}; pk {sw_pk:.0f})", size=6.0)
+    c.line(c2, ly2 + 9, c2 + 13, ly2 + 9, lw=1.1, rgb=GRAY_MID, dash="1.5 1.5"); c.marker("plus", c2 + 6.5, ly2 + 9, GRAY_MID, 0.7); c.text(c2 + 16, ly2 + 6, f"Unpadded ({un_top:.0f})", size=6.0)
 
     c.save_and_convert("fig2_gpu_stages")
 
@@ -465,9 +472,9 @@ def make_fig3(dram_data: dict) -> None:
     c.text(ax0 + aw / 2, 274, "(a) 1-Ch HBM2 DRAMsim3 BW (% of 16 GB/s)", size=9.6, bold=True, align="center")
 
     # 1-line horizontal legend above Panel (a) frame
-    c.rect(ax0 + 22, ay0 + ah + 8, 9, 7, fill=BLUE_FILL, stroke=BLUE_DARK, lw=0.5)
+    c.rect(ax0 + 22, ay0 + ah + 8, 9, 7, fill=OI_BLUE, stroke=BAR_EDGE, lw=0.45)
     c.text(ax0 + 34, ay0 + ah + 8, "FR-FCFS (Out-of-Order)", size=7.4)
-    c.rect(ax0 + 158, ay0 + ah + 8, 9, 7, fill=TEAL_FILL, stroke=TEAL_DARK, lw=0.5)
+    c.rect(ax0 + 158, ay0 + ah + 8, 9, 7, fill=OI_SKY, stroke=BAR_EDGE, lw=0.45)
     c.text(ax0 + 170, ay0 + ah + 8, "FIFO (In-Order)", size=7.4)
 
     slot_w = aw / 9.0
@@ -483,7 +490,7 @@ def make_fig3(dram_data: dict) -> None:
         ("Sep", gm1["Separate W+S"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Separate W+S"]["fifo"]["pct_of_16gbps_peak"], False),
         ("1DBDL", gm1["Single-Array BDL"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Single-Array BDL"]["fifo"]["pct_of_16gbps_peak"], False),
         ("WavBDL", gm1["Wave-Striped BDL"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Wave-Striped BDL"]["fifo"]["pct_of_16gbps_peak"], False),
-        ("RowBDL", gm1["Row-Aligned Wave-BDL"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Row-Aligned Wave-BDL"]["fifo"]["pct_of_16gbps_peak"], False),
+        ("Nat1KB", gm1["Natural 1KB Row-BDL"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Natural 1KB Row-BDL"]["fifo"]["pct_of_16gbps_peak"], False),
         ("HT-G", gm1["Coupled Hyperblocking"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Coupled Hyperblocking"]["fifo"]["pct_of_16gbps_peak"], True),
         ("Contig", kv1["Contiguous Strided KV"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Contiguous Strided KV"]["fifo"]["pct_of_16gbps_peak"], False),
         ("4KBClr", kv1["Bank-Colored 4KB PagedAttn"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Bank-Colored 4KB PagedAttn"]["fifo"]["pct_of_16gbps_peak"], False),
@@ -492,19 +499,19 @@ def make_fig3(dram_data: dict) -> None:
     ]
     sep_x = ax0 + aw * (5.0 / 9.0)
     c.line(sep_x, ay0, sep_x, ay0 + ah, lw=0.8, rgb=SLATE_LIGHT, dash="3 2")
-    c.text(ax0 + aw * (2.5 / 9.0), ay0 + ah - 12, "INT4 GEMV", size=8.0, bold=True, align="center", rgb=NAVY)
-    c.text(ax0 + aw * (7.0 / 9.0), ay0 + ah - 12, "Paged KV-Cache", size=8.0, bold=True, align="center", rgb=NAVY)
+    c.text(ax0 + aw * (2.5 / 9.0), ay0 + ah - 12, "INT4 GEMV", size=8.0, bold=True, align="center", rgb=BLACK)
+    c.text(ax0 + aw * (7.0 / 9.0), ay0 + ah - 12, "Paged KV-Cache", size=8.0, bold=True, align="center", rgb=BLACK)
 
     bw_p = slot_w * 0.34
     for i, (lbl, v_fr, v_fi, is_ht) in enumerate(bars_1ch):
         gx = ax0 + i * slot_w + slot_w * 0.13
         h_fr = map_lin(v_fr, 0, 118, ay0, ay0 + ah) - ay0
         h_fi = map_lin(v_fi, 0, 118, ay0, ay0 + ah) - ay0
-        c.rect(gx, ay0, bw_p, h_fr, fill=(BLUE if is_ht else BLUE_FILL), stroke=BLUE_DARK, lw=0.55)
-        c.rect(gx + bw_p + 0.8, ay0, bw_p, h_fi, fill=(TEAL if is_ht else TEAL_FILL), stroke=TEAL_DARK, lw=0.55)
+        c.rect(gx, ay0, bw_p, h_fr, fill=OI_BLUE, stroke=BAR_EDGE, lw=0.45)
+        c.rect(gx + bw_p + 0.8, ay0, bw_p, h_fi, fill=OI_SKY, stroke=BAR_EDGE, lw=0.45)
         c.text(gx + bw_p / 2, ay0 + h_fr + 3, f"{v_fr:.0f}", size=5.6, bold=is_ht, align="center")
         c.text(gx + bw_p * 1.5 + 0.8, ay0 + h_fi + 3, f"{v_fi:.0f}", size=5.4, bold=is_ht, align="center")
-        c.text(ax0 + (i + 0.5) * slot_w, ay0 - 12, lbl, size=5.9, bold=is_ht, rgb=(NAVY if is_ht else BLACK), align="center")
+        c.text(ax0 + (i + 0.5) * slot_w, ay0 - 12, lbl, size=5.9, bold=is_ht, rgb=(OI_BLUE if is_ht else BLACK), align="center")
 
     c.rect(ax0, ay0, aw, ah, fill=None, stroke=BLACK, lw=0.9)
     c.text(16, ay0 + ah / 2, "Achieved HBM Bus BW (% Peak)", size=9.0, align="center", angle=90)
@@ -514,9 +521,9 @@ def make_fig3(dram_data: dict) -> None:
     c.text(bx0 + bw / 2, 274, "(b) 8-Ch HBM2 Stack (% of 128 GB/s FR-FCFS)", size=9.6, bold=True, align="center")
 
     # 1-line horizontal legend above Panel (b) frame
-    c.rect(bx0 + 12, by0 + bh + 8, 9, 7, fill=BLUE_FILL, stroke=BLUE_DARK, lw=0.5)
+    c.rect(bx0 + 12, by0 + bh + 8, 9, 7, fill=OI_BLUE, stroke=BAR_EDGE, lw=0.45)
     c.text(bx0 + 24, by0 + bh + 8, "rorababgchco (Fine Ch.)", size=7.2)
-    c.rect(bx0 + 140, by0 + bh + 8, 9, 7, fill=AMBER_FILL, stroke=AMBER_DARK, lw=0.5)
+    c.rect(bx0 + 140, by0 + bh + 8, 9, 7, fill=OI_ORANGE, stroke=BAR_EDGE, lw=0.45)
     c.text(bx0 + 152, by0 + bh + 8, "rochrababgco (Coarse PIM)", size=7.2)
 
     slot_w2 = bw / 9.0
@@ -532,7 +539,7 @@ def make_fig3(dram_data: dict) -> None:
         ("Sep", gm8["Separate W+S"]["frfcfs_8ch"]["pct_of_peak"], gm8["Separate W+S"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
         ("1DBDL", gm8["Single-Array BDL"]["frfcfs_8ch"]["pct_of_peak"], gm8["Single-Array BDL"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
         ("WavBDL", gm8["Wave-Striped BDL"]["frfcfs_8ch"]["pct_of_peak"], gm8["Wave-Striped BDL"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
-        ("RowBDL", gm8["Row-Aligned Wave-BDL"]["frfcfs_8ch"]["pct_of_peak"], gm8["Row-Aligned Wave-BDL"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
+        ("Nat1KB", gm8["Natural 1KB Row-BDL"]["frfcfs_8ch"]["pct_of_peak"], gm8["Natural 1KB Row-BDL"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
         ("HT-G", gm8["Coupled Hyperblocking"]["frfcfs_8ch"]["pct_of_peak"], gm8["Coupled Hyperblocking"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], True),
         ("Contig", kv8["Contiguous Strided KV"]["frfcfs_8ch"]["pct_of_peak"], kv8["Contiguous Strided KV"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
         ("4KBClr", kv8["Bank-Colored 4KB PagedAttn"]["frfcfs_8ch"]["pct_of_peak"], kv8["Bank-Colored 4KB PagedAttn"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
@@ -541,19 +548,19 @@ def make_fig3(dram_data: dict) -> None:
     ]
     sep_x2 = bx0 + bw * (5.0 / 9.0)
     c.line(sep_x2, by0, sep_x2, by0 + bh, lw=0.8, rgb=SLATE_LIGHT, dash="3 2")
-    c.text(bx0 + bw * (2.5 / 9.0), by0 + bh - 12, "INT4 GEMV", size=8.0, bold=True, align="center", rgb=NAVY)
-    c.text(bx0 + bw * (7.0 / 9.0), by0 + bh - 12, "Paged KV-Cache", size=8.0, bold=True, align="center", rgb=NAVY)
+    c.text(bx0 + bw * (2.5 / 9.0), by0 + bh - 12, "INT4 GEMV", size=8.0, bold=True, align="center", rgb=BLACK)
+    c.text(bx0 + bw * (7.0 / 9.0), by0 + bh - 12, "Paged KV-Cache", size=8.0, bold=True, align="center", rgb=BLACK)
 
     bw_p2 = slot_w2 * 0.34
     for i, (lbl, v_ro, v_ch, is_ht) in enumerate(bars_8ch):
         gx = bx0 + i * slot_w2 + slot_w2 * 0.13
         h_ro = map_lin(v_ro, 0, 118, by0, by0 + bh) - by0
         h_ch = map_lin(v_ch, 0, 118, by0, by0 + bh) - by0
-        c.rect(gx, by0, bw_p2, h_ro, fill=(BLUE if is_ht else BLUE_FILL), stroke=BLUE_DARK, lw=0.55)
-        c.rect(gx + bw_p2 + 0.8, by0, bw_p2, h_ch, fill=(AMBER if is_ht else AMBER_FILL), stroke=AMBER_DARK, lw=0.55)
+        c.rect(gx, by0, bw_p2, h_ro, fill=OI_BLUE, stroke=BAR_EDGE, lw=0.45)
+        c.rect(gx + bw_p2 + 0.8, by0, bw_p2, h_ch, fill=OI_ORANGE, stroke=BAR_EDGE, lw=0.45)
         c.text(gx + bw_p2 / 2, by0 + h_ro + 3, f"{v_ro:.0f}", size=5.6, bold=is_ht, align="center")
         c.text(gx + bw_p2 * 1.5 + 0.8, by0 + h_ch + 3, f"{v_ch:.0f}", size=5.4, bold=is_ht, align="center")
-        c.text(bx0 + (i + 0.5) * slot_w2, by0 - 12, lbl, size=5.8, bold=is_ht, rgb=(NAVY if is_ht else BLACK), align="center")
+        c.text(bx0 + (i + 0.5) * slot_w2, by0 - 12, lbl, size=5.8, bold=is_ht, rgb=(OI_BLUE if is_ht else BLACK), align="center")
 
     c.rect(bx0, by0, bw, bh, fill=None, stroke=BLACK, lw=0.9)
     c.text(380, by0 + bh / 2, "8-Ch Stack BW (% Peak)", size=9.0, align="center", angle=90)
@@ -589,11 +596,11 @@ def make_fig4(data: dict, t4_data: dict, a100_data: dict, h100_data: dict) -> No
 
     c.clip_begin(ax0, ay0, aw, ah)
     for key, col, dash, lw, mk in [
-        ("full_pad128_ms", AMBER, "3 2", 1.25, "plus"),
-        ("packed_unswizzled_ms", INDIGO, "2 2", 1.2, "tri"),
-        ("unpacked_64x64_ms", TEAL, "4 2", 1.2, "circ"),
-        ("always_hb_ms", BLUE, "5 2", 1.3, "circ"),
-        ("unpacked_ms", SLATE, "", 1.25, "sq"),
+        ("full_pad128_ms", OI_ORANGE, "3 2", 1.25, "plus"),
+        ("packed_unswizzled_ms", OI_PURPLE, "2 2", 1.2, "tri"),
+        ("unpacked_64x64_ms", OI_GREEN, "4 2", 1.2, "circ"),
+        ("always_hb_ms", OI_BLUE, "5 2", 1.3, "circ"),
+        ("unpacked_ms", GRAY_DARK, "", 1.25, "sq"),
     ]:
         pts = [(map_log(r["M_e"], x_lo, x_hi, ax0, ax0 + aw), map_lin(r[key], y_lo, y_hi, ay0, ay0 + ah)) for r in rows_h100]
         c.polyline(pts, lw=lw, rgb=col, dash=dash)
@@ -607,16 +614,16 @@ def make_fig4(data: dict, t4_data: dict, a100_data: dict, h100_data: dict) -> No
         )
         for r in rows_h100
     ]
-    c.polyline(pts_gui, lw=2.05, rgb=CORAL)
+    c.polyline(pts_gui, lw=2.05, rgb=OI_VERMILION)
     for px, py in pts_gui:
-        c.marker("fillcirc", px, py, CORAL)
+        c.marker("fillcirc", px, py, OI_VERMILION)
 
     emp_x = map_log(m_emp_h100, x_lo, x_hi, ax0, ax0 + aw)
     hat_x = map_log(m_hat_h100, x_lo, x_hi, ax0, ax0 + aw)
-    c.line(hat_x, ay0, hat_x, ay0 + ah, lw=1.0, rgb=CORAL, dash="4 2")
-    c.line(emp_x, ay0, emp_x, ay0 + ah, lw=0.85, rgb=SLATE, dash="2 2")
-    c.text(hat_x - 3, map_lin(0.202, y_lo, y_hi, ay0, ay0 + ah), f"Prosp={m_hat_h100}", size=7.2, bold=True, align="right", rgb=CORAL)
-    c.text(emp_x + 3, map_lin(0.218, y_lo, y_hi, ay0, ay0 + ah), f"Emp={m_emp_h100}", size=7.2, align="left", rgb=SLATE)
+    c.line(hat_x, ay0, hat_x, ay0 + ah, lw=1.0, rgb=OI_VERMILION, dash="4 2")
+    c.line(emp_x, ay0, emp_x, ay0 + ah, lw=0.85, rgb=GRAY_DARK, dash="2 2")
+    c.text(hat_x - 3, map_lin(0.202, y_lo, y_hi, ay0, ay0 + ah), f"Prosp={m_hat_h100}", size=7.2, bold=True, align="right", rgb=OI_VERMILION)
+    c.text(emp_x + 3, map_lin(0.218, y_lo, y_hi, ay0, ay0 + ah), f"Emp={m_emp_h100}", size=7.2, align="left", rgb=GRAY_DARK)
     c.clip_end()
 
     c.rect(ax0, ay0, aw, ah, fill=None, stroke=BLACK, lw=0.9)
@@ -625,44 +632,43 @@ def make_fig4(data: dict, t4_data: dict, a100_data: dict, h100_data: dict) -> No
 
     # Clear band between Full-Pad-128 (0.241 ms) and 64x64 curves (<= 0.103 ms) for M_e in [8..128]
     lx, ly = ax0 + 6, ay0 + 58
-    c.rect(lx, ly, 134, 78, fill=WHITE, stroke=SLATE_LIGHT, lw=0.6)
-    c.line(lx + 6, ly + 68, lx + 22, ly + 68, lw=1.25, rgb=AMBER, dash="3 2"); c.text(lx + 26, ly + 65, "Full-Pad-128 (128x128)", size=7.0)
-    c.line(lx + 6, ly + 56, lx + 22, ly + 56, lw=1.2, rgb=INDIGO, dash="2 2"); c.text(lx + 26, ly + 53, "Pack-Unsw (64x64)", size=7.0)
-    c.line(lx + 6, ly + 44, lx + 22, ly + 44, lw=1.2, rgb=TEAL, dash="4 2"); c.text(lx + 26, ly + 41, "Unpacked (64x64)", size=7.0)
-    c.line(lx + 6, ly + 32, lx + 22, ly + 32, lw=1.25, rgb=SLATE); c.text(lx + 26, ly + 29, "Unpacked (16x64)", size=7.0)
-    c.line(lx + 6, ly + 20, lx + 22, ly + 20, lw=1.3, rgb=BLUE, dash="5 2"); c.text(lx + 26, ly + 17, "Always-HB (64x64)", size=7.0)
+    c.rect(lx, ly, 142, 78, fill=WHITE, stroke=SLATE_LIGHT, lw=0.6)
+    c.line(lx + 6, ly + 68, lx + 22, ly + 68, lw=1.25, rgb=OI_ORANGE, dash="3 2"); c.text(lx + 26, ly + 65, "Full-Pad-128 (128x128)", size=7.0)
+    c.line(lx + 6, ly + 56, lx + 22, ly + 56, lw=1.2, rgb=OI_PURPLE, dash="2 2"); c.text(lx + 26, ly + 53, "Pack-Unsw (64x64)", size=7.0)
+    c.line(lx + 6, ly + 44, lx + 22, ly + 44, lw=1.2, rgb=OI_GREEN, dash="4 2"); c.text(lx + 26, ly + 41, "Unpacked (64x64)", size=7.0)
+    c.line(lx + 6, ly + 32, lx + 22, ly + 32, lw=1.25, rgb=GRAY_DARK); c.text(lx + 26, ly + 29, "Unpacked (16x64)", size=7.0)
+    c.line(lx + 6, ly + 20, lx + 22, ly + 20, lw=1.3, rgb=OI_BLUE, dash="5 2"); c.text(lx + 26, ly + 17, "Always-HB (64x64)", size=7.0)
     cal_h100 = data["pillar0_calibration_sensitivity"]["multi_gpu_prospective_calibration"]["gpus"]["h100"]
-    c.line(lx + 6, ly + 8, lx + 22, ly + 8, lw=2.05, rgb=CORAL); c.text(lx + 26, ly + 5, f"J*-Guided ({cal_h100['heldout_accuracy']}, {cal_h100['heldout_mean_regret_pct']:.1f}% reg)", size=6.8, bold=True, rgb=CORAL)
+    c.line(lx + 6, ly + 8, lx + 22, ly + 8, lw=2.05, rgb=OI_VERMILION); c.text(lx + 26, ly + 5, f"M_crit-Guided ({cal_h100['heldout_accuracy']}, {cal_h100['heldout_mean_regret_pct']:.1f}% reg)", size=6.8, bold=True, rgb=OI_VERMILION)
 
-    # --- Panel (b): End-to-End Decoder + Top-2 Skewed MoE Layer Latency (Exp 8, A100 & H100) ---
+    # --- Panel (b): End-to-End Decoder + Top-2 Skewed MoE Layer Latency (Exp 8, H100 FP16 TC) ---
     bx0, by0, bw, bh = 420, 48, 275, 184
-    c.text(bx0 + bw / 2, 250, "(b) End-to-End Decoder + Top-2 MoE Latency (Exp 8)", size=9.3, bold=True, align="center")
+    c.text(bx0 + bw / 2, 250, "(b) E2E Decoder + Top-2 MoE (Exp 8, H100 FP16)", size=9.2, bold=True, align="center")
 
     e8_a = {r["B_tok"]: r for r in a100_data["production_baselines"]["exp8_e2e_decoder_moe"]["rows"]}
     e8_h = {r["B_tok"]: r for r in h100_data["production_baselines"]["exp8_e2e_decoder_moe"]["rows"]}
-    b_toks = [64, 128, 256, 512, 1024]
-    y_max_e8 = 1.76
-    for yv in [0.0, 0.3, 0.6, 0.9, 1.2, 1.5]:
-        py = map_lin(yv, 0.0, y_max_e8, by0, by0 + bh)
+    b_toks = [16, 32, 64, 128, 256, 512, 1024]
+    y_min_e8, y_max_e8 = 0.35, 0.66
+    for yv in [0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65]:
+        py = map_lin(yv, y_min_e8, y_max_e8, by0, by0 + bh)
         c.line(bx0, py, bx0 + bw, py, lw=0.45, rgb=GRAY_GRID)
-        c.text(bx0 - 5, py - 3, f"{yv:.1f}", size=7.8, align="right")
+        c.text(bx0 - 5, py - 3, f"{yv:.2f}", size=7.6, align="right")
 
-    x_map_b = [bx0 + bw * (0.1 + 0.8 * i / (len(b_toks) - 1)) for i in range(len(b_toks))]
+    x_map_b = [bx0 + bw * (0.08 + 0.84 * i / (len(b_toks) - 1)) for i in range(len(b_toks))]
     for i, b in enumerate(b_toks):
         c.line(x_map_b[i], by0, x_map_b[i], by0 + bh, lw=0.4, rgb=GRAY_GRID)
-        c.text(x_map_b[i], by0 - 12, str(b), size=7.8, align="center")
+        c.text(x_map_b[i], by0 - 12, str(b), size=7.6, align="center")
 
     e8_series = [
-        (e8_a, "pytorch_eager_loop", SLATE, "3 2", 1.3, "sq"),
-        (e8_a, "triton_grouped_moe", TEAL, "4 2", 1.4, "circ"),
-        (e8_a, "hb_guided_hybrid", INDIGO, "", 1.85, "tri"),
-        (e8_h, "pytorch_eager_loop", SLATE_LIGHT, "2 2", 1.3, "plus"),
-        (e8_h, "triton_grouped_moe", NAVY, "4 2", 1.4, "circ"),
-        (e8_h, "hb_guided_hybrid", CORAL, "", 2.0, "fillcirc"),
+        (e8_h, "hb_always_unpacked", OI_ORANGE, "4 2", 1.45, "sq"),
+        (e8_h, "triton_grouped_moe", OI_SKY, "3 2", 1.45, "diam"),
+        (e8_h, "cutlass_grouped_moe", OI_GREEN, "5 2", 1.55, "tri"),
+        (e8_h, "hb_always_hb", OI_BLUE, "", 1.55, "circ"),
+        (e8_h, "hb_guided_hybrid", OI_VERMILION, "", 2.0, "fillcirc"),
     ]
     c.clip_begin(bx0, by0, bw, bh)
     for mp, key, col, dash, lw, mk in e8_series:
-        pts = [(x_map_b[i], map_lin(mp[b][key]["warm_ms"], 0.0, y_max_e8, by0, by0 + bh)) for i, b in enumerate(b_toks)]
+        pts = [(x_map_b[i], map_lin(mp[b][key]["warm_ms"], y_min_e8, y_max_e8, by0, by0 + bh)) for i, b in enumerate(b_toks)]
         c.polyline(pts, lw=lw, rgb=col, dash=dash)
         for px, py in pts:
             c.marker(mk, px, py, col, lw=0.85)
@@ -672,19 +678,17 @@ def make_fig4(data: dict, t4_data: dict, a100_data: dict, h100_data: dict) -> No
     c.text(bx0 + bw / 2, 16, "Batch Tokens B_tok (Top-2 Zipf Routing, E=8, K=2048, N=1408)", size=8.4, align="center")
     c.text(378, by0 + bh / 2, "End-to-End Layer Time (ms)", size=8.8, align="center", angle=90)
 
-    # Clear top band above 1.25 ms (max curve is 1.23 ms at B=64) -> zero curve overlap!
-    cm = data["pillar4_frozen_cross_model_m_crit"]["all_300_unseen"]
-    sp_a100 = max(e8_a[b]["pytorch_eager_loop"]["warm_ms"] / e8_a[b]["hb_guided_hybrid"]["warm_ms"] for b in b_toks)
-    sp_h100 = max(e8_h[b]["pytorch_eager_loop"]["warm_ms"] / e8_h[b]["hb_guided_hybrid"]["warm_ms"] for b in b_toks)
-    lx2, ly2 = bx0 + 4, by0 + bh - 45
-    c.rect(lx2, ly2, 267, 41, fill=WHITE, stroke=SLATE_LIGHT, lw=0.6)
-    c.line(lx2 + 4, ly2 + 32, lx2 + 15, ly2 + 32, lw=1.3, rgb=SLATE, dash="3 2"); c.marker("sq", lx2 + 9.5, ly2 + 32, SLATE, 0.7); c.text(lx2 + 18, ly2 + 29, "A100 PyTorch Eager", size=6.0)
-    c.line(lx2 + 4, ly2 + 20, lx2 + 15, ly2 + 20, lw=1.4, rgb=TEAL, dash="4 2"); c.marker("circ", lx2 + 9.5, ly2 + 20, TEAL, 0.7); c.text(lx2 + 18, ly2 + 17, "A100 Triton Grouped", size=6.0)
-    c.line(lx2 + 4, ly2 + 8, lx2 + 15, ly2 + 8, lw=1.85, rgb=INDIGO); c.marker("tri", lx2 + 9.5, ly2 + 8, INDIGO, 0.7); c.text(lx2 + 18, ly2 + 5, f"A100 HB Hybrid ({sp_a100:.2f}x)", size=6.0, bold=True, rgb=INDIGO)
-    c2b = lx2 + 131
-    c.line(c2b, ly2 + 32, c2b + 11, ly2 + 32, lw=1.3, rgb=SLATE_LIGHT, dash="2 2"); c.marker("plus", c2b + 5.5, ly2 + 32, SLATE_LIGHT, 0.7); c.text(c2b + 14, ly2 + 29, "H100 PyTorch Eager", size=6.0)
-    c.line(c2b, ly2 + 20, c2b + 11, ly2 + 20, lw=1.4, rgb=NAVY, dash="4 2"); c.marker("circ", c2b + 5.5, ly2 + 20, NAVY, 0.7); c.text(c2b + 14, ly2 + 17, "H100 Triton Grouped", size=6.0)
-    c.line(c2b, ly2 + 8, c2b + 11, ly2 + 8, lw=2.0, rgb=CORAL); c.marker("fillcirc", c2b + 5.5, ly2 + 8, CORAL, 0.7); c.text(c2b + 14, ly2 + 5, f"H100 HB Hybrid ({sp_h100:.2f}x)", size=6.0, bold=True, rgb=CORAL)
+    # Clear top-left band above 0.46 ms (curves stay <= 0.45 ms for B<=256 and PyTorch eager is ~0.88 ms off-scale)
+    sp_a_py = a100_data["production_baselines"]["exp8_e2e_decoder_moe"]["summary_geomeans_ge64"]["guided_vs_pytorch_eager_warm"]["geomean"]
+    sp_h_py = h100_data["production_baselines"]["exp8_e2e_decoder_moe"]["summary_geomeans_ge64"]["guided_vs_pytorch_eager_warm"]["geomean"]
+    lx2, ly2 = bx0 + 5, by0 + bh - 67
+    c.rect(lx2, ly2, 198, 62, fill=WHITE, stroke=SLATE_LIGHT, lw=0.6)
+    c.line(lx2 + 5, ly2 + 54, lx2 + 19, ly2 + 54, lw=1.45, rgb=OI_ORANGE, dash="4 2"); c.marker("sq", lx2 + 12, ly2 + 54, OI_ORANGE, 0.7); c.text(lx2 + 23, ly2 + 51, "Always-Unpacked (16x64)", size=6.4)
+    c.line(lx2 + 5, ly2 + 43, lx2 + 19, ly2 + 43, lw=1.55, rgb=OI_BLUE); c.marker("circ", lx2 + 12, ly2 + 43, OI_BLUE, 0.7); c.text(lx2 + 23, ly2 + 40, "Always-HB (64x64)", size=6.4)
+    c.line(lx2 + 5, ly2 + 32, lx2 + 19, ly2 + 32, lw=2.0, rgb=OI_VERMILION); c.marker("fillcirc", lx2 + 12, ly2 + 32, OI_VERMILION, 0.7); c.text(lx2 + 23, ly2 + 29, f"M_crit-Guided (PyTorch {sp_h_py:.2f}x; A100 {sp_a_py:.2f}x)", size=6.4, bold=True, rgb=OI_VERMILION)
+    c.line(lx2 + 5, ly2 + 21, lx2 + 19, ly2 + 21, lw=1.45, rgb=OI_SKY, dash="3 2"); c.marker("diam", lx2 + 12, ly2 + 21, OI_SKY, 0.7); c.text(lx2 + 23, ly2 + 18, "Triton Grouped (0.99x H100 / 0.97x A100)", size=6.3)
+    c.line(lx2 + 5, ly2 + 10, lx2 + 19, ly2 + 10, lw=1.55, rgb=OI_GREEN, dash="5 2"); c.marker("tri", lx2 + 12, ly2 + 10, OI_GREEN, 0.7); c.text(lx2 + 23, ly2 + 7, "CUTLASS Grouped (0.91x H100 / 0.89x A100)", size=6.3)
+    c.text(bx0 + bw - 5, by0 + bh - 10, "PyTorch Eager off-scale (~0.88 ms)", size=6.2, align="right", rgb=GRAY_DARK)
 
     c.save_and_convert("fig4_npu_moe_ragged")
 

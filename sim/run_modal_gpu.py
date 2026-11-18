@@ -48,7 +48,7 @@ GPU_SPEC_MAP = {
 app = modal.App(APP_NAME)
 
 
-def _run_ncu_probe(bin_path: Path) -> dict:
+def _run_ncu_probe(bin_path: Path, probe_flag: str = "--ncu-probe") -> dict:
     """Capture Nsight Compute SMEM bank-conflict/wavefront and DRAM/L2/L1 sector counters."""
     metrics = ",".join([
         "l1tex__data_bank_conflicts_pipe_lsu_mem_shared_op_ld.sum",
@@ -61,7 +61,7 @@ def _run_ncu_probe(bin_path: Path) -> dict:
         "lts__t_sector_hit_rate.pct",
         "l1tex__t_sectors_pipe_lsu_mem_global_op_ld.sum",
     ])
-    cmd = ["ncu", "--clock-control", "none", "--csv", "--metrics", metrics, str(bin_path), "--ncu-probe"]
+    cmd = ["ncu", "--clock-control", "none", "--csv", "--metrics", metrics, str(bin_path), probe_flag]
     try:
         proc = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=300)
         return {
@@ -145,7 +145,13 @@ def _collect_sass_summary(bin_path: Path) -> dict:
 
 @app.function(image=CUDA_IMAGE, gpu="T4", timeout=2400)
 def run_silicon_bench(
-    cu_source: str, gen_cuh_source: str, prod_bench_source: str, prod_only: bool = False
+    cu_source: str,
+    gen_cuh_source: str,
+    prod_bench_source: str,
+    prod_only: bool = False,
+    sec4_probe_only: bool = False,
+    sec5_probe_only: bool = False,
+    sec6_probe_only: bool = False,
 ) -> dict:
     src_path = Path("/tmp/cuda_silicon_bench.cu")
     gen_path = Path("/tmp/generated_hb_kernels.cuh")
@@ -186,6 +192,65 @@ def run_silicon_bench(
         ]
         print(f"[modal] Detected {gpu_name} ({sm_arch}); compiling: {' '.join(compile_cmd)}")
         subprocess.run(compile_cmd, check=True)
+
+        if sec6_probe_only:
+            probe_out = Path("/tmp/sec6_probe.json")
+            run_res = subprocess.run(
+                [str(bin_path), "--sec6-probe", "--out", str(probe_out)],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=600,
+            )
+            stdout_txt = run_res.stdout
+            print(stdout_txt)
+            if run_res.stderr:
+                print(run_res.stderr)
+            results["sec6_probe"] = json.loads(probe_out.read_text(encoding="utf-8"))
+            prod_sec6_out = Path("/tmp/prod_sec6.json")
+            prod_proc = subprocess.run(
+                ["python3", str(prod_path), "--sec6-only", "--out", str(prod_sec6_out)],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=600,
+            )
+            print(f"[modal] prod_sec6 rc={prod_proc.returncode}")
+            if prod_proc.stdout:
+                print(prod_proc.stdout)
+            if prod_proc.returncode == 0 and prod_sec6_out.exists():
+                results["prod_sec6"] = json.loads(prod_sec6_out.read_text(encoding="utf-8"))
+            else:
+                print(prod_proc.stderr)
+                results["prod_sec6"] = {"returncode": prod_proc.returncode, "stderr": prod_proc.stderr}
+            return {
+                "stdout": stdout_txt,
+                "results": results,
+            }
+
+        if sec4_probe_only or sec5_probe_only:
+            tag_p = "sec5" if sec5_probe_only else "sec4"
+            probe_out = Path(f"/tmp/{tag_p}_probe.json")
+            run_res = subprocess.run(
+                [str(bin_path), f"--{tag_p}-probe", "--out", str(probe_out)],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=300,
+            )
+            stdout_txt = run_res.stdout
+            print(stdout_txt)
+            if run_res.stderr:
+                print(run_res.stderr)
+            results[f"{tag_p}_probe"] = json.loads(probe_out.read_text(encoding="utf-8"))
+            results[f"ncu_probe_{tag_p}"] = _run_ncu_probe(bin_path, f"--ncu-{tag_p}")
+            if sec4_probe_only:
+                results["sass_summary"] = _collect_sass_summary(bin_path)
+            print(f"[modal] {tag_p} ncu_probe_{tag_p} rc={results[f'ncu_probe_{tag_p}']['returncode']}")
+            return {
+                "stdout": stdout_txt,
+                "results": results,
+            }
 
         tma_offset_probe = None
         if "sm_90" in sm_arch:
@@ -254,7 +319,13 @@ def run_silicon_bench(
 
 
 @app.local_entrypoint()
-def main(gpu: str = "T4", prod_only: bool = False) -> None:
+def main(
+    gpu: str = "T4",
+    prod_only: bool = False,
+    sec4_probe_only: bool = False,
+    sec5_probe_only: bool = False,
+    sec6_probe_only: bool = False,
+) -> None:
     cu_path = Path(__file__).resolve().with_name("cuda_silicon_bench.cu")
     gen_path = Path(__file__).resolve().with_name("generated_hb_kernels.cuh")
     prod_path = Path(__file__).resolve().with_name("bench_production_baselines.py")
@@ -267,17 +338,37 @@ def main(gpu: str = "T4", prod_only: bool = False) -> None:
     for raw_gpu in targets:
         modal_gpu = GPU_SPEC_MAP.get(raw_gpu, raw_gpu)
         tag = "".join(c.lower() if c.isalnum() else "_" for c in raw_gpu.rstrip("!"))
-        mode_lbl = "prod_only" if prod_only else "full"
+        mode_lbl = (
+            "sec6_probe"
+            if sec6_probe_only
+            else ("sec5_probe" if sec5_probe_only else ("sec4_probe" if sec4_probe_only else ("prod_only" if prod_only else "full")))
+        )
         print(f"[local] Spawning ({mode_lbl}) {cu_path.name} + {prod_path.name} on Modal gpu='{modal_gpu}' (tag='{tag}')...")
         handle = run_silicon_bench.with_options(gpu=modal_gpu).spawn(
-            cu_source, gen_cuh_source, prod_bench_source, prod_only
+            cu_source, gen_cuh_source, prod_bench_source, prod_only, sec4_probe_only, sec5_probe_only, sec6_probe_only
         )
         jobs.append((raw_gpu, modal_gpu, tag, handle))
 
     for raw_gpu, modal_gpu, tag, handle in jobs:
         payload = handle.get()
         local_out = cu_path.parent / f"silicon_results_{tag}.json"
-        if prod_only and local_out.exists():
+        if sec6_probe_only and local_out.exists():
+            existing = json.loads(local_out.read_text(encoding="utf-8"))
+            if "sec6_probe" in payload["results"]:
+                existing["sec6_probe"] = payload["results"]["sec6_probe"]
+            ps6 = payload["results"].get("prod_sec6", {})
+            if "exp8_e2e_decoder_moe" in ps6:
+                existing.setdefault("production_baselines", {})["exp8_e2e_decoder_moe"] = ps6["exp8_e2e_decoder_moe"]
+            if ps6.get("cutlass_gemm", {}).get("available"):
+                existing.setdefault("production_baselines", {}).setdefault("gemm", {})["cutlass_sec6"] = ps6["cutlass_gemm"]
+            local_out.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+        elif (sec4_probe_only or sec5_probe_only) and local_out.exists():
+            existing = json.loads(local_out.read_text(encoding="utf-8"))
+            for k in ("sec4_probe", "ncu_probe_sec4", "sec5_probe", "ncu_probe_sec5", "sass_summary"):
+                if k in payload["results"]:
+                    existing[k] = payload["results"][k]
+            local_out.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+        elif prod_only and local_out.exists():
             existing = json.loads(local_out.read_text(encoding="utf-8"))
             existing["production_baselines"] = payload["results"]["production_baselines"]
             local_out.write_text(json.dumps(existing, indent=2), encoding="utf-8")

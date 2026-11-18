@@ -31,6 +31,7 @@
 #include <iostream>
 #include <map>
 #include <numeric>
+#include <random>
 #include <set>
 #include <sstream>
 #include <string>
@@ -120,6 +121,33 @@ __host__ __device__ __forceinline__ int k_xor_dense(int k4) {
 
 __host__ __device__ __forceinline__ int smem_idx_dense_gf2(int k, int m, int ld = 128) {
   return k * ld + (m ^ swizzle_f_dense_bits(k, m));
+}
+
+// SCHEME 8: Composed CuTe Swizzle<3,2,3> o Swizzle<3,2,7> (nnz = 6 on bits {5,6,7,9,10,11})
+// Automatically expressible by stacking two standard contiguous CuTe functors.
+__host__ __device__ __forceinline__ int smem_idx_cute_comp(int k, int m, int ld = 128) {
+  int a = k * ld + m;
+  return a ^ (((a >> 5) & 7) << 2) ^ (((a >> 9) & 7) << 2);
+}
+
+// SCHEME 9: Median conflict-free 3x4 GF(2) swizzle (nnz = 7, cols = [3, 3, 5, 4] on bits {5,9,10,11})
+__host__ __device__ __forceinline__ int swizzle_f_median_bits(int k, int m) {
+  int s = (((m >> 5) & 1) * 3) ^ (((k >> 2) & 1) * 3) ^
+          (((k >> 3) & 1) * 5) ^ (((k >> 4) & 1) * 4);
+  return s << 2;
+}
+
+__host__ __device__ __forceinline__ int pre_median_m(int m) {
+  return m ^ (((m >> 5) & 1) ? (3 << 2) : 0);
+}
+
+__host__ __device__ __forceinline__ int k_xor_median(int k4) {
+  int s = ((k4 & 1) * 3) ^ (((k4 >> 1) & 1) * 5) ^ (((k4 >> 2) & 1) * 4);
+  return s << 2;
+}
+
+__host__ __device__ __forceinline__ int smem_idx_median_gf2(int k, int m, int ld = 128) {
+  return k * ld + (m ^ swizzle_f_median_bits(k, m));
 }
 
 // 3-stage circular bank-window rotation (delta_0 = 44 words = 176 B, 44 % 32 = 12)
@@ -268,6 +296,46 @@ int main() {
   assert(std::abs(k_afrag_unp - 2.0) < 1e-9);
   assert(std::abs(k_afrag_swz - 1.0) < 1e-9);
   std::printf("  [PASS] A_stage kappa: 8.0 -> 1.0, A_frag kappa: 2.0 -> 1.0.\n");
+
+  // 2b. Verify Composed CuTe <3,2,3>o<3,2,7> (SCHEME 8) and Median GF(2) (SCHEME 9)
+  {
+    std::vector<int> seen_cc(4096, 0), seen_med(4096, 0);
+    for (int k = 0; k < 32; ++k) {
+      for (int m = 0; m < 128; ++m) {
+        int icc = hb::smem_idx_cute_comp(k, m, 128);
+        assert((icc & 3) == (m & 3));
+        assert(icc == k * 128 + (hb::pre_cute323_m(m) ^ (((k >> 2) & 7) << 2) ^ ((k & 1) << 4)));
+        assert(hb::smem_idx_cute_comp(icc >> 7, icc & 127, 128) == k * 128 + m);
+        seen_cc[icc]++;
+
+        int imd = hb::smem_idx_median_gf2(k, m, 128);
+        assert((imd & 3) == (m & 3));
+        assert(imd == k * 128 + (hb::pre_median_m(m) ^ hb::k_xor_median((k >> 2) & 7)));
+        assert(hb::smem_idx_median_gf2(imd >> 7, imd & 127, 128) == k * 128 + m);
+        seen_med[imd]++;
+      }
+    }
+    for (int i = 0; i < 4096; ++i) {
+      assert(seen_cc[i] == 1 && seen_med[i] == 1);
+    }
+    std::vector<int> st_cc, st_med, fr_cc, fr_med;
+    for (int lam = 0; lam < 32; ++lam) {
+      int m_loc = lam >> 3;
+      int k = 4 * (lam & 7);
+      st_cc.push_back(hb::smem_idx_cute_comp(k, m_loc, 128));
+      st_med.push_back(hb::smem_idx_median_gf2(k, m_loc, 128));
+      int lm = lam >> 2;
+      for (int v = 0; v < 4; ++v) {
+        fr_cc.push_back(hb::smem_idx_cute_comp(0, 8 * lm, 128) + v);
+        fr_med.push_back(hb::smem_idx_median_gf2(0, 8 * lm, 128) + v);
+      }
+    }
+    assert(std::abs(eval_wavefronts_kappa(st_cc) - 1.0) < 1e-9);
+    assert(std::abs(eval_wavefronts_kappa(st_med) - 1.0) < 1e-9);
+    assert(std::abs(eval_wavefronts_kappa(fr_cc) - 1.0) < 1e-9);
+    assert(std::abs(eval_wavefronts_kappa(fr_med) - 1.0) < 1e-9);
+    std::printf("  [PASS] Composed CuTe (nnz=6) & Median GF(2) (nnz=7) bijections and kappa=1.0.\n");
+  }
 
   // 3. Verify 3-stage bank-phase rotation (delta_0 = 44) bijection & disjoint windows
   std::vector<int> stage_seen(3 * 4096, 0);
@@ -801,6 +869,8 @@ static TimingStats stats_of(const std::vector<double>& xs) {
 //   SCHEME 5: CuTe Swizzle<3,2,3> (ld=128, fragment-tuned)
 //   SCHEME 6: CuTe Swizzle<3,2,7> (ld=128, A_stage-tuned)
 //   SCHEME 7: Dense GF(2) (nnz=10, cols=[7,7,5,3])
+//   SCHEME 8: Composed CuTe Swizzle<3,2,3> o Swizzle<3,2,7> (nnz=6)
+//   SCHEME 9: Median GF(2) (nnz=7, cols=[3,3,5,4])
 
 template <int SCHEME>
 __global__ void exp1a_smem_cycles_kernel(unsigned long long* out_cycles, float* out_sink, int reps) {
@@ -811,6 +881,8 @@ __global__ void exp1a_smem_cycles_kernel(unsigned long long* out_cycles, float* 
   constexpr bool IS_CUTE323 = (SCHEME == 5);
   constexpr bool IS_CUTE327 = (SCHEME == 6);
   constexpr bool IS_DENSE = (SCHEME == 7);
+  constexpr bool IS_CUTE_COMP = (SCHEME == 8);
+  constexpr bool IS_MEDIAN = (SCHEME == 9);
 
   // Initialize shared buffer with non-trivial values
   for (int idx = lane; idx < 32 * ld; idx += 32) {
@@ -832,6 +904,8 @@ __global__ void exp1a_smem_cycles_kernel(unsigned long long* out_cycles, float* 
     else if constexpr (IS_CUTE323) off = hb::smem_idx_cute323(k, m, ld);
     else if constexpr (IS_CUTE327) off = hb::smem_idx_cute327(k, m, ld);
     else if constexpr (IS_DENSE) off = hb::smem_idx_dense_gf2(k, m, ld);
+    else if constexpr (IS_CUTE_COMP) off = hb::smem_idx_cute_comp(k, m, ld);
+    else if constexpr (IS_MEDIAN) off = hb::smem_idx_median_gf2(k, m, ld);
     st_shared_f32(&smem[off], acc);
   }
   __syncwarp();
@@ -851,6 +925,8 @@ __global__ void exp1a_smem_cycles_kernel(unsigned long long* out_cycles, float* 
     else if constexpr (IS_CUTE323) m_col[p] = hb::pre_cute323_m(m);
     else if constexpr (IS_CUTE327) m_col[p] = m ^ (k4 << 2);
     else if constexpr (IS_DENSE) m_col[p] = hb::pre_dense_m(m) ^ hb::k_xor_dense(k4);
+    else if constexpr (IS_CUTE_COMP) m_col[p] = hb::pre_cute323_m(m) ^ (k4 << 2);
+    else if constexpr (IS_MEDIAN) m_col[p] = hb::pre_median_m(m) ^ hb::k_xor_median(k4);
     else m_col[p] = m;
   }
 
@@ -861,7 +937,7 @@ __global__ void exp1a_smem_cycles_kernel(unsigned long long* out_cycles, float* 
     for (int p = 0; p < 4; ++p) {
       #pragma unroll
       for (int q = 0; q < 4; ++q) {
-        int col_st = IS_CUTE323 ? (m_col[p] ^ ((q & 1) << 4)) : m_col[p];
+        int col_st = (IS_CUTE323 || IS_CUTE_COMP) ? (m_col[p] ^ ((q & 1) << 4)) : m_col[p];
         st_shared_f32(&smem[(4 * k4 + q) * ld + col_st], vals[q]);
       }
     }
@@ -872,21 +948,23 @@ __global__ void exp1a_smem_cycles_kernel(unsigned long long* out_cycles, float* 
   // Precompute loop-invariant base m-column for fragment loads
   const int m_base = 8 * lm;
   const int m_swz = IS_GF2 ? hb::pre_swizzle_m(m_base)
-                           : (IS_CUTE323 ? hb::pre_cute323_m(m_base)
-                                         : (IS_DENSE ? hb::pre_dense_m(m_base) : m_base));
+                           : ((IS_CUTE323 || IS_CUTE_COMP) ? hb::pre_cute323_m(m_base)
+                                                           : (IS_DENSE ? hb::pre_dense_m(m_base)
+                                                                       : (IS_MEDIAN ? hb::pre_median_m(m_base) : m_base)));
 
   // 2. Measure A_frag loads (Model Q LDS.128 vector): 32 fragment loads across k=0..31 per iteration
   unsigned long long t2 = clock64();
   for (int it = 0; it < reps; ++it) {
     #pragma unroll
     for (int kg = 0; kg < 8; ++kg) {
-      const int col_kg = (IS_GF2 || IS_CUTE327)
+      const int col_kg = (IS_GF2 || IS_CUTE327 || IS_CUTE_COMP)
                              ? (m_swz ^ (kg << 2))
-                             : (IS_DENSE ? (m_swz ^ hb::k_xor_dense(kg)) : m_swz);
+                             : (IS_DENSE ? (m_swz ^ hb::k_xor_dense(kg))
+                                         : (IS_MEDIAN ? (m_swz ^ hb::k_xor_median(kg)) : m_swz));
       #pragma unroll
       for (int q = 0; q < 4; ++q) {
         const int k = 4 * kg + q;
-        const int col = IS_CUTE323 ? (col_kg ^ ((q & 1) << 4)) : col_kg;
+        const int col = (IS_CUTE323 || IS_CUTE_COMP) ? (col_kg ^ ((q & 1) << 4)) : col_kg;
         if constexpr (SCHEME == 1) {
           int base = k * ld + m_base;
           float f0 = ld_shared_f32(&smem[base + 0]);
@@ -927,6 +1005,8 @@ __global__ void exp1d_models_afrag_kernel(unsigned long long* out_cycles, float*
   constexpr bool IS_CUTE323 = (SCHEME == 5);
   constexpr bool IS_CUTE327 = (SCHEME == 6);
   constexpr bool IS_DENSE = (SCHEME == 7);
+  constexpr bool IS_CUTE_COMP = (SCHEME == 8);
+  constexpr bool IS_MEDIAN = (SCHEME == 9);
 
   for (int idx = lane; idx < 32 * ld; idx += 32) {
     smem[idx] = 0.001f * static_cast<float>(idx & 63);
@@ -937,8 +1017,9 @@ __global__ void exp1d_models_afrag_kernel(unsigned long long* out_cycles, float*
   const int w = lane & 3;     // 0..3 -> 32 distinct words 8*lm + w across warp
   const int m_base = 8 * lm;
   const int m_swz = IS_GF2 ? hb::pre_swizzle_m(m_base)
-                           : (IS_CUTE323 ? hb::pre_cute323_m(m_base)
-                                         : (IS_DENSE ? hb::pre_dense_m(m_base) : m_base));
+                           : ((IS_CUTE323 || IS_CUTE_COMP) ? hb::pre_cute323_m(m_base)
+                                                           : (IS_DENSE ? hb::pre_dense_m(m_base)
+                                                                       : (IS_MEDIAN ? hb::pre_median_m(m_base) : m_base)));
 
   float acc = 0.0f;
   acc += ld_shared_f32(&smem[m_swz + w]);
@@ -948,13 +1029,14 @@ __global__ void exp1d_models_afrag_kernel(unsigned long long* out_cycles, float*
   for (int it = 0; it < reps; ++it) {
     #pragma unroll
     for (int kg = 0; kg < 8; ++kg) {
-      const int col_kg = (IS_GF2 || IS_CUTE327)
+      const int col_kg = (IS_GF2 || IS_CUTE327 || IS_CUTE_COMP)
                              ? (m_swz ^ (kg << 2))
-                             : (IS_DENSE ? (m_swz ^ hb::k_xor_dense(kg)) : m_swz);
+                             : (IS_DENSE ? (m_swz ^ hb::k_xor_dense(kg))
+                                         : (IS_MEDIAN ? (m_swz ^ hb::k_xor_median(kg)) : m_swz));
       #pragma unroll
       for (int q = 0; q < 4; ++q) {
         const int k = 4 * kg + q;
-        const int col = IS_CUTE323 ? (col_kg ^ ((q & 1) << 4)) : col_kg;
+        const int col = (IS_CUTE323 || IS_CUTE_COMP) ? (col_kg ^ ((q & 1) << 4)) : col_kg;
         acc += ld_shared_f32(&smem[k * ld + col + w]);
       }
     }
@@ -1355,6 +1437,8 @@ __global__ void fp32_gemm_128x128_kernel(const float* __restrict__ A,
   constexpr bool IS_CUTE323 = (SCHEME == 5);
   constexpr bool IS_CUTE327 = (SCHEME == 6);
   constexpr bool IS_DENSE = (SCHEME == 7);
+  constexpr bool IS_CUTE_COMP = (SCHEME == 8);
+  constexpr bool IS_MEDIAN = (SCHEME == 9);
 
   __shared__ float As[BK * LD];
   __shared__ float Bs[BK * LD];
@@ -1391,21 +1475,27 @@ __global__ void fp32_gemm_128x128_kernel(const float* __restrict__ A,
   const int wm_off = warp_m * 64 + lm * 8;
   const int wn_off = warp_n * 32 + ln * 8;
   const int wm_swz0 = IS_GF2 ? hb::pre_swizzle_m(wm_off)
-                             : (IS_CUTE323 ? hb::pre_cute323_m(wm_off)
-                                           : (IS_DENSE ? hb::pre_dense_m(wm_off) : wm_off));
+                             : ((IS_CUTE323 || IS_CUTE_COMP) ? hb::pre_cute323_m(wm_off)
+                                                             : (IS_DENSE ? hb::pre_dense_m(wm_off)
+                                                                         : (IS_MEDIAN ? hb::pre_median_m(wm_off) : wm_off)));
   const int wm_swz1 = IS_GF2 ? hb::pre_swizzle_m(wm_off + 4)
-                             : (IS_CUTE323 ? hb::pre_cute323_m(wm_off + 4)
-                                           : (IS_DENSE ? hb::pre_dense_m(wm_off + 4) : (wm_off + 4)));
+                             : ((IS_CUTE323 || IS_CUTE_COMP) ? hb::pre_cute323_m(wm_off + 4)
+                                                             : (IS_DENSE ? hb::pre_dense_m(wm_off + 4)
+                                                                         : (IS_MEDIAN ? hb::pre_median_m(wm_off + 4) : (wm_off + 4))));
   const int wn_swz0 = IS_GF2 ? hb::pre_swizzle_m(wn_off)
-                             : (IS_CUTE323 ? hb::pre_cute323_m(wn_off)
-                                           : (IS_DENSE ? hb::pre_dense_m(wn_off) : wn_off));
+                             : ((IS_CUTE323 || IS_CUTE_COMP) ? hb::pre_cute323_m(wn_off)
+                                                             : (IS_DENSE ? hb::pre_dense_m(wn_off)
+                                                                         : (IS_MEDIAN ? hb::pre_median_m(wn_off) : wn_off)));
   const int wn_swz1 = IS_GF2 ? hb::pre_swizzle_m(wn_off + 4)
-                             : (IS_CUTE323 ? hb::pre_cute323_m(wn_off + 4)
-                                           : (IS_DENSE ? hb::pre_dense_m(wn_off + 4) : (wn_off + 4)));
-  const int a_k_xor = IS_DENSE ? hb::k_xor_dense((a_load_k >> 2) & 7) : (((a_load_k >> 2) & 7) << 2);
+                             : ((IS_CUTE323 || IS_CUTE_COMP) ? hb::pre_cute323_m(wn_off + 4)
+                                                             : (IS_DENSE ? hb::pre_dense_m(wn_off + 4)
+                                                                         : (IS_MEDIAN ? hb::pre_median_m(wn_off + 4) : (wn_off + 4))));
+  const int a_k_xor = IS_DENSE ? hb::k_xor_dense((a_load_k >> 2) & 7)
+                               : (IS_MEDIAN ? hb::k_xor_median((a_load_k >> 2) & 7) : (((a_load_k >> 2) & 7) << 2));
   const int b_n_swz = IS_GF2 ? hb::pre_swizzle_m(b_load_n)
-                             : (IS_CUTE323 ? hb::pre_cute323_m(b_load_n)
-                                           : (IS_DENSE ? hb::pre_dense_m(b_load_n) : b_load_n));
+                             : ((IS_CUTE323 || IS_CUTE_COMP) ? hb::pre_cute323_m(b_load_n)
+                                                             : (IS_DENSE ? hb::pre_dense_m(b_load_n)
+                                                                         : (IS_MEDIAN ? hb::pre_median_m(b_load_n) : b_load_n)));
 
   for (int kt = 0; kt < num_k_tiles; ++kt) {
     const int k0 = kt * BK;
@@ -1420,14 +1510,16 @@ __global__ void fp32_gemm_128x128_kernel(const float* __restrict__ A,
         int m_loc = p * 32 + a_load_row0;
         float4 v = Ap_tile[m_loc * 8 + (tid & 7)];
         int k = a_load_k;
-        int m_base_a = IS_GF2 ? (hb::pre_swizzle_m(m_loc) ^ a_k_xor)
-                              : (IS_CUTE323 ? hb::pre_cute323_m(m_loc)
-                                            : (IS_CUTE327 ? (m_loc ^ a_k_xor)
-                                                          : (IS_DENSE ? (hb::pre_dense_m(m_loc) ^ a_k_xor) : m_loc)));
+        int m_base_a = (IS_GF2 || IS_CUTE_COMP)
+                           ? ((IS_GF2 ? hb::pre_swizzle_m(m_loc) : hb::pre_cute323_m(m_loc)) ^ a_k_xor)
+                           : (IS_CUTE323 ? hb::pre_cute323_m(m_loc)
+                                         : (IS_CUTE327 ? (m_loc ^ a_k_xor)
+                                                       : (IS_DENSE ? (hb::pre_dense_m(m_loc) ^ a_k_xor)
+                                                                   : (IS_MEDIAN ? (hb::pre_median_m(m_loc) ^ a_k_xor) : m_loc))));
         float vals[4] = {v.x, v.y, v.z, v.w};
         #pragma unroll
         for (int q = 0; q < 4; ++q) {
-          int m_col = IS_CUTE323 ? (m_base_a ^ ((q & 1) << 4)) : m_base_a;
+          int m_col = (IS_CUTE323 || IS_CUTE_COMP) ? (m_base_a ^ ((q & 1) << 4)) : m_base_a;
           st_shared_f32(&As[(k + q) * LD + m_col], vals[q]);
         }
       }
@@ -1447,14 +1539,16 @@ __global__ void fp32_gemm_128x128_kernel(const float* __restrict__ A,
           v.w = (gk + 3 < N) ? A[static_cast<size_t>(gm) * N + gk + 3] : 0.f;
         }
         int k = a_load_k;
-        int m_base_a = IS_GF2 ? (hb::pre_swizzle_m(m_loc) ^ a_k_xor)
-                              : (IS_CUTE323 ? hb::pre_cute323_m(m_loc)
-                                            : (IS_CUTE327 ? (m_loc ^ a_k_xor)
-                                                          : (IS_DENSE ? (hb::pre_dense_m(m_loc) ^ a_k_xor) : m_loc)));
+        int m_base_a = (IS_GF2 || IS_CUTE_COMP)
+                           ? ((IS_GF2 ? hb::pre_swizzle_m(m_loc) : hb::pre_cute323_m(m_loc)) ^ a_k_xor)
+                           : (IS_CUTE323 ? hb::pre_cute323_m(m_loc)
+                                         : (IS_CUTE327 ? (m_loc ^ a_k_xor)
+                                                       : (IS_DENSE ? (hb::pre_dense_m(m_loc) ^ a_k_xor)
+                                                                   : (IS_MEDIAN ? (hb::pre_median_m(m_loc) ^ a_k_xor) : m_loc))));
         float vals[4] = {v.x, v.y, v.z, v.w};
         #pragma unroll
         for (int q = 0; q < 4; ++q) {
-          int m_col = IS_CUTE323 ? (m_base_a ^ ((q & 1) << 4)) : m_base_a;
+          int m_col = (IS_CUTE323 || IS_CUTE_COMP) ? (m_base_a ^ ((q & 1) << 4)) : m_base_a;
           st_shared_f32(&As[(k + q) * LD + m_col], vals[q]);
         }
       }
@@ -1480,7 +1574,9 @@ __global__ void fp32_gemm_128x128_kernel(const float* __restrict__ A,
           int off = (IS_GF2 || IS_CUTE327)
                         ? (k * LD + (b_n_swz ^ (k & 28)))
                         : (IS_CUTE323 ? (k * LD + (b_n_swz ^ ((k & 1) << 4)))
-                                      : (IS_DENSE ? (k * LD + (b_n_swz ^ hb::k_xor_dense(k4))) : (k * LD + n)));
+                                      : (IS_CUTE_COMP ? (k * LD + (b_n_swz ^ (k & 28) ^ ((k & 1) << 4)))
+                                                      : (IS_DENSE ? (k * LD + (b_n_swz ^ hb::k_xor_dense(k4)))
+                                                                  : (IS_MEDIAN ? (k * LD + (b_n_swz ^ hb::k_xor_median(k4))) : (k * LD + n)))));
           st_shared_v4(reinterpret_cast<float4*>(&Bs[off]), v);
         }
       }
@@ -1511,7 +1607,9 @@ __global__ void fp32_gemm_128x128_kernel(const float* __restrict__ A,
           int off = (IS_GF2 || IS_CUTE327)
                         ? (k * LD + (b_n_swz ^ (k & 28)))
                         : (IS_CUTE323 ? (k * LD + (b_n_swz ^ ((k & 1) << 4)))
-                                      : (IS_DENSE ? (k * LD + (b_n_swz ^ hb::k_xor_dense(k4))) : (k * LD + n)));
+                                      : (IS_CUTE_COMP ? (k * LD + (b_n_swz ^ (k & 28) ^ ((k & 1) << 4)))
+                                                      : (IS_DENSE ? (k * LD + (b_n_swz ^ hb::k_xor_dense(k4)))
+                                                                  : (IS_MEDIAN ? (k * LD + (b_n_swz ^ hb::k_xor_median(k4))) : (k * LD + n)))));
           st_shared_v4(reinterpret_cast<float4*>(&Bs[off]), v);
         }
       }
@@ -1521,8 +1619,8 @@ __global__ void fp32_gemm_128x128_kernel(const float* __restrict__ A,
     // 3. Inner K-loop: 8x8 outer product per thread (kg=0..7 x q=0..3 constant offsets)
     #pragma unroll
     for (int kg = 0; kg < 8; ++kg) {
-      const int k_xor = IS_DENSE ? hb::k_xor_dense(kg) : (kg << 2);
-      const bool HAS_KXOR = (IS_GF2 || IS_CUTE327 || IS_DENSE);
+      const int k_xor = IS_DENSE ? hb::k_xor_dense(kg) : (IS_MEDIAN ? hb::k_xor_median(kg) : (kg << 2));
+      const bool HAS_KXOR = (IS_GF2 || IS_CUTE327 || IS_CUTE_COMP || IS_DENSE || IS_MEDIAN);
       const int a0_kg = HAS_KXOR ? (wm_swz0 ^ k_xor) : wm_swz0;
       const int a1_kg = HAS_KXOR ? (wm_swz1 ^ k_xor) : wm_swz1;
       const int b0_kg = HAS_KXOR ? (wn_swz0 ^ k_xor) : wn_swz0;
@@ -1531,7 +1629,7 @@ __global__ void fp32_gemm_128x128_kernel(const float* __restrict__ A,
       #pragma unroll
       for (int q = 0; q < 4; ++q) {
         const int k = 4 * kg + q;
-        const int cute_q = IS_CUTE323 ? ((q & 1) << 4) : 0;
+        const int cute_q = (IS_CUTE323 || IS_CUTE_COMP) ? ((q & 1) << 4) : 0;
         const int a0_col = a0_kg ^ cute_q;
         const int a1_col = a1_kg ^ cute_q;
         const int b0_col = b0_kg ^ cute_q;
@@ -2270,6 +2368,259 @@ __global__ void exp5c_tma_wgmma_probe_kernel(const __grid_constant__ CUtensorMap
   }
 #else
   (void)tmap_a; (void)tmap_b; (void)C_out; (void)offset_bytes; (void)base_offset_arg;
+#endif
+}
+
+template <int TRANS_A, int TRANS_B>
+__device__ __forceinline__ void wgmma_m64n64k16_f32_f16_t(
+    float d[32], uint64_t desc_a, uint64_t desc_b) {
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 900)
+  asm volatile(
+      "wgmma.mma_async.sync.aligned.m64n64k16.f32.f16.f16 "
+      "{%0, %1, %2, %3, %4, %5, %6, %7, "
+      " %8, %9, %10, %11, %12, %13, %14, %15, "
+      " %16, %17, %18, %19, %20, %21, %22, %23, "
+      " %24, %25, %26, %27, %28, %29, %30, %31}, "
+      "%32, %33, 1, 1, 1, %34, %35;\n"
+      : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]),
+        "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7]),
+        "+f"(d[8]), "+f"(d[9]), "+f"(d[10]), "+f"(d[11]),
+        "+f"(d[12]), "+f"(d[13]), "+f"(d[14]), "+f"(d[15]),
+        "+f"(d[16]), "+f"(d[17]), "+f"(d[18]), "+f"(d[19]),
+        "+f"(d[20]), "+f"(d[21]), "+f"(d[22]), "+f"(d[23]),
+        "+f"(d[24]), "+f"(d[25]), "+f"(d[26]), "+f"(d[27]),
+        "+f"(d[28]), "+f"(d[29]), "+f"(d[30]), "+f"(d[31])
+      : "l"(desc_a), "l"(desc_b), "n"(TRANS_A), "n"(TRANS_B));
+#else
+  (void)d; (void)desc_a; (void)desc_b;
+#endif
+}
+
+__device__ __forceinline__ void wgmma_m64n64k32_f32_e4m3(
+    float d[32], uint64_t desc_a, uint64_t desc_b) {
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 900)
+  asm volatile(
+      "wgmma.mma_async.sync.aligned.m64n64k32.f32.e4m3.e4m3 "
+      "{%0, %1, %2, %3, %4, %5, %6, %7, "
+      " %8, %9, %10, %11, %12, %13, %14, %15, "
+      " %16, %17, %18, %19, %20, %21, %22, %23, "
+      " %24, %25, %26, %27, %28, %29, %30, %31}, "
+      "%32, %33, 1, 1, 1;\n"
+      : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]),
+        "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7]),
+        "+f"(d[8]), "+f"(d[9]), "+f"(d[10]), "+f"(d[11]),
+        "+f"(d[12]), "+f"(d[13]), "+f"(d[14]), "+f"(d[15]),
+        "+f"(d[16]), "+f"(d[17]), "+f"(d[18]), "+f"(d[19]),
+        "+f"(d[20]), "+f"(d[21]), "+f"(d[22]), "+f"(d[23]),
+        "+f"(d[24]), "+f"(d[25]), "+f"(d[26]), "+f"(d[27]),
+        "+f"(d[28]), "+f"(d[29]), "+f"(d[30]), "+f"(d[31])
+      : "l"(desc_a), "l"(desc_b));
+#else
+  (void)d; (void)desc_a; (void)desc_b;
+#endif
+}
+
+// Software tile-relative SWIZZLE_128B producer at arbitrary SMEM offset
+__global__ void exp5c_sw_rel_probe_kernel(const __half* __restrict__ A,
+                                            const __half* __restrict__ B,
+                                            float* C_out,
+                                            int offset_bytes,
+                                            int base_offset_arg) {
+#if __CUDA_ARCH__ >= 900
+  __shared__ alignas(1024) uint8_t raw_smem[2 * 8192 + 2048];
+  const int tid = threadIdx.x;
+  __half* ptr_a = reinterpret_cast<__half*>(raw_smem + offset_bytes);
+  __half* ptr_b = reinterpret_cast<__half*>(raw_smem + 8192 + 1024 + offset_bytes);
+
+  for (int idx = tid; idx < 64 * 64; idx += blockDim.x) {
+    int r = idx >> 6;
+    int c = idx & 63;
+    int c_swz = c ^ ((r & 7) << 3);
+    ptr_a[r * 64 + c_swz] = A[idx];
+    ptr_b[r * 64 + c_swz] = B[idx];
+  }
+  __syncthreads();
+
+  float d[32];
+  #pragma unroll
+  for (int i = 0; i < 32; ++i) d[i] = 0.0f;
+
+  uint32_t addr_a0 = smem_ptr_u32(ptr_a);
+  uint32_t addr_b0 = smem_ptr_u32(ptr_b);
+  uint32_t bo = static_cast<uint32_t>(base_offset_arg & 7);
+
+  asm volatile("wgmma.fence.sync.aligned;\n" ::: "memory");
+  #pragma unroll
+  for (int k_sub = 0; k_sub < 4; ++k_sub) {
+    uint64_t desc_a = make_gmma_desc(addr_a0 + k_sub * 32u, 16u, 1024u, bo, 1u);
+    uint64_t desc_b = make_gmma_desc(addr_b0 + k_sub * 32u, 16u, 1024u, bo, 1u);
+    wgmma_m64n64k16_f32_f16_t<0, 0>(d, desc_a, desc_b);
+  }
+  asm volatile("wgmma.commit_group.sync.aligned;\n" ::: "memory");
+  asm volatile("wgmma.wait_group.sync.aligned 0;\n" ::: "memory");
+
+  const int warp = tid >> 5;
+  const int lane = tid & 31;
+  const int gid = lane >> 2;
+  const int tid4 = lane & 3;
+  const int r0 = warp * 16 + gid;
+  const int r1 = r0 + 8;
+  #pragma unroll
+  for (int ng = 0; ng < 8; ++ng) {
+    int c0 = ng * 8 + tid4 * 2;
+    C_out[r0 * 64 + c0 + 0] = d[ng * 4 + 0];
+    C_out[r0 * 64 + c0 + 1] = d[ng * 4 + 1];
+    C_out[r1 * 64 + c0 + 0] = d[ng * 4 + 2];
+    C_out[r1 * 64 + c0 + 1] = d[ng * 4 + 3];
+  }
+#else
+  (void)A; (void)B; (void)C_out; (void)offset_bytes; (void)base_offset_arg;
+#endif
+}
+
+template <int K16_0, int LTYPE_0, uint32_t LBO_0, uint32_t SBO_0,
+          int K16_1, int LTYPE_1, uint32_t LBO_1, uint32_t SBO_1,
+          int TRANS_B, int B_STEP0, int B_STEP1>
+__global__ void exp5d_tma_wgmma_hetero_kernel(
+    const __grid_constant__ CUtensorMap tmap_a0,
+    const __grid_constant__ CUtensorMap tmap_b0,
+    const __grid_constant__ CUtensorMap tmap_a1,
+    const __grid_constant__ CUtensorMap tmap_b1,
+    float* C_out,
+    int k0_coord,
+    int k1_coord,
+    uint32_t tx_bytes) {
+#if __CUDA_ARCH__ >= 900
+  __shared__ alignas(1024) uint8_t smem_a0[8192];
+  __shared__ alignas(1024) uint8_t smem_b0[8192];
+  __shared__ alignas(1024) uint8_t smem_a1[4096];
+  __shared__ alignas(1024) uint8_t smem_b1[4096];
+  __shared__ alignas(128) uint64_t mbar;
+
+  const int tid = threadIdx.x;
+  if (tid == 0) {
+    mbar_init(&mbar, 1);
+    fence_proxy_async_smem();
+  }
+  __syncthreads();
+
+  if (tid == 0) {
+    mbar_arrive_expect_tx(&mbar, tx_bytes);
+    int32_t ca0[2] = {k0_coord, 0};
+    int32_t cb0[2] = {(TRANS_B ? 0 : k0_coord), (TRANS_B ? k0_coord : 0)};
+    cuda::ptx::cp_async_bulk_tensor(cuda::ptx::space_cluster, cuda::ptx::space_global, smem_a0, &tmap_a0, ca0, &mbar);
+    cuda::ptx::cp_async_bulk_tensor(cuda::ptx::space_cluster, cuda::ptx::space_global, smem_b0, &tmap_b0, cb0, &mbar);
+    if constexpr (K16_1 > 0) {
+      int32_t ca1[2] = {k1_coord, 0};
+      int32_t cb1[2] = {k1_coord, 0};
+      cuda::ptx::cp_async_bulk_tensor(cuda::ptx::space_cluster, cuda::ptx::space_global, smem_a1, &tmap_a1, ca1, &mbar);
+      cuda::ptx::cp_async_bulk_tensor(cuda::ptx::space_cluster, cuda::ptx::space_global, smem_b1, &tmap_b1, cb1, &mbar);
+    }
+  }
+  mbar_wait_parity(&mbar, 0);
+  __syncthreads();
+
+  float d[32];
+  #pragma unroll
+  for (int i = 0; i < 32; ++i) d[i] = 0.0f;
+
+  uint32_t addr_a0 = smem_ptr_u32(smem_a0);
+  uint32_t addr_b0 = smem_ptr_u32(smem_b0);
+  uint32_t addr_a1 = smem_ptr_u32(smem_a1);
+  uint32_t addr_b1 = smem_ptr_u32(smem_b1);
+
+  asm volatile("wgmma.fence.sync.aligned;\n" ::: "memory");
+  #pragma unroll
+  for (int ks = 0; ks < K16_0; ++ks) {
+    uint64_t desc_a = make_gmma_desc(addr_a0 + ks * 32u, LBO_0, SBO_0, 0u, static_cast<uint32_t>(LTYPE_0));
+    uint64_t desc_b = make_gmma_desc(addr_b0 + ks * static_cast<uint32_t>(B_STEP0), LBO_0, SBO_0, 0u, static_cast<uint32_t>(LTYPE_0));
+    wgmma_m64n64k16_f32_f16_t<0, TRANS_B>(d, desc_a, desc_b);
+  }
+  if constexpr (K16_1 > 0) {
+    #pragma unroll
+    for (int ks = 0; ks < K16_1; ++ks) {
+      uint64_t desc_a = make_gmma_desc(addr_a1 + ks * 32u, LBO_1, SBO_1, 0u, static_cast<uint32_t>(LTYPE_1));
+      uint64_t desc_b = make_gmma_desc(addr_b1 + ks * static_cast<uint32_t>(B_STEP1), LBO_1, SBO_1, 0u, static_cast<uint32_t>(LTYPE_1));
+      wgmma_m64n64k16_f32_f16_t<0, 0>(d, desc_a, desc_b);
+    }
+  }
+  asm volatile("wgmma.commit_group.sync.aligned;\n" ::: "memory");
+  asm volatile("wgmma.wait_group.sync.aligned 0;\n" ::: "memory");
+
+  const int warp = tid >> 5;
+  const int lane = tid & 31;
+  const int gid = lane >> 2;
+  const int tid4 = lane & 3;
+  const int r0 = warp * 16 + gid;
+  const int r1 = r0 + 8;
+  #pragma unroll
+  for (int ng = 0; ng < 8; ++ng) {
+    int c0 = ng * 8 + tid4 * 2;
+    C_out[r0 * 64 + c0 + 0] = d[ng * 4 + 0];
+    C_out[r0 * 64 + c0 + 1] = d[ng * 4 + 1];
+    C_out[r1 * 64 + c0 + 0] = d[ng * 4 + 2];
+    C_out[r1 * 64 + c0 + 1] = d[ng * 4 + 3];
+  }
+#else
+  (void)tmap_a0; (void)tmap_b0; (void)tmap_a1; (void)tmap_b1;
+  (void)C_out; (void)k0_coord; (void)k1_coord; (void)tx_bytes;
+#endif
+}
+
+__global__ void exp5d_fp8_64b_kernel(const __grid_constant__ CUtensorMap tmap_a,
+                                     const __grid_constant__ CUtensorMap tmap_b,
+                                     float* C_out) {
+#if __CUDA_ARCH__ >= 900
+  __shared__ alignas(1024) uint8_t smem_a[4096];
+  __shared__ alignas(1024) uint8_t smem_b[4096];
+  __shared__ alignas(128) uint64_t mbar;
+  const int tid = threadIdx.x;
+  if (tid == 0) {
+    mbar_init(&mbar, 1);
+    fence_proxy_async_smem();
+  }
+  __syncthreads();
+  if (tid == 0) {
+    int32_t coords[2] = {0, 0};
+    mbar_arrive_expect_tx(&mbar, 2 * 64 * 64);
+    cuda::ptx::cp_async_bulk_tensor(cuda::ptx::space_cluster, cuda::ptx::space_global, smem_a, &tmap_a, coords, &mbar);
+    cuda::ptx::cp_async_bulk_tensor(cuda::ptx::space_cluster, cuda::ptx::space_global, smem_b, &tmap_b, coords, &mbar);
+  }
+  mbar_wait_parity(&mbar, 0);
+  __syncthreads();
+
+  float d[32];
+  #pragma unroll
+  for (int i = 0; i < 32; ++i) d[i] = 0.0f;
+
+  uint32_t addr_a0 = smem_ptr_u32(smem_a);
+  uint32_t addr_b0 = smem_ptr_u32(smem_b);
+  asm volatile("wgmma.fence.sync.aligned;\n" ::: "memory");
+  #pragma unroll
+  for (int ks = 0; ks < 2; ++ks) {
+    uint64_t desc_a = make_gmma_desc(addr_a0 + ks * 32u, 16u, hb_gen::TMA_FP8_K64_SBO, 0u, hb_gen::TMA_FP8_K64_LAYOUT);
+    uint64_t desc_b = make_gmma_desc(addr_b0 + ks * 32u, 16u, hb_gen::TMA_FP8_K64_SBO, 0u, hb_gen::TMA_FP8_K64_LAYOUT);
+    wgmma_m64n64k32_f32_e4m3(d, desc_a, desc_b);
+  }
+  asm volatile("wgmma.commit_group.sync.aligned;\n" ::: "memory");
+  asm volatile("wgmma.wait_group.sync.aligned 0;\n" ::: "memory");
+
+  const int warp = tid >> 5;
+  const int lane = tid & 31;
+  const int gid = lane >> 2;
+  const int tid4 = lane & 3;
+  const int r0 = warp * 16 + gid;
+  const int r1 = r0 + 8;
+  #pragma unroll
+  for (int ng = 0; ng < 8; ++ng) {
+    int c0 = ng * 8 + tid4 * 2;
+    C_out[r0 * 64 + c0 + 0] = d[ng * 4 + 0];
+    C_out[r0 * 64 + c0 + 1] = d[ng * 4 + 1];
+    C_out[r1 * 64 + c0 + 0] = d[ng * 4 + 2];
+    C_out[r1 * 64 + c0 + 1] = d[ng * 4 + 3];
+  }
+#else
+  (void)tmap_a; (void)tmap_b; (void)C_out;
 #endif
 }
 
@@ -3496,6 +3847,161 @@ __global__ void exp7_im2col_gemm_swz_kernel(const float* __restrict__ X_im2col,
   }
 }
 
+template <int STRIDE_H, int DIL_R>
+__global__ void exp7_im2col_pack_param_kernel(const float* __restrict__ X_phys,
+                                              float* __restrict__ X_im2col,
+                                              int B,
+                                              int H_phys,
+                                              int H_o,
+                                              int R,
+                                              int C) {
+  int K = R * C;
+  size_t total = static_cast<size_t>(B) * H_o * K;
+  for (size_t idx = (blockIdx.x * blockDim.x + threadIdx.x) * 4ULL;
+       idx + 3 < total;
+       idx += static_cast<size_t>(gridDim.x) * blockDim.x * 4ULL) {
+    size_t m = idx / K;
+    int k = static_cast<int>(idx % K);
+    int b = static_cast<int>(m / H_o);
+    int ho = static_cast<int>(m % H_o);
+    int r = k / C;
+    int c = k % C;
+    int h_phys = STRIDE_H * ho + DIL_R * r;
+    float4 v = make_float4(0.f, 0.f, 0.f, 0.f);
+    if (h_phys < H_phys) {
+      v = *reinterpret_cast<const float4*>(&X_phys[(static_cast<size_t>(b) * H_phys + h_phys) * C + c]);
+    }
+    *reinterpret_cast<float4*>(&X_im2col[idx]) = v;
+  }
+}
+
+template <bool USE_GF2, int STRIDE_H, int DIL_R>
+__global__ void exp7_conv_gemm_param_kernel(const float* __restrict__ X_phys,
+                                            const float* __restrict__ W,
+                                            float* __restrict__ Y,
+                                            int H_o,
+                                            int H_phys,
+                                            int R,
+                                            int C,
+                                            int N,
+                                            int M) {
+  constexpr int BM = 128;
+  constexpr int BN = 128;
+  constexpr int BK = 32;
+  __shared__ float As[BK * 128];
+  __shared__ float Bs[BK * 128];
+
+  const int tid = threadIdx.x;
+  const int warp_id = tid >> 5;
+  const int lane = tid & 31;
+  const int warp_m = warp_id >> 2;
+  const int warp_n = warp_id & 3;
+  const int lm = lane >> 2;
+  const int ln = lane & 3;
+  const int row0 = blockIdx.y * BM;
+  const int col0 = blockIdx.x * BN;
+  if (row0 >= M || col0 >= N) return;
+
+  float acc[8][8];
+  #pragma unroll
+  for (int i = 0; i < 8; ++i)
+    for (int j = 0; j < 8; ++j)
+      acc[i][j] = 0.0f;
+
+  const int a_load_row0 = tid >> 3;
+  const int a_load_k = (tid & 7) << 2;
+  const int b_load_k = tid >> 5;
+  const int b_load_n = (tid & 31) << 2;
+  const int wm_off = warp_m * 64 + lm * 8;
+  const int wn_off = warp_n * 32 + ln * 8;
+
+  int b_arr[4], ho_arr[4], m_loc_swz[4];
+  #pragma unroll
+  for (int p = 0; p < 4; ++p) {
+    int m_loc = p * 32 + a_load_row0;
+    int gm = row0 + m_loc;
+    b_arr[p] = gm / H_o;
+    ho_arr[p] = gm % H_o;
+    m_loc_swz[p] = USE_GF2 ? hb_gen::gf2_swizzle_fp32_m(m_loc) : m_loc;
+  }
+  const int a_k_xor = USE_GF2 ? hb_gen::gf2_swizzle_fp32_k_xor(a_load_k) : 0;
+  const int b_n_swz = USE_GF2 ? hb_gen::gf2_swizzle_fp32_m(b_load_n) : b_load_n;
+  const int wm_swz0 = USE_GF2 ? hb_gen::gf2_swizzle_fp32_m(wm_off) : wm_off;
+  const int wm_swz1 = USE_GF2 ? hb_gen::gf2_swizzle_fp32_m(wm_off + 4) : (wm_off + 4);
+  const int wn_swz0 = USE_GF2 ? hb_gen::gf2_swizzle_fp32_m(wn_off) : wn_off;
+  const int wn_swz1 = USE_GF2 ? hb_gen::gf2_swizzle_fp32_m(wn_off + 4) : (wn_off + 4);
+
+  const int K_tot = R * C;
+  const int num_k_tiles = K_tot / BK;
+  for (int kt = 0; kt < num_k_tiles; ++kt) {
+    int k0 = kt * BK;
+    int r_idx = k0 / C;
+    int c0 = k0 % C;
+    #pragma unroll
+    for (int p = 0; p < 4; ++p) {
+      int m_col = m_loc_swz[p] ^ a_k_xor;
+      int gm = row0 + p * 32 + a_load_row0;
+      int spatial_row = STRIDE_H * ho_arr[p] + DIL_R * r_idx;
+      float4 v = make_float4(0.f, 0.f, 0.f, 0.f);
+      if (gm < M && spatial_row < H_phys) {
+        v = *reinterpret_cast<const float4*>(
+            &X_phys[(static_cast<size_t>(b_arr[p]) * H_phys + spatial_row) * C + c0 + a_load_k]);
+      }
+      int k = a_load_k;
+      As[(k + 0) * 128 + m_col] = v.x;
+      As[(k + 1) * 128 + m_col] = v.y;
+      As[(k + 2) * 128 + m_col] = v.z;
+      As[(k + 3) * 128 + m_col] = v.w;
+    }
+    #pragma unroll
+    for (int p = 0; p < 4; ++p) {
+      int k = p * 8 + b_load_k;
+      float4 v = make_float4(0.f, 0.f, 0.f, 0.f);
+      if (col0 + b_load_n + 3 < N) {
+        v = *reinterpret_cast<const float4*>(&W[static_cast<size_t>(k0 + k) * N + col0 + b_load_n]);
+      }
+      int col_swz = b_n_swz ^ (USE_GF2 ? hb_gen::gf2_swizzle_fp32_k_xor(k) : 0);
+      st_shared_v4(reinterpret_cast<float4*>(&Bs[(k << 7) + col_swz]), v);
+    }
+    __syncthreads();
+    #pragma unroll
+    for (int kg = 0; kg < 8; ++kg) {
+      int k_xor = USE_GF2 ? hb_gen::gf2_swizzle_fp32_k_xor(kg << 2) : 0;
+      int a0_col = wm_swz0 ^ k_xor;
+      int a1_col = wm_swz1 ^ k_xor;
+      int b0_col = wn_swz0 ^ k_xor;
+      int b1_col = wn_swz1 ^ k_xor;
+      #pragma unroll
+      for (int q = 0; q < 4; ++q) {
+        int k = 4 * kg + q;
+        float4 va0 = ld_shared_v4(reinterpret_cast<const float4*>(&As[(k << 7) + a0_col]));
+        float4 va1 = ld_shared_v4(reinterpret_cast<const float4*>(&As[(k << 7) + a1_col]));
+        float4 vb0 = ld_shared_v4(reinterpret_cast<const float4*>(&Bs[(k << 7) + b0_col]));
+        float4 vb1 = ld_shared_v4(reinterpret_cast<const float4*>(&Bs[(k << 7) + b1_col]));
+        float a_r[8] = {va0.x, va0.y, va0.z, va0.w, va1.x, va1.y, va1.z, va1.w};
+        float b_r[8] = {vb0.x, vb0.y, vb0.z, vb0.w, vb1.x, vb1.y, vb1.z, vb1.w};
+        #pragma unroll
+        for (int i = 0; i < 8; ++i)
+          #pragma unroll
+          for (int j = 0; j < 8; ++j)
+            acc[i][j] = fmaf(a_r[i], b_r[j], acc[i][j]);
+      }
+    }
+    __syncthreads();
+  }
+  #pragma unroll
+  for (int i = 0; i < 8; ++i) {
+    int gm = row0 + wm_off + i;
+    if (gm < M) {
+      #pragma unroll
+      for (int j = 0; j < 8; ++j) {
+        int gn = col0 + wn_off + j;
+        if (gn < N) Y[static_cast<size_t>(gm) * N + gn] = acc[i][j];
+      }
+    }
+  }
+}
+
 // =============================================================================
 // Exp 4B: E-Batched FP32 Ragged MoE Kernels for Cross-Model M_crit Transfer
 // =============================================================================
@@ -3827,15 +4333,841 @@ static int run_tma_offset_probe() {
   return 0;
 }
 
+static int run_sec5_tma_probe(const std::string& out_path, bool ncu_only) {
+#if defined(CUDA_VERSION) && (CUDA_VERSION >= 12000)
+  cudaDeviceProp prop{};
+  CUDA_CHECK(cudaGetDeviceProperties(&prop, 0));
+  if (prop.major < 9) {
+    std::fprintf(stderr, "sec5_probe requires sm_90+ (found sm_%d%d)\n", prop.major, prop.minor);
+    return 1;
+  }
+  CU_CHECK(cuInit(0));
+
+  const int M = 64, N = 64;
+  auto make_mat_ref = [&](int rows, int cols, int seed_m, std::vector<__half>& h_buf) {
+    h_buf.resize(static_cast<size_t>(rows) * cols);
+    for (int r = 0; r < rows; ++r) {
+      for (int c = 0; c < cols; ++c) {
+        float v = 0.05f * static_cast<float>(((r * seed_m + c * 3) % 13) - 6);
+        h_buf[static_cast<size_t>(r) * cols + c] = __float2half(v);
+      }
+    }
+  };
+  auto cpu_ref_k = [&](const std::vector<__half>& A, const std::vector<__half>& B_T, int K) {
+    std::vector<float> C(M * N, 0.0f);
+    for (int m = 0; m < M; ++m) {
+      for (int n = 0; n < N; ++n) {
+        double s = 0.0;
+        for (int k = 0; k < K; ++k) {
+          s += static_cast<double>(__half2float(A[m * K + k])) *
+               static_cast<double>(__half2float(B_T[n * K + k]));
+        }
+        C[m * N + n] = static_cast<float>(s);
+      }
+    }
+    return C;
+  };
+  auto max_abs_diff = [&](const float* d_C, const std::vector<float>& ref) {
+    std::vector<float> h_C(M * N);
+    CUDA_CHECK(cudaMemcpy(h_C.data(), d_C, M * N * sizeof(float), cudaMemcpyDeviceToHost));
+    double mx = 0.0;
+    for (int i = 0; i < M * N; ++i) {
+      mx = std::max(mx, std::abs(static_cast<double>(h_C[i] - ref[i])));
+    }
+    return mx;
+  };
+
+  float* d_C = nullptr;
+  CUDA_CHECK(cudaMalloc(&d_C, M * N * sizeof(float)));
+
+  // --- Part A: Exp 5c Producer vs Descriptor base_offset rule (+384B and +512B) ---
+  struct BaseOffRow {
+    std::string name;
+    double err;
+  };
+  std::vector<BaseOffRow> bo_rows;
+  if (!ncu_only) {
+    const int K = 64;
+    std::vector<__half> h_A, h_B;
+    make_mat_ref(M, K, 7, h_A);
+    make_mat_ref(N, K, 11, h_B);
+    auto h_Cref = cpu_ref_k(h_A, h_B, K);
+    __half *d_A = nullptr, *d_B = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_A, M * K * sizeof(__half)));
+    CUDA_CHECK(cudaMalloc(&d_B, N * K * sizeof(__half)));
+    CUDA_CHECK(cudaMemcpy(d_A, h_A.data(), M * K * sizeof(__half), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(d_B, h_B.data(), N * K * sizeof(__half), cudaMemcpyHostToDevice));
+
+    CUtensorMap ta{}, tb{};
+    uint64_t gdim[2] = {64ull, 64ull};
+    uint64_t gstr[1] = {64ull * sizeof(__half)};
+    uint32_t box[2] = {64u, 64u};
+    uint32_t estr[2] = {1u, 1u};
+    CU_CHECK(cuTensorMapEncodeTiled(&ta, CU_TENSOR_MAP_DATA_TYPE_FLOAT16, 2, d_A, gdim, gstr, box, estr,
+                                    CU_TENSOR_MAP_INTERLEAVE_NONE, CU_TENSOR_MAP_SWIZZLE_128B,
+                                    CU_TENSOR_MAP_L2_PROMOTION_NONE, CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE));
+    CU_CHECK(cuTensorMapEncodeTiled(&tb, CU_TENSOR_MAP_DATA_TYPE_FLOAT16, 2, d_B, gdim, gstr, box, estr,
+                                    CU_TENSOR_MAP_INTERLEAVE_NONE, CU_TENSOR_MAP_SWIZZLE_128B,
+                                    CU_TENSOR_MAP_L2_PROMOTION_NONE, CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE));
+
+    struct BOProbe { const char* name; bool sw; int off; int bo; };
+    BOProbe probes[] = {
+        {"tma_384B_bo0", false, 384, 0},
+        {"tma_384B_bo3", false, 384, 3},
+        {"tma_512B_bo0", false, 512, 0},
+        {"tma_512B_bo4", false, 512, 4},
+        {"sw_rel_384B_bo0", true, 384, 0},
+        {"sw_rel_384B_bo3", true, 384, 3},
+        {"sw_rel_512B_bo0", true, 512, 0},
+        {"sw_rel_512B_bo4", true, 512, 4},
+    };
+    for (const auto& p : probes) {
+      CUDA_CHECK(cudaMemset(d_C, 0, M * N * sizeof(float)));
+      if (p.sw) {
+        exp5c_sw_rel_probe_kernel<<<1, 128>>>(d_A, d_B, d_C, p.off, p.bo);
+      } else {
+        exp5c_tma_wgmma_probe_kernel<<<1, 128>>>(ta, tb, d_C, p.off, p.bo);
+      }
+      CUDA_CHECK(cudaDeviceSynchronize());
+      bo_rows.push_back({p.name, max_abs_diff(d_C, h_Cref)});
+    }
+    CUDA_CHECK(cudaFree(d_A)); CUDA_CHECK(cudaFree(d_B));
+  }
+
+  // --- Part B: Exp 5d Non-Obvious TMA + wgmma Synthesis Cases ---
+  struct Sec5Case {
+    std::string name;
+    int naive_128b_rc;
+    double max_err;
+    std::string note;
+  };
+  std::vector<Sec5Case> e5d_rows;
+
+  auto encode_f16 = [&](const __half* ptr, int K_tot, int box0, int box1, CUtensorMapSwizzle swz, CUtensorMap* out_map) {
+    uint64_t gd[2] = {static_cast<uint64_t>(K_tot), 64ull};
+    uint64_t gs[1] = {static_cast<uint64_t>(K_tot) * sizeof(__half)};
+    uint32_t bx[2] = {static_cast<uint32_t>(box0), static_cast<uint32_t>(box1)};
+    uint32_t es[2] = {1u, 1u};
+    return cuTensorMapEncodeTiled(
+        out_map, CU_TENSOR_MAP_DATA_TYPE_FLOAT16, 2, const_cast<__half*>(ptr), gd, gs, bx, es,
+        CU_TENSOR_MAP_INTERLEAVE_NONE, swz, CU_TENSOR_MAP_L2_PROMOTION_NONE, CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE);
+  };
+
+  // 1. K = 32 FP16 (64 B inner width): SWIZZLE_128B invalid, SWIZZLE_64B valid
+  {
+    const int K = 32;
+    std::vector<__half> h_A, h_B;
+    make_mat_ref(M, K, 5, h_A);
+    make_mat_ref(N, K, 9, h_B);
+    auto h_Cref = cpu_ref_k(h_A, h_B, K);
+    __half *d_A = nullptr, *d_B = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_A, M * K * sizeof(__half)));
+    CUDA_CHECK(cudaMalloc(&d_B, N * K * sizeof(__half)));
+    CUDA_CHECK(cudaMemcpy(d_A, h_A.data(), M * K * sizeof(__half), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(d_B, h_B.data(), N * K * sizeof(__half), cudaMemcpyHostToDevice));
+    CUtensorMap bad{}, ta{}, tb{}, dum{};
+    CUresult r_bad = encode_f16(d_A, K, 32, 64, CU_TENSOR_MAP_SWIZZLE_128B, &bad);
+    CU_CHECK(encode_f16(d_A, K, 32, 64, CU_TENSOR_MAP_SWIZZLE_64B, &ta));
+    CU_CHECK(encode_f16(d_B, K, 32, 64, CU_TENSOR_MAP_SWIZZLE_64B, &tb));
+    CUDA_CHECK(cudaMemset(d_C, 0, M * N * sizeof(float)));
+    exp5d_tma_wgmma_hetero_kernel<2, hb_gen::TMA_K32_LAYOUT_TYPE, 16u, hb_gen::TMA_K32_SBO_BYTES,
+                                  0, 0, 16u, 256u, 0, 32, 32><<<1, 128>>>(ta, tb, dum, dum, d_C, 0, 0, 2 * 64 * 32 * 2);
+    CUDA_CHECK(cudaDeviceSynchronize());
+    double err = max_abs_diff(d_C, h_Cref);
+    e5d_rows.push_back({"fp16_k32_swz64b", static_cast<int>(r_bad), err, "64B inner width: 128B rejected, 64B exact"});
+    CUDA_CHECK(cudaFree(d_A)); CUDA_CHECK(cudaFree(d_B));
+  }
+
+  // 2. K = 48 FP16 (96 B non-PoT inner width): 128B & 64B single-box invalid; heterogeneous 32 (64B) + 16 (32B)
+  {
+    const int K = 48;
+    std::vector<__half> h_A, h_B;
+    make_mat_ref(M, K, 7, h_A);
+    make_mat_ref(N, K, 13, h_B);
+    auto h_Cref = cpu_ref_k(h_A, h_B, K);
+    __half *d_A = nullptr, *d_B = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_A, M * K * sizeof(__half)));
+    CUDA_CHECK(cudaMalloc(&d_B, N * K * sizeof(__half)));
+    CUDA_CHECK(cudaMemcpy(d_A, h_A.data(), M * K * sizeof(__half), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(d_B, h_B.data(), N * K * sizeof(__half), cudaMemcpyHostToDevice));
+    CUtensorMap bad{}, bad64{}, ta0{}, tb0{}, ta1{}, tb1{};
+    CUresult r_bad = encode_f16(d_A, K, 48, 64, CU_TENSOR_MAP_SWIZZLE_128B, &bad);
+    CUresult r_bad64 = encode_f16(d_A, K, 48, 64, CU_TENSOR_MAP_SWIZZLE_64B, &bad64);
+    CU_CHECK(encode_f16(d_A, K, hb_gen::TMA_K48_B0_ELEMS, 64, CU_TENSOR_MAP_SWIZZLE_64B, &ta0));
+    CU_CHECK(encode_f16(d_B, K, hb_gen::TMA_K48_B0_ELEMS, 64, CU_TENSOR_MAP_SWIZZLE_64B, &tb0));
+    CU_CHECK(encode_f16(d_A, K, hb_gen::TMA_K48_B1_ELEMS, 64, CU_TENSOR_MAP_SWIZZLE_32B, &ta1));
+    CU_CHECK(encode_f16(d_B, K, hb_gen::TMA_K48_B1_ELEMS, 64, CU_TENSOR_MAP_SWIZZLE_32B, &tb1));
+    CUDA_CHECK(cudaMemset(d_C, 0, M * N * sizeof(float)));
+    exp5d_tma_wgmma_hetero_kernel<2, hb_gen::TMA_K48_B0_LAYOUT, 16u, hb_gen::TMA_K48_B0_SBO,
+                                  1, hb_gen::TMA_K48_B1_LAYOUT, 16u, hb_gen::TMA_K48_B1_SBO,
+                                  0, 32, 32><<<1, 128>>>(ta0, tb0, ta1, tb1, d_C, 0, 32, 2 * 64 * 48 * 2);
+    CUDA_CHECK(cudaDeviceSynchronize());
+    double err = max_abs_diff(d_C, h_Cref);
+    std::string note = "96B non-PoT: 128B=" + std::to_string(static_cast<int>(r_bad)) +
+                       ", 64B=" + std::to_string(static_cast<int>(r_bad64)) + ", hetero 64B+32B exact";
+    e5d_rows.push_back({"fp16_k48_hetero_64b_32b", static_cast<int>(r_bad), err, note});
+    CUDA_CHECK(cudaFree(d_A)); CUDA_CHECK(cudaFree(d_B));
+  }
+
+  // 3. K = 96 FP16 (192 B non-PoT inner width): single-box invalid; heterogeneous 64 (128B) + 32 (64B)
+  {
+    const int K = 96;
+    std::vector<__half> h_A, h_B;
+    make_mat_ref(M, K, 5, h_A);
+    make_mat_ref(N, K, 7, h_B);
+    auto h_Cref = cpu_ref_k(h_A, h_B, K);
+    __half *d_A = nullptr, *d_B = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_A, M * K * sizeof(__half)));
+    CUDA_CHECK(cudaMalloc(&d_B, N * K * sizeof(__half)));
+    CUDA_CHECK(cudaMemcpy(d_A, h_A.data(), M * K * sizeof(__half), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(d_B, h_B.data(), N * K * sizeof(__half), cudaMemcpyHostToDevice));
+    CUtensorMap bad{}, ta0{}, tb0{}, ta1{}, tb1{};
+    CUresult r_bad = encode_f16(d_A, K, 96, 64, CU_TENSOR_MAP_SWIZZLE_128B, &bad);
+    CU_CHECK(encode_f16(d_A, K, hb_gen::TMA_K96_B0_ELEMS, 64, CU_TENSOR_MAP_SWIZZLE_128B, &ta0));
+    CU_CHECK(encode_f16(d_B, K, hb_gen::TMA_K96_B0_ELEMS, 64, CU_TENSOR_MAP_SWIZZLE_128B, &tb0));
+    CU_CHECK(encode_f16(d_A, K, hb_gen::TMA_K96_B1_ELEMS, 64, CU_TENSOR_MAP_SWIZZLE_64B, &ta1));
+    CU_CHECK(encode_f16(d_B, K, hb_gen::TMA_K96_B1_ELEMS, 64, CU_TENSOR_MAP_SWIZZLE_64B, &tb1));
+    CUDA_CHECK(cudaMemset(d_C, 0, M * N * sizeof(float)));
+    exp5d_tma_wgmma_hetero_kernel<4, 1, 16u, 1024u, 2, 2, 16u, 512u, 0, 32, 32><<<1, 128>>>(
+        ta0, tb0, ta1, tb1, d_C, 0, 64, 2 * 64 * 96 * 2);
+    CUDA_CHECK(cudaDeviceSynchronize());
+    double err = max_abs_diff(d_C, h_Cref);
+    e5d_rows.push_back({"fp16_k96_hetero_128b_64b", static_cast<int>(r_bad), err, "192B non-PoT: 128B+64B exact"});
+    CUDA_CHECK(cudaFree(d_A)); CUDA_CHECK(cudaFree(d_B));
+  }
+
+  // 4. MN-major B[K, N] (N=64 contiguous without transpose, trans_b=1 vs wrong trans_b=0)
+  {
+    const int K = 64;
+    std::vector<__half> h_A, h_B_T, h_B_kn(K * N);
+    make_mat_ref(M, K, 7, h_A);
+    make_mat_ref(N, K, 11, h_B_T);
+    for (int k = 0; k < K; ++k) {
+      for (int n = 0; n < N; ++n) {
+        h_B_kn[k * N + n] = h_B_T[n * K + k];
+      }
+    }
+    auto h_Cref = cpu_ref_k(h_A, h_B_T, K);
+    __half *d_A = nullptr, *d_B = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_A, M * K * sizeof(__half)));
+    CUDA_CHECK(cudaMalloc(&d_B, K * N * sizeof(__half)));
+    CUDA_CHECK(cudaMemcpy(d_A, h_A.data(), M * K * sizeof(__half), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(d_B, h_B_kn.data(), K * N * sizeof(__half), cudaMemcpyHostToDevice));
+    CUtensorMap ta{}, tb{}, dum{};
+    CU_CHECK(encode_f16(d_A, K, 64, 64, CU_TENSOR_MAP_SWIZZLE_128B, &ta));
+    CU_CHECK(encode_f16(d_B, N, 64, 64, CU_TENSOR_MAP_SWIZZLE_128B, &tb));
+    if (!ncu_only) {
+      CUDA_CHECK(cudaMemset(d_C, 0, M * N * sizeof(float)));
+      exp5d_tma_wgmma_hetero_kernel<4, 1, 16u, hb_gen::TMA_MN64_SBO, 0, 0, 16u, 256u, 0, 32, 32><<<1, 128>>>(
+          ta, tb, dum, dum, d_C, 0, 0, 2 * 64 * 64 * 2);
+      CUDA_CHECK(cudaDeviceSynchronize());
+      double err_bad = max_abs_diff(d_C, h_Cref);
+      e5d_rows.push_back({"fp16_k64_mn_major_wrong_trans0", 0, err_bad, "B[K,N] N-major with wrong trans_b=0"});
+    }
+    CUDA_CHECK(cudaMemset(d_C, 0, M * N * sizeof(float)));
+    exp5d_tma_wgmma_hetero_kernel<4, 1, 16u, hb_gen::TMA_MN64_SBO, 0, 0, 16u, 256u, hb_gen::TMA_MN64_TRANS_B, 2048, 32><<<1, 128>>>(
+        ta, tb, dum, dum, d_C, 0, 0, 2 * 64 * 64 * 2);
+    CUDA_CHECK(cudaDeviceSynchronize());
+    double err_ok = max_abs_diff(d_C, h_Cref);
+    e5d_rows.push_back({"fp16_k64_mn_major_trans1", 0, err_ok, "B[K,N] N-major with synthesized trans_b=1"});
+    CUDA_CHECK(cudaFree(d_A)); CUDA_CHECK(cudaFree(d_B));
+  }
+
+  // 5. FP8 E4M3 K=64 (64 B inner width): SWIZZLE_128B invalid, SWIZZLE_64B valid
+  {
+    const int K = 64;
+    // Exact E4M3 bit encodings: +1.0=0x38, +2.0=0x40, +0.5=0x30, +0.25=0x28, -1.0=0xB8, -0.5=0xB0
+    const uint8_t fp8_enc[6] = {0x38, 0x40, 0x30, 0x28, 0xB8, 0xB0};
+    const float fp8_val[6] = {1.0f, 2.0f, 0.5f, 0.25f, -1.0f, -0.5f};
+    std::vector<uint8_t> h_A(M * K), h_B(N * K);
+    std::vector<float> h_Cref(M * N, 0.0f);
+    for (int r = 0; r < M; ++r) {
+      for (int c = 0; c < K; ++c) {
+        h_A[r * K + c] = fp8_enc[(r * 7 + c * 3) % 6];
+        h_B[r * K + c] = fp8_enc[(r * 5 + c * 11) % 6];
+      }
+    }
+    for (int m = 0; m < M; ++m) {
+      for (int n = 0; n < N; ++n) {
+        double s = 0.0;
+        for (int k = 0; k < K; ++k) {
+          float va = fp8_val[(m * 7 + k * 3) % 6];
+          float vb = fp8_val[(n * 5 + k * 11) % 6];
+          s += static_cast<double>(va) * static_cast<double>(vb);
+        }
+        h_Cref[m * N + n] = static_cast<float>(s);
+      }
+    }
+    uint8_t *d_A = nullptr, *d_B = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_A, M * K));
+    CUDA_CHECK(cudaMalloc(&d_B, N * K));
+    CUDA_CHECK(cudaMemcpy(d_A, h_A.data(), M * K, cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(d_B, h_B.data(), N * K, cudaMemcpyHostToDevice));
+    uint64_t gd[2] = {64ull, 64ull};
+    uint64_t gs[1] = {64ull};
+    uint32_t bx[2] = {64u, 64u};
+    uint32_t es[2] = {1u, 1u};
+    CUtensorMap bad{}, ta{}, tb{};
+    CUresult r_bad = cuTensorMapEncodeTiled(
+        &bad, CU_TENSOR_MAP_DATA_TYPE_UINT8, 2, d_A, gd, gs, bx, es,
+        CU_TENSOR_MAP_INTERLEAVE_NONE, CU_TENSOR_MAP_SWIZZLE_128B,
+        CU_TENSOR_MAP_L2_PROMOTION_NONE, CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE);
+    CU_CHECK(cuTensorMapEncodeTiled(
+        &ta, CU_TENSOR_MAP_DATA_TYPE_UINT8, 2, d_A, gd, gs, bx, es,
+        CU_TENSOR_MAP_INTERLEAVE_NONE, CU_TENSOR_MAP_SWIZZLE_64B,
+        CU_TENSOR_MAP_L2_PROMOTION_NONE, CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE));
+    CU_CHECK(cuTensorMapEncodeTiled(
+        &tb, CU_TENSOR_MAP_DATA_TYPE_UINT8, 2, d_B, gd, gs, bx, es,
+        CU_TENSOR_MAP_INTERLEAVE_NONE, CU_TENSOR_MAP_SWIZZLE_64B,
+        CU_TENSOR_MAP_L2_PROMOTION_NONE, CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE));
+    CUDA_CHECK(cudaMemset(d_C, 0, M * N * sizeof(float)));
+    exp5d_fp8_64b_kernel<<<1, 128>>>(ta, tb, d_C);
+    CUDA_CHECK(cudaDeviceSynchronize());
+    double err = max_abs_diff(d_C, h_Cref);
+    e5d_rows.push_back({"fp8_e4m3_k64_swz64b", static_cast<int>(r_bad), err, "FP8 64B inner width: 128B rejected, 64B exact"});
+    CUDA_CHECK(cudaFree(d_A)); CUDA_CHECK(cudaFree(d_B));
+  }
+
+  CUDA_CHECK(cudaFree(d_C));
+  if (!ncu_only) {
+    std::printf("\n--- Sec5 Probe: Exp 5c base_offset (+384B / +512B) ---\n");
+    for (const auto& r : bo_rows) {
+      std::printf("  %-18s : max_err = %.6e\n", r.name.c_str(), r.err);
+    }
+    std::printf("\n--- Sec5 Probe: Exp 5d Non-Trivial TMA+wgmma Synthesis ---\n");
+    for (const auto& r : e5d_rows) {
+      std::printf("  %-32s : naive_128b_rc=%d max_err=%.6e (%s)\n",
+                  r.name.c_str(), r.naive_128b_rc, r.max_err, r.note.c_str());
+    }
+    std::ofstream ofs(out_path);
+    ofs << "{\n  \"exp5c_base_offset_cases\": [\n";
+    for (size_t i = 0; i < bo_rows.size(); ++i) {
+      ofs << "    {\"case\": \"" << json_escape(bo_rows[i].name) << "\", \"max_err\": " << bo_rows[i].err << "}"
+          << (i + 1 < bo_rows.size() ? "," : "") << "\n";
+    }
+    ofs << "  ],\n  \"exp5d_synthesis_cases\": [\n";
+    for (size_t i = 0; i < e5d_rows.size(); ++i) {
+      ofs << "    {\"case\": \"" << json_escape(e5d_rows[i].name) << "\", \"naive_128b_cu_result\": " << e5d_rows[i].naive_128b_rc
+          << ", \"max_err\": " << e5d_rows[i].max_err << ", \"note\": \"" << json_escape(e5d_rows[i].note) << "\"}"
+          << (i + 1 < e5d_rows.size() ? "," : "") << "\n";
+    }
+    ofs << "  ]\n}\n";
+    ofs.close();
+  }
+  return 0;
+#else
+  (void)out_path; (void)ncu_only;
+  std::fprintf(stderr, "sec5_probe requires CUDA >= 12\n");
+  return 1;
+#endif
+}
+
+#if defined(__CUDACC__)
+__global__ void exp2_fp64_gemm_ref_kernel(const float* __restrict__ A,
+                                          const float* __restrict__ B,
+                                          double* __restrict__ Cref,
+                                          int N) {
+  int r = blockIdx.y * blockDim.y + threadIdx.y;
+  int c = blockIdx.x * blockDim.x + threadIdx.x;
+  if (r >= N || c >= N) return;
+  double acc = 0.0;
+  for (int k = 0; k < N; ++k) {
+    acc += static_cast<double>(A[static_cast<size_t>(r) * N + k]) *
+           static_cast<double>(B[static_cast<size_t>(k) * N + c]);
+  }
+  Cref[static_cast<size_t>(r) * N + c] = acc;
+}
+
+__global__ void exp3_fp64_int4_gemv_ref_kernel(const uint32_t* __restrict__ W,
+                                               const uint16_t* __restrict__ S,
+                                               const float* __restrict__ X,
+                                               double* __restrict__ Yref,
+                                               int M,
+                                               int D) {
+  int row = blockIdx.x * blockDim.x + threadIdx.x;
+  if (row >= M) return;
+  const int words_per_row = D / 8;
+  const int groups_per_row = D / 32;
+  const uint32_t* W_row = W + static_cast<size_t>(row) * words_per_row;
+  const uint16_t* S_row = S + static_cast<size_t>(row) * groups_per_row;
+  double acc = 0.0;
+  for (int w_idx = 0; w_idx < words_per_row; ++w_idx) {
+    uint32_t pk = W_row[w_idx];
+    double sc = static_cast<double>(__half2float(__ushort_as_half(S_row[w_idx >> 2])));
+    int k0 = w_idx * 8;
+    for (int e = 0; e < 8; ++e) {
+      int q = static_cast<int>((pk >> (4 * e)) & 15u) - 8;
+      acc += (static_cast<double>(q) * sc) * static_cast<double>(X[k0 + e]);
+    }
+  }
+  Yref[row] = acc;
+}
+
+__global__ void exp6a_fp64_gemm_ref_rows_kernel(const __half* __restrict__ A,
+                                                const __half* __restrict__ B,
+                                                const int* __restrict__ row_ids,
+                                                double* __restrict__ Cref,
+                                                int num_rows,
+                                                int N,
+                                                int K) {
+  int ri = blockIdx.y * blockDim.y + threadIdx.y;
+  int c = blockIdx.x * blockDim.x + threadIdx.x;
+  if (ri >= num_rows || c >= N) return;
+  int row = row_ids[ri];
+  double acc = 0.0;
+  const __half* A_row = A + static_cast<size_t>(row) * K;
+  const __half* B_col = B + static_cast<size_t>(c) * K;
+  for (int k = 0; k < K; ++k) {
+    acc += static_cast<double>(__half2float(A_row[k])) *
+           static_cast<double>(__half2float(B_col[k]));
+  }
+  Cref[static_cast<size_t>(ri) * N + c] = acc;
+}
+
+__global__ void exp6b_fp64_flash_attn_ref_kernel(const __half* __restrict__ Q,
+                                                 const __half* __restrict__ K,
+                                                 const __half* __restrict__ V,
+                                                 double* __restrict__ Oref,
+                                                 int L) {
+  int bh = blockIdx.y;
+  int q_row = blockIdx.x * blockDim.x + threadIdx.x;
+  if (q_row >= L) return;
+  const int D = 64;
+  const size_t hs = static_cast<size_t>(L) * D;
+  const __half* Qh = Q + bh * hs;
+  const __half* Kh = K + bh * hs;
+  const __half* Vh = V + bh * hs;
+  double* Oh = Oref + bh * hs;
+
+  double row_max = -1.0e30;
+  for (int j = 0; j < L; ++j) {
+    double dot = 0.0;
+    for (int d = 0; d < D; ++d) {
+      dot += static_cast<double>(__half2float(Qh[static_cast<size_t>(q_row) * D + d])) *
+             static_cast<double>(__half2float(Kh[static_cast<size_t>(j) * D + d]));
+    }
+    row_max = fmax(row_max, dot * 0.125);
+  }
+  double denom = 0.0;
+  double acc[64];
+  for (int d = 0; d < D; ++d) acc[d] = 0.0;
+  for (int j = 0; j < L; ++j) {
+    double dot = 0.0;
+    for (int d = 0; d < D; ++d) {
+      dot += static_cast<double>(__half2float(Qh[static_cast<size_t>(q_row) * D + d])) *
+             static_cast<double>(__half2float(Kh[static_cast<size_t>(j) * D + d]));
+    }
+    double w = exp(dot * 0.125 - row_max);
+    denom += w;
+    for (int d = 0; d < D; ++d) {
+      acc[d] += w * static_cast<double>(__half2float(Vh[static_cast<size_t>(j) * D + d]));
+    }
+  }
+  for (int d = 0; d < D; ++d) {
+    Oh[static_cast<size_t>(q_row) * D + d] = acc[d] / denom;
+  }
+}
+
+struct Sec6ErrMetrics {
+  double max_abs;
+  double max_rel;
+  double rmse;
+};
+
+static Sec6ErrMetrics eval_fp64_err_rows(const float* h_got,
+                                         const double* h_ref,
+                                         const std::vector<int>& row_ids,
+                                         int N) {
+  double ref_inf = 0.0;
+  for (size_t ri = 0; ri < row_ids.size(); ++ri) {
+    for (int c = 0; c < N; ++c) {
+      ref_inf = std::max(ref_inf, std::abs(h_ref[ri * N + c]));
+    }
+  }
+  double max_abs = 0.0, sq_sum = 0.0;
+  size_t cnt = row_ids.size() * static_cast<size_t>(N);
+  for (size_t ri = 0; ri < row_ids.size(); ++ri) {
+    size_t gr = static_cast<size_t>(row_ids[ri]);
+    for (int c = 0; c < N; ++c) {
+      double d = std::abs(static_cast<double>(h_got[gr * N + c]) - h_ref[ri * N + c]);
+      max_abs = std::max(max_abs, d);
+      sq_sum += d * d;
+    }
+  }
+  return {max_abs, max_abs / std::max(1e-12, ref_inf), std::sqrt(sq_sum / std::max<size_t>(1, cnt))};
+}
+
+static int run_sec6_fp64_probe(const std::string& out_path) {
+  cudaDeviceProp prop{};
+  CUDA_CHECK(cudaGetDeviceProperties(&prop, 0));
+  cublasHandle_t cublas_h = nullptr;
+  CUBLAS_CHECK(cublasCreate(&cublas_h));
+
+  std::mt19937 rng(20261118u);
+  std::uniform_real_distribution<float> dist_u(-1.0f, 1.0f);
+  std::uniform_real_distribution<float> dist_sc(0.05f, 1.0f);
+  std::uniform_int_distribution<int> dist_nib(0, 15);
+
+  struct ErrEntry {
+    std::string group;
+    int size_dim;
+    std::string variant;
+    double max_abs;
+    double max_rel;
+    double rmse;
+    double extra_diff;
+  };
+  std::vector<ErrEntry> entries;
+
+  // 1. Exp 2 FP32 GEMM (N=1024) on Uniform[-1, 1] vs FP64 reference (all GPUs)
+  // Remember kernel loads A[k*N + m] and B[k*N + n] (K-major A^T * B style); reference uses same indexing.
+  {
+    const int N = 1024;
+    std::vector<float> hA(N * N), hB(N * N), hC(N * N);
+    std::vector<double> hRef(N * N);
+    for (int i = 0; i < N * N; ++i) {
+      hA[i] = dist_u(rng);
+      hB[i] = dist_u(rng);
+    }
+    float *dA = nullptr, *dB = nullptr, *dC = nullptr;
+    double* dRef = nullptr;
+    CUDA_CHECK(cudaMalloc(&dA, static_cast<size_t>(N) * N * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&dB, static_cast<size_t>(N) * N * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&dC, static_cast<size_t>(N) * N * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&dRef, static_cast<size_t>(N) * N * sizeof(double)));
+    CUDA_CHECK(cudaMemcpy(dA, hA.data(), static_cast<size_t>(N) * N * sizeof(float), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(dB, hB.data(), static_cast<size_t>(N) * N * sizeof(float), cudaMemcpyHostToDevice));
+    exp2_fp64_gemm_ref_kernel<<<dim3(N / 16, N / 16), dim3(16, 16)>>>(dA, dB, dRef, N);
+    CUDA_CHECK(cudaDeviceSynchronize());
+    CUDA_CHECK(cudaMemcpy(hRef.data(), dRef, static_cast<size_t>(N) * N * sizeof(double), cudaMemcpyDeviceToHost));
+    std::vector<int> all_rows(N);
+    std::iota(all_rows.begin(), all_rows.end(), 0);
+    dim3 gr(N / 128, N / 128);
+    int kt = N / 32;
+    struct S2Cfg { int sc; const char* lbl; };
+    S2Cfg cfgs[] = {{0, "Unpadded"}, {2, "Pad132"}, {6, "CuTe<3,2,7>"}, {3, "Min-nnz GF(2)"}, {7, "Dense GF(2)"}};
+    for (const auto& cfg : cfgs) {
+      CUDA_CHECK(cudaMemset(dC, 0, static_cast<size_t>(N) * N * sizeof(float)));
+      if (cfg.sc == 0) fp32_gemm_128x128_kernel<0, false><<<gr, 256>>>(dA, dB, dC, N, kt);
+      else if (cfg.sc == 2) fp32_gemm_128x128_kernel<2, false><<<gr, 256>>>(dA, dB, dC, N, kt);
+      else if (cfg.sc == 6) fp32_gemm_128x128_kernel<6, false><<<gr, 256>>>(dA, dB, dC, N, kt);
+      else if (cfg.sc == 3) fp32_gemm_128x128_kernel<3, false><<<gr, 256>>>(dA, dB, dC, N, kt);
+      else fp32_gemm_128x128_kernel<7, false><<<gr, 256>>>(dA, dB, dC, N, kt);
+      CUDA_CHECK(cudaDeviceSynchronize());
+      CUDA_CHECK(cudaMemcpy(hC.data(), dC, static_cast<size_t>(N) * N * sizeof(float), cudaMemcpyDeviceToHost));
+      Sec6ErrMetrics em = eval_fp64_err_rows(hC.data(), hRef.data(), all_rows, N);
+      entries.push_back({"exp2_fp32_gemm", N, cfg.lbl, em.max_abs, em.max_rel, em.rmse, -1.0});
+    }
+    CUDA_CHECK(cudaFree(dA)); CUDA_CHECK(cudaFree(dB)); CUDA_CHECK(cudaFree(dC)); CUDA_CHECK(cudaFree(dRef));
+  }
+
+  // 2. Exp 3 INT4 (G=32) GEMV (M=1024, D=4096) on random nibbles & Uniform[-1,1] X vs FP64 reference (all GPUs)
+  {
+    const int M = 1024, D = 4096;
+    const int wpr = D / 8, gpr = D / 32;
+    const int num_mc = M / 8, num_kc = (D + 223) / 224, num_km = D / 256;
+    std::vector<uint32_t> hW(static_cast<size_t>(M) * wpr), hWm(static_cast<size_t>(num_mc) * num_km * 256);
+    std::vector<uint16_t> hS(static_cast<size_t>(M) * gpr), hSm(static_cast<size_t>(num_mc) * num_km * 64);
+    std::vector<hb::Int4Capsule1024> hCaps(static_cast<size_t>(num_mc) * num_kc);
+    std::vector<float> hX(D), hY(M);
+    std::vector<double> hYref(M);
+    for (int d = 0; d < D; ++d) hX[d] = dist_u(rng);
+    for (int r = 0; r < M; ++r) {
+      for (int g = 0; g < gpr; ++g) {
+        hS[static_cast<size_t>(r) * gpr + g] = hb::float_to_f16_bits(dist_sc(rng));
+        for (int w = 0; w < 4; ++w) {
+          uint32_t pk = 0;
+          for (int e = 0; e < 8; ++e) pk |= static_cast<uint32_t>(dist_nib(rng)) << (4 * e);
+          hW[static_cast<size_t>(r) * wpr + g * 4 + w] = pk;
+        }
+      }
+    }
+    for (int mc = 0; mc < num_mc; ++mc) {
+      for (int kt = 0; kt < num_km; ++kt) {
+        size_t tb = static_cast<size_t>(mc) * num_km + kt;
+        for (int r = 0; r < 8; ++r) {
+          for (int lg = 0; lg < 8; ++lg) {
+            int gg = kt * 8 + lg;
+            hSm[tb * 64 + r * 8 + lg] = hS[static_cast<size_t>(mc * 8 + r) * gpr + gg];
+            for (int w = 0; w < 4; ++w) hWm[tb * 256 + (r * 32 + lg * 4 + w)] = hW[static_cast<size_t>(mc * 8 + r) * wpr + gg * 4 + w];
+          }
+        }
+      }
+      for (int kc = 0; kc < num_kc; ++kc) {
+        hb::Int4Capsule1024& cap = hCaps[static_cast<size_t>(mc) * num_kc + kc];
+        std::memset(&cap, 0, sizeof(cap));
+        for (int r = 0; r < 8; ++r) {
+          for (int lg = 0; lg < 7; ++lg) {
+            int gg = kc * 7 + lg;
+            if (gg < gpr) {
+              cap.s[r * 7 + lg] = hS[static_cast<size_t>(mc * 8 + r) * gpr + gg];
+              for (int w = 0; w < 4; ++w) cap.w[(r * 7 + lg) * 4 + w] = hW[static_cast<size_t>(mc * 8 + r) * wpr + gg * 4 + w];
+            }
+          }
+        }
+      }
+    }
+    uint32_t *dW = nullptr, *dWm = nullptr;
+    uint16_t *dS = nullptr, *dSm = nullptr;
+    hb::Int4Capsule1024* dCps = nullptr;
+    float *dX = nullptr, *dY = nullptr;
+    double* dYref = nullptr;
+    CUDA_CHECK(cudaMalloc(&dW, hW.size() * sizeof(uint32_t)));
+    CUDA_CHECK(cudaMalloc(&dS, hS.size() * sizeof(uint16_t)));
+    CUDA_CHECK(cudaMalloc(&dWm, hWm.size() * sizeof(uint32_t)));
+    CUDA_CHECK(cudaMalloc(&dSm, hSm.size() * sizeof(uint16_t)));
+    CUDA_CHECK(cudaMalloc(&dCps, hCaps.size() * sizeof(hb::Int4Capsule1024)));
+    CUDA_CHECK(cudaMalloc(&dX, D * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&dY, M * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&dYref, M * sizeof(double)));
+    CUDA_CHECK(cudaMemcpy(dW, hW.data(), hW.size() * sizeof(uint32_t), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(dS, hS.data(), hS.size() * sizeof(uint16_t), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(dWm, hWm.data(), hWm.size() * sizeof(uint32_t), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(dSm, hSm.data(), hSm.size() * sizeof(uint16_t), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(dCps, hCaps.data(), hCaps.size() * sizeof(hb::Int4Capsule1024), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(dX, hX.data(), D * sizeof(float), cudaMemcpyHostToDevice));
+
+    exp3_fp64_int4_gemv_ref_kernel<<<(M + 127) / 128, 128>>>(dW, dS, dX, dYref, M, D);
+    CUDA_CHECK(cudaDeviceSynchronize());
+    CUDA_CHECK(cudaMemcpy(hYref.data(), dYref, M * sizeof(double), cudaMemcpyDeviceToHost));
+    std::vector<int> one_row = {0};
+    for (int kind = 0; kind < 3; ++kind) {
+      const char* lbl = (kind == 0) ? "Separate" : ((kind == 1) ? "Marlin-T" : "Capsule");
+      CUDA_CHECK(cudaMemset(dY, 0, M * sizeof(float)));
+      if (kind == 0) int4_gemv_separate_kernel<<<(M + 7) / 8, 256>>>(dW, dS, dX, dY, M, D);
+      else if (kind == 1) int4_gemv_marlin_tile_kernel<<<M / 8, 256>>>(dWm, dSm, dX, dY, M, D);
+      else int4_gemv_coupled_capsule_kernel<<<M / 8, 256>>>(dCps, dX, dY, M, D);
+      CUDA_CHECK(cudaDeviceSynchronize());
+      CUDA_CHECK(cudaMemcpy(hY.data(), dY, M * sizeof(float), cudaMemcpyDeviceToHost));
+      Sec6ErrMetrics em = eval_fp64_err_rows(hY.data(), hYref.data(), one_row, M);
+      entries.push_back({"exp3_int4_gemv", D, lbl, em.max_abs, em.max_rel, em.rmse, -1.0});
+    }
+    CUDA_CHECK(cudaFree(dW)); CUDA_CHECK(cudaFree(dS));
+    CUDA_CHECK(cudaFree(dWm)); CUDA_CHECK(cudaFree(dSm)); CUDA_CHECK(cudaFree(dCps));
+    CUDA_CHECK(cudaFree(dX)); CUDA_CHECK(cudaFree(dY)); CUDA_CHECK(cudaFree(dYref));
+  }
+
+  // 3 & 4. Exp 6A & Exp 6B FP16 Tensor-Core vs FP64 reference (sm_80+)
+  if (prop.major >= 8) {
+    const int maxN = 8192;
+    std::vector<__half> hA(static_cast<size_t>(maxN) * maxN), hB(static_cast<size_t>(maxN) * maxN);
+    for (size_t i = 0; i < hA.size(); ++i) {
+      hA[i] = __float2half(dist_u(rng));
+      hB[i] = __float2half(dist_u(rng));
+    }
+    __half *dA = nullptr, *dB = nullptr;
+    float* dC = nullptr;
+    double* dRef = nullptr;
+    int* dRows = nullptr;
+    CUDA_CHECK(cudaMalloc(&dA, hA.size() * sizeof(__half)));
+    CUDA_CHECK(cudaMalloc(&dB, hB.size() * sizeof(__half)));
+    CUDA_CHECK(cudaMalloc(&dC, static_cast<size_t>(maxN) * maxN * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&dRef, static_cast<size_t>(1024) * maxN * sizeof(double)));
+    CUDA_CHECK(cudaMalloc(&dRows, 1024 * sizeof(int)));
+    CUDA_CHECK(cudaMemcpy(dA, hA.data(), hA.size() * sizeof(__half), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(dB, hB.data(), hB.size() * sizeof(__half), cudaMemcpyHostToDevice));
+
+    const int sm_u = 3 * 2 * 128 * 64 * sizeof(__half);
+    const int sm_p = 3 * 2 * 128 * 72 * sizeof(__half);
+    CUDA_CHECK(cudaFuncSetAttribute(exp6a_tc_gemm_kernel<0>, cudaFuncAttributeMaxDynamicSharedMemorySize, sm_u));
+    CUDA_CHECK(cudaFuncSetAttribute(exp6a_tc_gemm_kernel<1>, cudaFuncAttributeMaxDynamicSharedMemorySize, sm_p));
+    CUDA_CHECK(cudaFuncSetAttribute(exp6a_tc_gemm_kernel<2>, cudaFuncAttributeMaxDynamicSharedMemorySize, sm_u));
+    CUDA_CHECK(cudaFuncSetAttribute(exp6a_tc_gemm_kernel<3>, cudaFuncAttributeMaxDynamicSharedMemorySize, sm_u));
+#if defined(CUDA_VERSION) && (CUDA_VERSION >= 12000)
+    const int sm_tma2 = 3 * 2 * 128 * 64 * sizeof(__half) + 2048;
+    if (prop.major >= 9) {
+      CUDA_CHECK(cudaFuncSetAttribute(exp6a_hopper_tma_wgmma_128x128_kernel<true>, cudaFuncAttributeMaxDynamicSharedMemorySize, sm_tma2));
+    }
+#endif
+
+    for (int N : std::vector<int>{256, 1024, 4096, 8192}) {
+      std::vector<int> row_ids;
+      if (N <= 1024) {
+        row_ids.resize(N);
+        std::iota(row_ids.begin(), row_ids.end(), 0);
+      } else {
+        for (int r = 0; r < 128; ++r) row_ids.push_back(r);
+        for (int s = 0; s < 64; ++s) row_ids.push_back((128 + s * 61) % N);
+      }
+      int num_rows = static_cast<int>(row_ids.size());
+      CUDA_CHECK(cudaMemcpy(dRows, row_ids.data(), num_rows * sizeof(int), cudaMemcpyHostToDevice));
+      exp6a_fp64_gemm_ref_rows_kernel<<<dim3((N + 15) / 16, (num_rows + 15) / 16), dim3(16, 16)>>>(dA, dB, dRows, dRef, num_rows, N, N);
+      CUDA_CHECK(cudaDeviceSynchronize());
+      std::vector<double> hRef(static_cast<size_t>(num_rows) * N);
+      std::vector<float> hC(static_cast<size_t>(N) * N), hPad;
+      CUDA_CHECK(cudaMemcpy(hRef.data(), dRef, hRef.size() * sizeof(double), cudaMemcpyDeviceToHost));
+
+      dim3 gr(N / 128, N / 128);
+      for (int lay = 0; lay < 4; ++lay) {
+        const char* lbl = (lay == 0) ? "Unpad" : ((lay == 1) ? "Pad72" : ((lay == 2) ? "Swiz128" : "Swz+Rot"));
+        int smc = (lay == 1) ? sm_p : sm_u;
+        CUDA_CHECK(cudaMemset(dC, 0, static_cast<size_t>(N) * N * sizeof(float)));
+        if (lay == 0) exp6a_tc_gemm_kernel<0><<<gr, 256, smc>>>(dA, dB, dC, N, N, N);
+        else if (lay == 1) exp6a_tc_gemm_kernel<1><<<gr, 256, smc>>>(dA, dB, dC, N, N, N);
+        else if (lay == 2) exp6a_tc_gemm_kernel<2><<<gr, 256, smc>>>(dA, dB, dC, N, N, N);
+        else exp6a_tc_gemm_kernel<3><<<gr, 256, smc>>>(dA, dB, dC, N, N, N);
+        CUDA_CHECK(cudaDeviceSynchronize());
+        CUDA_CHECK(cudaMemcpy(hC.data(), dC, hC.size() * sizeof(float), cudaMemcpyDeviceToHost));
+        if (lay == 1) hPad = hC;
+        double pad_swz_d = -1.0;
+        if (lay == 2 && !hPad.empty()) {
+          pad_swz_d = 0.0;
+          for (size_t i = 0; i < hC.size(); ++i) pad_swz_d = std::max(pad_swz_d, std::abs(static_cast<double>(hPad[i] - hC[i])));
+        }
+        Sec6ErrMetrics em = eval_fp64_err_rows(hC.data(), hRef.data(), row_ids, N);
+        entries.push_back({"exp6a_tc_gemm", N, lbl, em.max_abs, em.max_rel, em.rmse, pad_swz_d});
+      }
+      {
+        float alpha = 1.0f, beta = 0.0f;
+        CUBLAS_CHECK(cublasGemmEx(cublas_h, CUBLAS_OP_T, CUBLAS_OP_N, N, N, N, &alpha,
+                                  dB, CUDA_R_16F, N, dA, CUDA_R_16F, N, &beta,
+                                  dC, CUDA_R_32F, N, CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT_TENSOR_OP));
+        CUDA_CHECK(cudaDeviceSynchronize());
+        CUDA_CHECK(cudaMemcpy(hC.data(), dC, hC.size() * sizeof(float), cudaMemcpyDeviceToHost));
+        Sec6ErrMetrics em = eval_fp64_err_rows(hC.data(), hRef.data(), row_ids, N);
+        entries.push_back({"exp6a_tc_gemm", N, "cuBLAS", em.max_abs, em.max_rel, em.rmse, -1.0});
+      }
+#if defined(CUDA_VERSION) && (CUDA_VERSION >= 12000)
+      if (prop.major >= 9) {
+        CUtensorMap ta{}, tb{}, ta2{}, tb2{};
+        uint64_t gd[2] = {static_cast<uint64_t>(N), static_cast<uint64_t>(N)};
+        uint64_t gs[1] = {static_cast<uint64_t>(N) * sizeof(__half)};
+        uint32_t bx[2] = {64u, 64u}, bx2[2] = {64u, 128u}, es[2] = {1u, 1u};
+        CU_CHECK(cuTensorMapEncodeTiled(&ta, CU_TENSOR_MAP_DATA_TYPE_FLOAT16, 2, dA, gd, gs, bx, es, CU_TENSOR_MAP_INTERLEAVE_NONE, CU_TENSOR_MAP_SWIZZLE_128B, CU_TENSOR_MAP_L2_PROMOTION_NONE, CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE));
+        CU_CHECK(cuTensorMapEncodeTiled(&tb, CU_TENSOR_MAP_DATA_TYPE_FLOAT16, 2, dB, gd, gs, bx, es, CU_TENSOR_MAP_INTERLEAVE_NONE, CU_TENSOR_MAP_SWIZZLE_128B, CU_TENSOR_MAP_L2_PROMOTION_NONE, CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE));
+        CU_CHECK(cuTensorMapEncodeTiled(&ta2, CU_TENSOR_MAP_DATA_TYPE_FLOAT16, 2, dA, gd, gs, bx2, es, CU_TENSOR_MAP_INTERLEAVE_NONE, CU_TENSOR_MAP_SWIZZLE_128B, CU_TENSOR_MAP_L2_PROMOTION_NONE, CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE));
+        CU_CHECK(cuTensorMapEncodeTiled(&tb2, CU_TENSOR_MAP_DATA_TYPE_FLOAT16, 2, dB, gd, gs, bx2, es, CU_TENSOR_MAP_INTERLEAVE_NONE, CU_TENSOR_MAP_SWIZZLE_128B, CU_TENSOR_MAP_L2_PROMOTION_NONE, CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE));
+        CUDA_CHECK(cudaMemset(dC, 0, static_cast<size_t>(N) * N * sizeof(float)));
+        exp6a_hopper_tma_wgmma_gemm_kernel<<<dim3(N / 64, N / 64), 128>>>(ta, tb, dC, N, N, N);
+        CUDA_CHECK(cudaDeviceSynchronize());
+        CUDA_CHECK(cudaMemcpy(hC.data(), dC, hC.size() * sizeof(float), cudaMemcpyDeviceToHost));
+        Sec6ErrMetrics em1 = eval_fp64_err_rows(hC.data(), hRef.data(), row_ids, N);
+        entries.push_back({"exp6a_tc_gemm", N, "TMA_1WG_128B", em1.max_abs, em1.max_rel, em1.rmse, -1.0});
+        CUDA_CHECK(cudaMemset(dC, 0, static_cast<size_t>(N) * N * sizeof(float)));
+        exp6a_hopper_tma_wgmma_128x128_kernel<true><<<gr, 256, sm_tma2>>>(ta2, tb2, dC, N, N, N);
+        CUDA_CHECK(cudaDeviceSynchronize());
+        CUDA_CHECK(cudaMemcpy(hC.data(), dC, hC.size() * sizeof(float), cudaMemcpyDeviceToHost));
+        Sec6ErrMetrics em2 = eval_fp64_err_rows(hC.data(), hRef.data(), row_ids, N);
+        entries.push_back({"exp6a_tc_gemm", N, "TMA_2WG_128B", em2.max_abs, em2.max_rel, em2.rmse, -1.0});
+      }
+#endif
+    }
+    CUDA_CHECK(cudaFree(dA)); CUDA_CHECK(cudaFree(dB)); CUDA_CHECK(cudaFree(dC));
+    CUDA_CHECK(cudaFree(dRef)); CUDA_CHECK(cudaFree(dRows));
+
+    // 4. Exp 6B FP16 Tensor-Core FlashAttention (BH=4, D=64, L in {1024, 2048, 4096}) on Uniform[-1,1] vs FP64 softmax
+    const int BHp = 4, Dp = 64, maxLp = 4096;
+    size_t fa_n = static_cast<size_t>(BHp) * maxLp * Dp;
+    std::vector<__half> hQ(fa_n), hK(fa_n), hV(fa_n);
+    for (size_t i = 0; i < fa_n; ++i) {
+      hQ[i] = __float2half(dist_u(rng));
+      hK[i] = __float2half(dist_u(rng));
+      hV[i] = __float2half(dist_u(rng));
+    }
+    __half *dQ = nullptr, *dK = nullptr, *dV = nullptr;
+    float* dO = nullptr;
+    double* dOref = nullptr;
+    CUDA_CHECK(cudaMalloc(&dQ, fa_n * sizeof(__half)));
+    CUDA_CHECK(cudaMalloc(&dK, fa_n * sizeof(__half)));
+    CUDA_CHECK(cudaMalloc(&dV, fa_n * sizeof(__half)));
+    CUDA_CHECK(cudaMalloc(&dO, fa_n * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&dOref, fa_n * sizeof(double)));
+    CUDA_CHECK(cudaMemcpy(dQ, hQ.data(), fa_n * sizeof(__half), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(dK, hK.data(), fa_n * sizeof(__half), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(dV, hV.data(), fa_n * sizeof(__half), cudaMemcpyHostToDevice));
+
+    const int sm_fau = 7 * 64 * 64 * sizeof(__half);
+    const int sm_fap = 7 * 64 * 72 * sizeof(__half);
+    CUDA_CHECK(cudaFuncSetAttribute(exp6b_tc_flash_attn_kernel<0>, cudaFuncAttributeMaxDynamicSharedMemorySize, sm_fau));
+    CUDA_CHECK(cudaFuncSetAttribute(exp6b_tc_flash_attn_kernel<1>, cudaFuncAttributeMaxDynamicSharedMemorySize, sm_fap));
+    CUDA_CHECK(cudaFuncSetAttribute(exp6b_tc_flash_attn_kernel<2>, cudaFuncAttributeMaxDynamicSharedMemorySize, sm_fau));
+    CUDA_CHECK(cudaFuncSetAttribute(exp6b_tc_flash_attn_kernel<3>, cudaFuncAttributeMaxDynamicSharedMemorySize, sm_fau));
+
+    for (int L : std::vector<int>{1024, 2048, 4096}) {
+      size_t cur_n = static_cast<size_t>(BHp) * L * Dp;
+      exp6b_fp64_flash_attn_ref_kernel<<<dim3(L / 64, BHp), 64>>>(dQ, dK, dV, dOref, L);
+      CUDA_CHECK(cudaDeviceSynchronize());
+      std::vector<double> hRef(cur_n);
+      std::vector<float> hGot(cur_n), hPad;
+      CUDA_CHECK(cudaMemcpy(hRef.data(), dOref, cur_n * sizeof(double), cudaMemcpyDeviceToHost));
+      std::vector<int> all_fa(1);
+      all_fa[0] = 0;
+      dim3 gf(L / 64, BHp);
+      for (int lay = 0; lay < 4; ++lay) {
+        const char* lbl = (lay == 0) ? "Unpad" : ((lay == 1) ? "Pad72" : ((lay == 2) ? "Swiz128" : "Swz+Rot"));
+        int smc = (lay == 1) ? sm_fap : sm_fau;
+        CUDA_CHECK(cudaMemset(dO, 0, cur_n * sizeof(float)));
+        if (lay == 0) exp6b_tc_flash_attn_kernel<0><<<gf, 128, smc>>>(dQ, dK, dV, dO, L);
+        else if (lay == 1) exp6b_tc_flash_attn_kernel<1><<<gf, 128, smc>>>(dQ, dK, dV, dO, L);
+        else if (lay == 2) exp6b_tc_flash_attn_kernel<2><<<gf, 128, smc>>>(dQ, dK, dV, dO, L);
+        else exp6b_tc_flash_attn_kernel<3><<<gf, 128, smc>>>(dQ, dK, dV, dO, L);
+        CUDA_CHECK(cudaDeviceSynchronize());
+        CUDA_CHECK(cudaMemcpy(hGot.data(), dO, cur_n * sizeof(float), cudaMemcpyDeviceToHost));
+        if (lay == 1) hPad = hGot;
+        double pad_swz_d = -1.0;
+        if (lay == 2 && !hPad.empty()) {
+          pad_swz_d = 0.0;
+          for (size_t i = 0; i < cur_n; ++i) pad_swz_d = std::max(pad_swz_d, std::abs(static_cast<double>(hPad[i] - hGot[i])));
+        }
+        Sec6ErrMetrics em = eval_fp64_err_rows(hGot.data(), hRef.data(), all_fa, static_cast<int>(cur_n));
+        entries.push_back({"exp6b_tc_flash_attn", L, lbl, em.max_abs, em.max_rel, em.rmse, pad_swz_d});
+      }
+    }
+    CUDA_CHECK(cudaFree(dQ)); CUDA_CHECK(cudaFree(dK)); CUDA_CHECK(cudaFree(dV));
+    CUDA_CHECK(cudaFree(dO)); CUDA_CHECK(cudaFree(dOref));
+  }
+
+  CUBLAS_CHECK(cublasDestroy(cublas_h));
+  std::ofstream ofs(out_path);
+  ofs << "{\n"
+      << "  \"device\": \"" << json_escape(prop.name) << "\",\n"
+      << "  \"sm_arch\": \"sm_" << prop.major << prop.minor << "\",\n"
+      << "  \"seed\": 20261118,\n"
+      << "  \"input_distribution\": \"Uniform[-1.0, 1.0] (EXP3 scales Uniform[0.05, 1.0], nibbles Uniform{0..15})\",\n"
+      << "  \"reference\": \"IEEE FP64 (double)\",\n"
+      << "  \"checks\": [\n";
+  ofs << std::scientific << std::setprecision(6);
+  for (size_t i = 0; i < entries.size(); ++i) {
+    const auto& e = entries[i];
+    ofs << "    {\"group\": \"" << e.group << "\", \"size\": " << e.size_dim
+        << ", \"variant\": \"" << e.variant << "\", \"max_abs_err\": " << e.max_abs
+        << ", \"max_rel_inf_norm\": " << e.max_rel << ", \"rmse\": " << e.rmse;
+    if (e.extra_diff >= 0.0) {
+      ofs << ", \"pad72_vs_swiz128_max_diff\": " << e.extra_diff;
+    }
+    ofs << "}" << (i + 1 < entries.size() ? "," : "") << "\n";
+  }
+  ofs << "  ]\n}\n";
+  ofs.close();
+  std::printf("[sec6_probe] Wrote %zu FP64 reference validation entries to %s\n", entries.size(), out_path.c_str());
+  return 0;
+}
+#endif
+
 int main(int argc, char** argv) {
   std::string out_path = "sim/silicon_results.json";
   bool ncu_probe = false;
+  bool ncu_sec4 = false;
+  bool sec4_probe = false;
+  bool ncu_sec5 = false;
+  bool sec5_probe = false;
+  bool sec6_probe = false;
   bool probe_tma_offset = false;
   for (int i = 1; i < argc; ++i) {
     if (std::string(argv[i]) == "--out" && i + 1 < argc) {
       out_path = argv[++i];
     } else if (std::string(argv[i]) == "--ncu-probe") {
       ncu_probe = true;
+    } else if (std::string(argv[i]) == "--ncu-sec4") {
+      ncu_sec4 = true;
+    } else if (std::string(argv[i]) == "--sec4-probe") {
+      sec4_probe = true;
+    } else if (std::string(argv[i]) == "--ncu-sec5") {
+      ncu_sec5 = true;
+    } else if (std::string(argv[i]) == "--sec5-probe") {
+      sec5_probe = true;
+    } else if (std::string(argv[i]) == "--sec6-probe") {
+      sec6_probe = true;
     } else if (std::string(argv[i]) == "--probe-tma-offset") {
       probe_tma_offset = true;
     }
@@ -3844,6 +5176,14 @@ int main(int argc, char** argv) {
   if (probe_tma_offset) {
     return run_tma_offset_probe();
   }
+  if (sec5_probe || ncu_sec5) {
+    return run_sec5_tma_probe(out_path, ncu_sec5);
+  }
+#if defined(__CUDACC__)
+  if (sec6_probe) {
+    return run_sec6_fp64_probe(out_path);
+  }
+#endif
 
   cudaDeviceProp prop{};
   CUDA_CHECK(cudaGetDeviceProperties(&prop, 0));
@@ -3852,6 +5192,25 @@ int main(int argc, char** argv) {
   cudaDeviceGetAttribute(&mem_clock_khz, cudaDevAttrMemoryClockRate, 0);
   cudaDeviceGetAttribute(&sm_clock_khz, cudaDevAttrClockRate, 0);
   double theo_bw_gbs = 2.0 * static_cast<double>(mem_clock_khz) * (prop.memoryBusWidth / 8.0) / 1.0e6;
+
+  if (ncu_sec4) {
+    unsigned long long* d_cyc_p = nullptr;
+    float* d_sink_p = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_cyc_p, 2 * sizeof(unsigned long long)));
+    CUDA_CHECK(cudaMalloc(&d_sink_p, 1024 * sizeof(float)));
+    exp1a_smem_cycles_kernel<8><<<1, 32>>>(d_cyc_p, d_sink_p, 4);
+    exp1a_smem_cycles_kernel<9><<<1, 32>>>(d_cyc_p, d_sink_p, 4);
+    exp1a_smem_cycles_kernel<3><<<1, 32>>>(d_cyc_p, d_sink_p, 4);
+    exp1a_smem_cycles_kernel<7><<<1, 32>>>(d_cyc_p, d_sink_p, 4);
+    exp1d_models_afrag_kernel<8><<<1, 32>>>(d_cyc_p, d_sink_p, 4);
+    exp1d_models_afrag_kernel<9><<<1, 32>>>(d_cyc_p, d_sink_p, 4);
+    exp1d_models_afrag_kernel<3><<<1, 32>>>(d_cyc_p, d_sink_p, 4);
+    exp1d_models_afrag_kernel<7><<<1, 32>>>(d_cyc_p, d_sink_p, 4);
+    CUDA_CHECK(cudaDeviceSynchronize());
+    CUDA_CHECK(cudaFree(d_cyc_p));
+    CUDA_CHECK(cudaFree(d_sink_p));
+    return 0;
+  }
 
   if (ncu_probe) {
     unsigned long long* d_cyc_p = nullptr;
@@ -4099,6 +5458,368 @@ int main(int argc, char** argv) {
     }
     CUDA_CHECK(cudaDeviceSynchronize());
     CUDA_CHECK(cudaFree(d_wA)); CUDA_CHECK(cudaFree(d_wB)); CUDA_CHECK(cudaFree(d_wC));
+  }
+
+  if (sec4_probe) {
+    unsigned long long* d_cyc_s = nullptr;
+    float* d_sink_s = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_cyc_s, 2 * sizeof(unsigned long long)));
+    CUDA_CHECK(cudaMalloc(&d_sink_s, 1024 * sizeof(float)));
+    CUDA_CHECK(cudaMemset(d_sink_s, 0, 1024 * sizeof(float)));
+
+    struct Sec4Row {
+      int scheme;
+      std::string label;
+      int nnz;
+      double stage_cycles;
+      double frag_cycles;
+      double frag_models_cycles;
+      double gemm_2048_ms;
+      double gemm_2048_std_ms;
+      double gemm_2048_tflops;
+      double gemm_4096_ms;
+      double gemm_4096_std_ms;
+      double gemm_4096_tflops;
+    };
+    std::vector<Sec4Row> sec4_rows = {
+        {0, "Unpadded (ld=128)", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+        {2, "Aligned Pad (ld=132)", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+        {5, "CuTe Swizzle<3,2,3>", 3, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+        {6, "CuTe Swizzle<3,2,7>", 3, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+        {8, "Composed CuTe <3,2,3>o<3,2,7>", 6, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+        {3, "Min-nnz GF(2) (nnz=4)", 4, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+        {9, "Median GF(2) (nnz=7)", 7, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+        {7, "Dense GF(2) (nnz=10)", 10, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    };
+
+    auto launch_1a_s = [&](int sc, int reps) {
+      if (sc == 0) exp1a_smem_cycles_kernel<0><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+      else if (sc == 2) exp1a_smem_cycles_kernel<2><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+      else if (sc == 5) exp1a_smem_cycles_kernel<5><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+      else if (sc == 6) exp1a_smem_cycles_kernel<6><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+      else if (sc == 8) exp1a_smem_cycles_kernel<8><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+      else if (sc == 3) exp1a_smem_cycles_kernel<3><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+      else if (sc == 9) exp1a_smem_cycles_kernel<9><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+      else exp1a_smem_cycles_kernel<7><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+    };
+    auto launch_1d_s = [&](int sc, int reps) {
+      if (sc == 0) exp1d_models_afrag_kernel<0><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+      else if (sc == 2) exp1d_models_afrag_kernel<2><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+      else if (sc == 5) exp1d_models_afrag_kernel<5><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+      else if (sc == 6) exp1d_models_afrag_kernel<6><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+      else if (sc == 8) exp1d_models_afrag_kernel<8><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+      else if (sc == 3) exp1d_models_afrag_kernel<3><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+      else if (sc == 9) exp1d_models_afrag_kernel<9><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+      else exp1d_models_afrag_kernel<7><<<1, 32>>>(d_cyc_s, d_sink_s, reps);
+    };
+    auto launch_gemm_s = [&](int sc, dim3 gr, const float* A, const float* B, float* C, int N, int kt) {
+      if (sc == 0) fp32_gemm_128x128_kernel<0, false><<<gr, 256>>>(A, B, C, N, kt);
+      else if (sc == 2) fp32_gemm_128x128_kernel<2, false><<<gr, 256>>>(A, B, C, N, kt);
+      else if (sc == 5) fp32_gemm_128x128_kernel<5, false><<<gr, 256>>>(A, B, C, N, kt);
+      else if (sc == 6) fp32_gemm_128x128_kernel<6, false><<<gr, 256>>>(A, B, C, N, kt);
+      else if (sc == 8) fp32_gemm_128x128_kernel<8, false><<<gr, 256>>>(A, B, C, N, kt);
+      else if (sc == 3) fp32_gemm_128x128_kernel<3, false><<<gr, 256>>>(A, B, C, N, kt);
+      else if (sc == 9) fp32_gemm_128x128_kernel<9, false><<<gr, 256>>>(A, B, C, N, kt);
+      else fp32_gemm_128x128_kernel<7, false><<<gr, 256>>>(A, B, C, N, kt);
+    };
+
+    const int reps_s = 64;
+    for (auto& row : sec4_rows) {
+      std::vector<double> st_v, fr_v, fs_v;
+      for (int r = 0; r < 15; ++r) {
+        launch_1a_s(row.scheme, reps_s);
+        CUDA_CHECK(cudaDeviceSynchronize());
+        unsigned long long h_cyc[2]{};
+        CUDA_CHECK(cudaMemcpy(h_cyc, d_cyc_s, sizeof(h_cyc), cudaMemcpyDeviceToHost));
+        st_v.push_back(static_cast<double>(h_cyc[0]) / (reps_s * 16.0));
+        fr_v.push_back(static_cast<double>(h_cyc[1]) / (reps_s * 32.0));
+
+        launch_1d_s(row.scheme, reps_s);
+        CUDA_CHECK(cudaDeviceSynchronize());
+        CUDA_CHECK(cudaMemcpy(h_cyc, d_cyc_s, sizeof(h_cyc), cudaMemcpyDeviceToHost));
+        fs_v.push_back(static_cast<double>(h_cyc[0]) / (reps_s * 32.0));
+      }
+      row.stage_cycles = median_of(st_v);
+      row.frag_cycles = median_of(fr_v);
+      row.frag_models_cycles = median_of(fs_v);
+    }
+
+    // Correctness parity check at Nchk = 256 across all sec4 variants
+    {
+      const int Nchk = 256;
+      std::vector<float> h_A(Nchk * Nchk), h_B(Nchk * Nchk), h_Cref(Nchk * Nchk), h_C(Nchk * Nchk);
+      for (int i = 0; i < Nchk * Nchk; ++i) {
+        h_A[i] = 0.01f * ((i % 23) - 11);
+        h_B[i] = 0.01f * (((i * 7) % 19) - 9);
+      }
+      float *d_Ac = nullptr, *d_Bc = nullptr, *d_Cc = nullptr, *d_Crc = nullptr;
+      CUDA_CHECK(cudaMalloc(&d_Ac, Nchk * Nchk * sizeof(float)));
+      CUDA_CHECK(cudaMalloc(&d_Bc, Nchk * Nchk * sizeof(float)));
+      CUDA_CHECK(cudaMalloc(&d_Cc, Nchk * Nchk * sizeof(float)));
+      CUDA_CHECK(cudaMalloc(&d_Crc, Nchk * Nchk * sizeof(float)));
+      CUDA_CHECK(cudaMemcpy(d_Ac, h_A.data(), Nchk * Nchk * sizeof(float), cudaMemcpyHostToDevice));
+      CUDA_CHECK(cudaMemcpy(d_Bc, h_B.data(), Nchk * Nchk * sizeof(float), cudaMemcpyHostToDevice));
+      dim3 gr_ref((Nchk + 15) / 16, (Nchk + 15) / 16);
+      fp32_gemm_ref_kernel<<<gr_ref, dim3(16, 16)>>>(d_Ac, d_Bc, d_Crc, Nchk);
+      CUDA_CHECK(cudaMemcpy(h_Cref.data(), d_Crc, Nchk * Nchk * sizeof(float), cudaMemcpyDeviceToHost));
+      dim3 gr_chk((Nchk + 127) / 128, (Nchk + 127) / 128);
+      int kt_chk = (Nchk + 31) / 32;
+      for (const auto& row : sec4_rows) {
+        CUDA_CHECK(cudaMemset(d_Cc, 0, Nchk * Nchk * sizeof(float)));
+        launch_gemm_s(row.scheme, gr_chk, d_Ac, d_Bc, d_Cc, Nchk, kt_chk);
+        CUDA_CHECK(cudaMemcpy(h_C.data(), d_Cc, Nchk * Nchk * sizeof(float), cudaMemcpyDeviceToHost));
+        double max_err = 0.0;
+        for (int i = 0; i < Nchk * Nchk; ++i) {
+          max_err = std::max(max_err, std::abs(static_cast<double>(h_C[i] - h_Cref[i])));
+        }
+        if (max_err > 1e-3) {
+          std::fprintf(stderr, "sec4_probe GEMM parity failed for scheme %d (%s): max_err=%g\n",
+                       row.scheme, row.label.c_str(), max_err);
+          std::exit(1);
+        }
+      }
+      CUDA_CHECK(cudaFree(d_Ac)); CUDA_CHECK(cudaFree(d_Bc));
+      CUDA_CHECK(cudaFree(d_Cc)); CUDA_CHECK(cudaFree(d_Crc));
+    }
+
+    // N = 2048 and N = 4096 FP32 GEMM across Sec 4 schemes
+    {
+      const int maxN_s = 4096;
+      float *d_As = nullptr, *d_Bs = nullptr, *d_Cs = nullptr;
+      CUDA_CHECK(cudaMalloc(&d_As, static_cast<size_t>(maxN_s) * maxN_s * sizeof(float)));
+      CUDA_CHECK(cudaMalloc(&d_Bs, static_cast<size_t>(maxN_s) * maxN_s * sizeof(float)));
+      CUDA_CHECK(cudaMalloc(&d_Cs, static_cast<size_t>(maxN_s) * maxN_s * sizeof(float)));
+      fill_device_pattern(d_As, static_cast<size_t>(maxN_s) * maxN_s, 0.01f);
+      fill_device_pattern(d_Bs, static_cast<size_t>(maxN_s) * maxN_s, 0.01f);
+      for (auto& row : sec4_rows) {
+        {
+          const int N = 2048;
+          dim3 gr((N + 127) / 128, (N + 127) / 128);
+          int kt = (N + 31) / 32;
+          double flops = 2.0 * N * N * N;
+          TimingStats ts = measure_stats([&]() {
+            launch_gemm_s(row.scheme, gr, d_As, d_Bs, d_Cs, N, kt);
+          }, 3, 20);
+          row.gemm_2048_ms = ts.median_ms;
+          row.gemm_2048_std_ms = ts.std_ms;
+          row.gemm_2048_tflops = (flops / (ts.median_ms * 1.0e-3)) / 1.0e12;
+        }
+        {
+          const int N = 4096;
+          dim3 gr((N + 127) / 128, (N + 127) / 128);
+          int kt = (N + 31) / 32;
+          double flops = 2.0 * N * N * N;
+          TimingStats ts = measure_stats([&]() {
+            launch_gemm_s(row.scheme, gr, d_As, d_Bs, d_Cs, N, kt);
+          }, 2, 10);
+          row.gemm_4096_ms = ts.median_ms;
+          row.gemm_4096_std_ms = ts.std_ms;
+          row.gemm_4096_tflops = (flops / (ts.median_ms * 1.0e-3)) / 1.0e12;
+        }
+      }
+      CUDA_CHECK(cudaFree(d_As)); CUDA_CHECK(cudaFree(d_Bs)); CUDA_CHECK(cudaFree(d_Cs));
+    }
+
+    // Exp 7b: Unit-dilation strided 1D convolution (stride=2, dil=1, R=7, B=64, H_o=64, C=512, N=2048)
+    // H = [2, 1] -> Lambda = [1], Q = [2, 1], H_phys = Q_comp = 133 (133/133 active rows, zero pack needed)
+    struct Sec4Exp7bRow {
+      std::string scheme;
+      double warm_ms;
+      double warm_std_ms;
+      double warm_tflops;
+      double cold_ms;
+      double cold_std_ms;
+      double cold_tflops;
+      double pack_ms;
+      size_t buffer_bytes;
+      double max_rel_err;
+    };
+    std::vector<Sec4Exp7bRow> exp7b_rows;
+    const int b7_B = 64, b7_Ho = 64, b7_R = 7, b7_C = 512, b7_N = 2048;
+    const int b7_Hp = 2 * (b7_Ho - 1) + 1 * (b7_R - 1) + 1;  // 133
+    const int b7_M = b7_B * b7_Ho;                            // 4096
+    const int b7_K = b7_R * b7_C;                             // 3584
+    const double b7_flops = 2.0 * static_cast<double>(b7_M) * b7_N * b7_K;
+    {
+      cublasHandle_t cb7b;
+      CUBLAS_CHECK(cublasCreate(&cb7b));
+      CUBLAS_CHECK(cublasSetMathMode(cb7b, CUBLAS_PEDANTIC_MATH));
+
+      size_t bytes_phys = static_cast<size_t>(b7_B) * b7_Hp * b7_C * sizeof(float);
+      size_t bytes_im2  = static_cast<size_t>(b7_M) * b7_K * sizeof(float);
+      size_t bytes_w    = static_cast<size_t>(b7_K) * b7_N * sizeof(float);
+      size_t bytes_y    = static_cast<size_t>(b7_M) * b7_N * sizeof(float);
+
+      float *d_Xp = nullptr, *d_Xi = nullptr, *d_W = nullptr, *d_Y = nullptr, *d_Yref = nullptr;
+      CUDA_CHECK(cudaMalloc(&d_Xp, bytes_phys));
+      CUDA_CHECK(cudaMalloc(&d_Xi, bytes_im2));
+      CUDA_CHECK(cudaMalloc(&d_W, bytes_w));
+      CUDA_CHECK(cudaMalloc(&d_Y, bytes_y));
+      CUDA_CHECK(cudaMalloc(&d_Yref, bytes_y));
+      fill_device_pattern(d_Xp, static_cast<size_t>(b7_B) * b7_Hp * b7_C, 0.01f);
+      fill_device_pattern(d_W, static_cast<size_t>(b7_K) * b7_N, 0.01f);
+
+      float4* d_flush = nullptr;
+      size_t flush_vecs = (96ULL * 1024ULL * 1024ULL) / sizeof(float4);
+      CUDA_CHECK(cudaMalloc(&d_flush, flush_vecs * sizeof(float4)));
+      fill_device_pattern(reinterpret_cast<float*>(d_flush), flush_vecs * 4ULL, 0.001f);
+
+      auto measure_cold_7b = [&](auto&& fn, int rep) -> TimingStats {
+        std::vector<double> ts;
+        for (int it = 0; it < rep; ++it) {
+          l2_flush_kernel<<<prop.multiProcessorCount * 2, 256>>>(d_flush, flush_vecs, d_sink_s);
+          CUDA_CHECK(cudaDeviceSynchronize());
+          CUDA_CHECK(cudaEventRecord(ev_start));
+          fn();
+          CUDA_CHECK(cudaEventRecord(ev_stop));
+          CUDA_CHECK(cudaEventSynchronize(ev_stop));
+          float ms = 0.f;
+          CUDA_CHECK(cudaEventElapsedTime(&ms, ev_start, ev_stop));
+          ts.push_back(static_cast<double>(ms));
+        }
+        return stats_of(ts);
+      };
+
+      exp7_im2col_pack_param_kernel<2, 1><<<prop.multiProcessorCount * 2, 256>>>(
+          d_Xp, d_Xi, b7_B, b7_Hp, b7_Ho, b7_R, b7_C);
+      float al = 1.0f, be = 0.0f;
+      CUBLAS_CHECK(cublasGemmEx(
+          cb7b, CUBLAS_OP_N, CUBLAS_OP_N, b7_N, b7_M, b7_K, &al,
+          d_W, CUDA_R_32F, b7_N, d_Xi, CUDA_R_32F, b7_K, &be,
+          d_Yref, CUDA_R_32F, b7_N, CUBLAS_COMPUTE_32F_PEDANTIC, CUBLAS_GEMM_DEFAULT));
+      CUDA_CHECK(cudaDeviceSynchronize());
+      std::vector<float> hy_ref(static_cast<size_t>(b7_M) * b7_N), hy_got(static_cast<size_t>(b7_M) * b7_N);
+      CUDA_CHECK(cudaMemcpy(hy_ref.data(), d_Yref, bytes_y, cudaMemcpyDeviceToHost));
+      double ref_norm = 0.0;
+      for (float v : hy_ref) ref_norm = std::max(ref_norm, std::abs(static_cast<double>(v)));
+
+      auto verify_7b = [&](const char* lbl) -> double {
+        CUDA_CHECK(cudaDeviceSynchronize());
+        CUDA_CHECK(cudaMemcpy(hy_got.data(), d_Y, bytes_y, cudaMemcpyDeviceToHost));
+        double max_d = 0.0;
+        for (size_t i = 0; i < hy_ref.size(); ++i) {
+          max_d = std::max(max_d, std::abs(static_cast<double>(hy_got[i] - hy_ref[i])));
+        }
+        double rel = max_d / std::max(1e-6, ref_norm);
+        if (rel > 5e-4) {
+          std::fprintf(stderr, "Exp7b %s parity failed: rel=%g\n", lbl, rel);
+          std::exit(1);
+        }
+        return rel;
+      };
+
+      dim3 gr7b(b7_N / 128, b7_M / 128);
+      auto run_7b_case = [&](const char* lbl, size_t buf_b, double pk_ms, auto&& fn) {
+        CUDA_CHECK(cudaMemset(d_Y, 0, bytes_y));
+        fn();
+        double rel = verify_7b(lbl);
+        TimingStats sw = measure_stats(fn, 3, 20);
+        TimingStats sc = measure_cold_7b(fn, 15);
+        exp7b_rows.push_back({
+            lbl,
+            sw.median_ms, sw.std_ms, (b7_flops / (sw.median_ms * 1.0e-3)) / 1.0e12,
+            sc.median_ms, sc.std_ms, (b7_flops / (sc.median_ms * 1.0e-3)) / 1.0e12,
+            pk_ms, buf_b, rel,
+        });
+      };
+
+      TimingStats st_pk_im2 = measure_stats([&]() {
+        exp7_im2col_pack_param_kernel<2, 1><<<prop.multiProcessorCount * 2, 256>>>(
+            d_Xp, d_Xi, b7_B, b7_Hp, b7_Ho, b7_R, b7_C);
+      }, 3, 20);
+
+      run_7b_case("direct_unswizzled", bytes_phys, 0.0, [&]() {
+        exp7_conv_gemm_param_kernel<false, 2, 1><<<gr7b, 256>>>(
+            d_Xp, d_W, d_Y, b7_Ho, b7_Hp, b7_R, b7_C, b7_N, b7_M);
+      });
+      run_7b_case("hnf_direct_gf2", bytes_phys, 0.0, [&]() {
+        exp7_conv_gemm_param_kernel<true, 2, 1><<<gr7b, 256>>>(
+            d_Xp, d_W, d_Y, b7_Ho, b7_Hp, b7_R, b7_C, b7_N, b7_M);
+      });
+      run_7b_case("im2col_gf2", bytes_im2, st_pk_im2.median_ms, [&]() {
+        exp7_im2col_pack_param_kernel<2, 1><<<prop.multiProcessorCount * 2, 256>>>(
+            d_Xp, d_Xi, b7_B, b7_Hp, b7_Ho, b7_R, b7_C);
+        exp7_im2col_gemm_swz_kernel<<<gr7b, 256>>>(d_Xi, d_W, d_Y, b7_M, b7_K, b7_N);
+      });
+      run_7b_case("im2col_cublas", bytes_im2, st_pk_im2.median_ms, [&]() {
+        exp7_im2col_pack_param_kernel<2, 1><<<prop.multiProcessorCount * 2, 256>>>(
+            d_Xp, d_Xi, b7_B, b7_Hp, b7_Ho, b7_R, b7_C);
+        CUBLAS_CHECK(cublasGemmEx(
+            cb7b, CUBLAS_OP_N, CUBLAS_OP_N, b7_N, b7_M, b7_K, &al,
+            d_W, CUDA_R_32F, b7_N, d_Xi, CUDA_R_32F, b7_K, &be,
+            d_Y, CUDA_R_32F, b7_N, CUBLAS_COMPUTE_32F_PEDANTIC, CUBLAS_GEMM_DEFAULT));
+      });
+
+      CUDA_CHECK(cudaFree(d_flush));
+      CUDA_CHECK(cudaFree(d_Xp)); CUDA_CHECK(cudaFree(d_Xi));
+      CUDA_CHECK(cudaFree(d_W)); CUDA_CHECK(cudaFree(d_Y)); CUDA_CHECK(cudaFree(d_Yref));
+      CUBLAS_CHECK(cublasDestroy(cb7b));
+    }
+
+    std::printf("\n--- Sec4 Probe: Exp 1A/1D & N=2048/4096 GEMM ---\n");
+    for (const auto& r : sec4_rows) {
+      std::printf("| %-30s | nnz=%2d | st=%.2f fr=%.2f fs=%.2f | 2048: %.3f ms (%.2f TF) | 4096: %.3f ms (%.2f TF) |\n",
+                  r.label.c_str(), r.nnz, r.stage_cycles, r.frag_cycles, r.frag_models_cycles,
+                  r.gemm_2048_ms, r.gemm_2048_tflops, r.gemm_4096_ms, r.gemm_4096_tflops);
+    }
+    std::printf("\n--- Sec4 Probe: Exp 7b Unit-Dilation Conv (stride=2, dil=1, R=7, H_phys=Q=133) ---\n");
+    for (const auto& r : exp7b_rows) {
+      std::printf("| %-18s | Warm %5.3f (%5.2f TF) | Cold %5.3f (%5.2f TF) | Pack %.3f | %.2f MiB |\n",
+                  r.scheme.c_str(), r.warm_ms, r.warm_tflops, r.cold_ms, r.cold_tflops,
+                  r.pack_ms, static_cast<double>(r.buffer_bytes) / (1024.0 * 1024.0));
+    }
+
+    std::ofstream ofs(out_path);
+    if (!ofs.is_open()) {
+      std::fprintf(stderr, "Warning: could not open output JSON path '%s'\n", out_path.c_str());
+      return 1;
+    }
+    ofs << std::fixed << std::setprecision(4);
+    ofs << "{\n";
+    ofs << "  \"device\": {\"name\": \"" << json_escape(prop.name)
+        << "\", \"sm_arch\": \"sm_" << prop.major << prop.minor << "\"},\n";
+    ofs << "  \"exp1_sec4_variants\": [\n";
+    for (size_t i = 0; i < sec4_rows.size(); ++i) {
+      const auto& r = sec4_rows[i];
+      ofs << "    {\"scheme\": " << r.scheme
+          << ", \"label\": \"" << json_escape(r.label) << "\""
+          << ", \"nnz\": " << r.nnz
+          << ", \"stage_cycles\": " << r.stage_cycles
+          << ", \"frag_cycles\": " << r.frag_cycles
+          << ", \"frag_models_cycles\": " << r.frag_models_cycles
+          << ", \"gemm_2048_ms\": " << r.gemm_2048_ms
+          << ", \"gemm_2048_std_ms\": " << r.gemm_2048_std_ms
+          << ", \"gemm_2048_tflops\": " << r.gemm_2048_tflops
+          << ", \"gemm_4096_ms\": " << r.gemm_4096_ms
+          << ", \"gemm_4096_std_ms\": " << r.gemm_4096_std_ms
+          << ", \"gemm_4096_tflops\": " << r.gemm_4096_tflops << "}"
+          << (i + 1 < sec4_rows.size() ? "," : "") << "\n";
+    }
+    ofs << "  ],\n";
+    ofs << "  \"exp7b_unit_dil_conv\": {\n";
+    ofs << "    \"B\": " << b7_B << ", \"H_o\": " << b7_Ho << ", \"H_phys\": " << b7_Hp
+        << ", \"Q_comp\": " << b7_Hp << ", \"stride\": 2, \"dilation\": 1, \"R\": " << b7_R
+        << ", \"C\": " << b7_C << ", \"N\": " << b7_N << ", \"hnf_lambda\": 1, \"hnf_unique_rows\": " << b7_Hp << ",\n";
+    ofs << "    \"rows\": [\n";
+    for (size_t i = 0; i < exp7b_rows.size(); ++i) {
+      const auto& r = exp7b_rows[i];
+      ofs << "      {\"scheme\": \"" << json_escape(r.scheme)
+          << "\", \"warm_ms\": " << r.warm_ms << ", \"warm_std_ms\": " << r.warm_std_ms << ", \"warm_tflops\": " << r.warm_tflops
+          << ", \"cold_ms\": " << r.cold_ms << ", \"cold_std_ms\": " << r.cold_std_ms << ", \"cold_tflops\": " << r.cold_tflops
+          << ", \"pack_ms\": " << r.pack_ms << ", \"buffer_bytes\": " << r.buffer_bytes
+          << ", \"max_rel_err\": " << r.max_rel_err << "}"
+          << (i + 1 < exp7b_rows.size() ? "," : "") << "\n";
+    }
+    ofs << "    ]\n";
+    ofs << "  }\n";
+    ofs << "}\n";
+    ofs.close();
+
+    CUDA_CHECK(cudaFree(d_cyc_s));
+    CUDA_CHECK(cudaFree(d_sink_s));
+    CUDA_CHECK(cudaEventDestroy(ev_start));
+    CUDA_CHECK(cudaEventDestroy(ev_stop));
+    return 0;
   }
 
   // ---------------------------------------------------------------------------
@@ -5681,7 +7402,7 @@ int main(int argc, char** argv) {
         << ", \"capsule_ms\": " << r.cap_ms << ", \"capsule_std_ms\": " << r.cap_std_ms << ", \"capsule_gbs\": " << r.cap_gbs
         << ", \"speedup\": " << r.speedup_vs_sep
         << ", \"speedup_vs_marlin\": " << r.speedup_vs_marlin
-        << ", \"max_err\": " << r.max_err << "}"
+        << ", \"max_err\": " << std::scientific << std::setprecision(6) << r.max_err << std::fixed << std::setprecision(4) << "}"
         << (i + 1 < exp3_rows.size() ? "," : "") << "\n";
   }
   ofs << "  ],\n";
@@ -5715,7 +7436,7 @@ int main(int argc, char** argv) {
         << ", \"tma_load_cycles\": " << r.tma_load_cyc
         << ", \"stage_3way_ms\": " << r.pipe_ms
         << ", \"stage_3way_std_ms\": " << r.pipe_std_ms
-        << ", \"max_err\": " << r.max_err << "}"
+        << ", \"max_err\": " << std::scientific << std::setprecision(6) << r.max_err << std::fixed << std::setprecision(4) << "}"
         << (i + 1 < exp5_rows.size() ? "," : "") << "\n";
   }
   ofs << "  ],\n";
@@ -5732,7 +7453,7 @@ int main(int argc, char** argv) {
         << ", \"tma_2wg_none_tflops\": " << r.tma_2wg_none_tflops << ", \"tma_2wg_none_std_ms\": " << r.tma_2wg_none_std_ms
         << ", \"tma_2wg_128b_tflops\": " << r.tma_2wg_128b_tflops << ", \"tma_2wg_128b_std_ms\": " << r.tma_2wg_128b_std_ms
         << ", \"cublas_tflops\": " << r.cublas_tflops << ", \"cublas_std_ms\": " << r.cublas_std_ms
-        << ", \"max_rel_err\": " << r.max_rel_err << "}"
+        << ", \"max_rel_err\": " << std::scientific << std::setprecision(6) << r.max_rel_err << std::fixed << std::setprecision(4) << "}"
         << (i + 1 < exp6a_rows.size() ? "," : "") << "\n";
   }
   ofs << "  ],\n";
@@ -5745,7 +7466,7 @@ int main(int argc, char** argv) {
         << ", \"pad72_ms\": " << r.pad_ms << ", \"pad72_std_ms\": " << r.pad_std_ms << ", \"pad72_tflops\": " << r.pad_tflops
         << ", \"swizzle128_ms\": " << r.swizzle_ms << ", \"swizzle128_std_ms\": " << r.swizzle_std_ms << ", \"swizzle128_tflops\": " << r.swizzle_tflops
         << ", \"swizzle_rot_ms\": " << r.rot_ms << ", \"swizzle_rot_std_ms\": " << r.rot_std_ms << ", \"swizzle_rot_tflops\": " << r.rot_tflops
-        << ", \"max_abs_err\": " << r.max_abs_err << "}"
+        << ", \"max_abs_err\": " << std::scientific << std::setprecision(6) << r.max_abs_err << std::fixed << std::setprecision(4) << "}"
         << (i + 1 < exp6b_rows.size() ? "," : "") << "\n";
   }
   ofs << "  ],\n";
@@ -5779,7 +7500,7 @@ int main(int argc, char** argv) {
         << "\", \"warm_ms\": " << r.warm_ms << ", \"warm_std_ms\": " << r.warm_std_ms << ", \"warm_tflops\": " << r.warm_tflops
         << ", \"cold_ms\": " << r.cold_ms << ", \"cold_std_ms\": " << r.cold_std_ms << ", \"cold_tflops\": " << r.cold_tflops
         << ", \"pack_ms\": " << r.pack_ms << ", \"buffer_bytes\": " << r.buffer_bytes
-        << ", \"max_rel_err\": " << r.max_rel_err << "}"
+        << ", \"max_rel_err\": " << std::scientific << std::setprecision(6) << r.max_rel_err << std::fixed << std::setprecision(4) << "}"
         << (i + 1 < exp7_rows.size() ? "," : "") << "\n";
   }
   ofs << "    ]\n";

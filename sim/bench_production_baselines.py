@@ -58,11 +58,61 @@ except Exception as exc:
 # Timing & Verification Helpers
 # ---------------------------------------------------------------------------
 
-def _stats(times_ms: list[float]) -> dict[str, float]:
-    med = float(statistics.median(times_ms))
-    sd = float(statistics.stdev(times_ms)) if len(times_ms) > 1 else 0.0
-    mean = float(statistics.fmean(times_ms))
-    return {"median_ms": med, "mean_ms": mean, "std_ms": sd}
+def _stats(times_ms: list[float]) -> dict[str, object]:
+    st = sorted(times_ms)
+    med = float(statistics.median(st))
+    sd = float(statistics.stdev(st)) if len(st) > 1 else 0.0
+    mean = float(statistics.fmean(st))
+    q1 = st[len(st) // 4]
+    q3 = st[(3 * len(st)) // 4]
+    return {
+        "median_ms": med,
+        "mean_ms": mean,
+        "std_ms": sd,
+        "iqr_ms": float(q3 - q1),
+        "samples_ms": [round(float(x), 6) for x in times_ms],
+    }
+
+
+def _bootstrap_geomean_ci(
+    num_samples_list: list[list[float]],
+    den_samples_list: list[list[float]],
+    n_boot: int = 4000,
+    seed: int = 42,
+) -> dict[str, float]:
+    """Compute point-estimate geomean speedup (num/den) and stratified bootstrap 95% CI."""
+    import random
+
+    rng = random.Random(seed)
+    k = len(num_samples_list)
+    if k == 0:
+        return {"geomean": 0.0, "ci95_low": 0.0, "ci95_high": 0.0, "n_points": 0}
+    point_ratios = [
+        statistics.median(ns) / max(1e-9, statistics.median(ds))
+        for ns, ds in zip(num_samples_list, den_samples_list)
+    ]
+    geomean = math.exp(sum(math.log(r) for r in point_ratios) / k)
+    boots = []
+    for _ in range(n_boot):
+        s_log = 0.0
+        for j in range(k):
+            ns = num_samples_list[j]
+            ds = den_samples_list[j]
+            nb = statistics.median(rng.choices(ns, k=len(ns)))
+            db = statistics.median(rng.choices(ds, k=len(ds)))
+            s_log += math.log(nb / max(1e-9, db))
+        boots.append(math.exp(s_log / k))
+    boots.sort()
+    lo = boots[int(0.025 * n_boot)]
+    hi = boots[min(n_boot - 1, int(0.975 * n_boot))]
+    return {
+        "geomean": round(geomean, 4),
+        "ci95_low": round(lo, 4),
+        "ci95_high": round(hi, 4),
+        "min_ratio": round(min(point_ratios), 4),
+        "max_ratio": round(max(point_ratios), 4),
+        "n_points": k,
+    }
 
 
 def _bench_warm(fn, warmup: int = 5, rep: int = 20) -> dict[str, float]:
@@ -357,8 +407,14 @@ struct CutlassHopperRunner {
 
   static bool run_bench(int N, cutlass::half_t* dA, cutlass::half_t* dB, float* dC,
                         int sm_count, cudaEvent_t es, cudaEvent_t ee, float* d_flush, size_t fbytes,
-                        double& warm_ms, double& cold_ms, double& rel_err,
+                        double& warm_ms, double& warm_std_ms, double& cold_ms, double& cold_std_ms, double& rel_err,
                         const std::vector<float>& href, double ref_norm) {
+    auto vec_std = [](const std::vector<double>& v) {
+      if (v.size() < 2) return 0.0;
+      double m = 0.0; for (double x : v) m += x; m /= v.size();
+      double s = 0.0; for (double x : v) s += (x - m) * (x - m);
+      return std::sqrt(s / (v.size() - 1));
+    };
     Gemm gemm_op;
     typename Gemm::Arguments args{
       cutlass::gemm::GemmUniversalMode::kGemm,
@@ -405,6 +461,8 @@ struct CutlassHopperRunner {
       cudaEventSynchronize(ee);
       float ms = 0.f; cudaEventElapsedTime(&ms, es, ee); cts.push_back(ms);
     }
+    warm_std_ms = vec_std(wts);
+    cold_std_ms = vec_std(cts);
     std::sort(wts.begin(), wts.end());
     std::sort(cts.begin(), cts.end());
     warm_ms = wts[wts.size() / 2];
@@ -463,17 +521,21 @@ int main() {
       cudaMemcpy(href.data(), dC, N * N * sizeof(float), cudaMemcpyDeviceToHost);
       for (float v : href) ref_norm = std::max(ref_norm, std::abs(double(v)));
     }
-    double w128=0, c128=0, r128=0, w256=0, c256=0, r256=0;
-    bool ok128 = CutlassHopperRunner<128, 128, 64>::run_bench(N, dA, dB, dC, sm_count, es, ee, d_flush, fbytes, w128, c128, r128, href, ref_norm);
-    bool ok256 = CutlassHopperRunner<128, 256, 64>::run_bench(N, dA, dB, dC, sm_count, es, ee, d_flush, fbytes, w256, c256, r256, href, ref_norm);
+    double w128=0, ws128=0, c128=0, cs128=0, r128=0, w256=0, ws256=0, c256=0, cs256=0, r256=0;
+    bool ok128 = CutlassHopperRunner<128, 128, 64>::run_bench(N, dA, dB, dC, sm_count, es, ee, d_flush, fbytes, w128, ws128, c128, cs128, r128, href, ref_norm);
+    bool ok256 = CutlassHopperRunner<128, 256, 64>::run_bench(N, dA, dB, dC, sm_count, es, ee, d_flush, fbytes, w256, ws256, c256, cs256, r256, href, ref_norm);
     double fl = 2.0 * N * N * N;
     if (!first) std::printf(",");
     first = false;
-    std::printf("{\"N\":%d,\"cutlass_128x128_warm_tflops\":%.4f,\"cutlass_128x128_cold_tflops\":%.4f,"
-                "\"cutlass_128x256_warm_tflops\":%.4f,\"cutlass_128x256_cold_tflops\":%.4f,"
+    std::printf("{\"N\":%d,\"cutlass_128x128_warm_tflops\":%.4f,\"cutlass_128x128_warm_ms\":%.5f,\"cutlass_128x128_warm_std_ms\":%.5f,"
+                "\"cutlass_128x128_cold_tflops\":%.4f,\"cutlass_128x128_cold_ms\":%.5f,\"cutlass_128x128_cold_std_ms\":%.5f,"
+                "\"cutlass_128x256_warm_tflops\":%.4f,\"cutlass_128x256_warm_ms\":%.5f,\"cutlass_128x256_warm_std_ms\":%.5f,"
+                "\"cutlass_128x256_cold_tflops\":%.4f,\"cutlass_128x256_cold_ms\":%.5f,\"cutlass_128x256_cold_std_ms\":%.5f,"
                 "\"ok_128\":%s,\"ok_256\":%s,\"max_rel_err\":%.6e}",
-                N, ok128 ? (fl / (w128 * 1e-3) / 1e12) : 0.0, ok128 ? (fl / (c128 * 1e-3) / 1e12) : 0.0,
-                ok256 ? (fl / (w256 * 1e-3) / 1e12) : 0.0, ok256 ? (fl / (c256 * 1e-3) / 1e12) : 0.0,
+                N, ok128 ? (fl / (w128 * 1e-3) / 1e12) : 0.0, w128, ws128,
+                ok128 ? (fl / (c128 * 1e-3) / 1e12) : 0.0, c128, cs128,
+                ok256 ? (fl / (w256 * 1e-3) / 1e12) : 0.0, w256, ws256,
+                ok256 ? (fl / (c256 * 1e-3) / 1e12) : 0.0, c256, cs256,
                 ok128 ? "true" : "false", ok256 ? "true" : "false", std::max(r128, r256));
   }
   std::printf("]\n");
@@ -515,8 +577,14 @@ __global__ void init_f16(cutlass::half_t* p, size_t n, float s, int m) {
 template <int BN, int BK, int STAGES>
 bool bench_cfg(int N, cutlass::half_t* dA, cutlass::half_t* dB, float* dC,
                cudaEvent_t es, cudaEvent_t ee, float* d_flush, size_t fbytes,
-               double& warm_ms, double& cold_ms, double& rel_err,
+               double& warm_ms, double& warm_std_ms, double& cold_ms, double& cold_std_ms, double& rel_err,
                const std::vector<float>& href, double ref_norm) {
+  auto vec_std = [](const std::vector<double>& v) {
+    if (v.size() < 2) return 0.0;
+    double m = 0.0; for (double x : v) m += x; m /= v.size();
+    double s = 0.0; for (double x : v) s += (x - m) * (x - m);
+    return std::sqrt(s / (v.size() - 1));
+  };
   using Gemm = cutlass::gemm::device::Gemm<
       cutlass::half_t, cutlass::layout::RowMajor,
       cutlass::half_t, cutlass::layout::ColumnMajor,
@@ -561,6 +629,7 @@ bool bench_cfg(int N, cutlass::half_t* dA, cutlass::half_t* dB, float* dC,
     cudaEventRecord(es); op(); cudaEventRecord(ee); cudaEventSynchronize(ee);
     float ms = 0.f; cudaEventElapsedTime(&ms, es, ee); cts.push_back(ms);
   }
+  warm_std_ms = vec_std(wts); cold_std_ms = vec_std(cts);
   std::sort(wts.begin(), wts.end()); std::sort(cts.begin(), cts.end());
   warm_ms = wts[wts.size() / 2]; cold_ms = cts[cts.size() / 2];
   if (ws) cudaFree(ws);
@@ -596,16 +665,20 @@ int main() {
       cudaMemcpy(href.data(), dC, N * N * sizeof(float), cudaMemcpyDeviceToHost);
       for (float v : href) ref_norm = std::max(ref_norm, std::abs(double(v)));
     }
-    double w128=0, c128=0, r128=0, w256=0, c256=0, r256=0;
-    bool ok128 = bench_cfg<128, 32, """ + str(st_n) + r""">(N, dA, dB, dC, es, ee, d_flush, fbytes, w128, c128, r128, href, ref_norm);
-    bool ok256 = bench_cfg<""" + ("256, 64, 3" if is_sm80 else "256, 32, 2") + r""">(N, dA, dB, dC, es, ee, d_flush, fbytes, w256, c256, r256, href, ref_norm);
+    double w128=0, ws128=0, c128=0, cs128=0, r128=0, w256=0, ws256=0, c256=0, cs256=0, r256=0;
+    bool ok128 = bench_cfg<128, 32, """ + str(st_n) + r""">(N, dA, dB, dC, es, ee, d_flush, fbytes, w128, ws128, c128, cs128, r128, href, ref_norm);
+    bool ok256 = bench_cfg<""" + ("256, 64, 3" if is_sm80 else "256, 32, 2") + r""">(N, dA, dB, dC, es, ee, d_flush, fbytes, w256, ws256, c256, cs256, r256, href, ref_norm);
     double fl = 2.0 * N * N * N;
     if (i > 0) std::printf(",");
-    std::printf("{\"N\":%d,\"cutlass_128x128_warm_tflops\":%.4f,\"cutlass_128x128_cold_tflops\":%.4f,"
-                "\"cutlass_128x256_warm_tflops\":%.4f,\"cutlass_128x256_cold_tflops\":%.4f,"
+    std::printf("{\"N\":%d,\"cutlass_128x128_warm_tflops\":%.4f,\"cutlass_128x128_warm_ms\":%.5f,\"cutlass_128x128_warm_std_ms\":%.5f,"
+                "\"cutlass_128x128_cold_tflops\":%.4f,\"cutlass_128x128_cold_ms\":%.5f,\"cutlass_128x128_cold_std_ms\":%.5f,"
+                "\"cutlass_128x256_warm_tflops\":%.4f,\"cutlass_128x256_warm_ms\":%.5f,\"cutlass_128x256_warm_std_ms\":%.5f,"
+                "\"cutlass_128x256_cold_tflops\":%.4f,\"cutlass_128x256_cold_ms\":%.5f,\"cutlass_128x256_cold_std_ms\":%.5f,"
                 "\"ok_128\":%s,\"ok_256\":%s,\"max_rel_err\":%.6e}",
-                N, ok128 ? (fl / (w128 * 1e-3) / 1e12) : 0.0, ok128 ? (fl / (c128 * 1e-3) / 1e12) : 0.0,
-                ok256 ? (fl / (w256 * 1e-3) / 1e12) : 0.0, ok256 ? (fl / (c256 * 1e-3) / 1e12) : 0.0,
+                N, ok128 ? (fl / (w128 * 1e-3) / 1e12) : 0.0, w128, ws128,
+                ok128 ? (fl / (c128 * 1e-3) / 1e12) : 0.0, c128, cs128,
+                ok256 ? (fl / (w256 * 1e-3) / 1e12) : 0.0, w256, ws256,
+                ok256 ? (fl / (c256 * 1e-3) / 1e12) : 0.0, c256, cs256,
                 ok128 ? "true" : "false", ok256 ? "true" : "false", std::max(r128, r256));
   }
   std::printf("]\n");
@@ -1395,6 +1468,196 @@ torch::Tensor hb_moe_hybrid_forward_fp32(
     )
 
 
+def _load_cutlass_grouped_moe_ext(sm_major: int):
+    cutlass_dir = Path("/opt/cutlass")
+    if not cutlass_dir.exists():
+        raise RuntimeError("/opt/cutlass not found")
+    from torch.utils.cpp_extension import load_inline
+
+    cpp_src = r"""
+#include <torch/extension.h>
+#include <vector>
+void cutlass_grouped_gemm_forward(
+    torch::Tensor X_g,
+    torch::Tensor W_kn,
+    torch::Tensor Y_g,
+    torch::Tensor offsets,
+    std::vector<int64_t> offsets_host,
+    torch::Tensor prob_sizes_u8,
+    torch::Tensor ptr_buf_i64,
+    torch::Tensor ld_buf_i64,
+    torch::Tensor workspace);
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+  m.def("cutlass_grouped_gemm_forward", &cutlass_grouped_gemm_forward, "CUTLASS GemmGrouped Forward");
+}
+"""
+    use_fp16 = sm_major >= 8
+    cuda_src = (
+        r"""
+#include <torch/extension.h>
+#include <c10/cuda/CUDAStream.h>
+#include <cuda_fp16.h>
+#include <vector>
+#include "cutlass/cutlass.h"
+#include "cutlass/gemm/gemm.h"
+#include "cutlass/gemm/kernel/default_gemm_grouped.h"
+#include "cutlass/gemm/device/gemm_grouped.h"
+
+"""
+        + (
+            r"""
+using ElementA = cutlass::half_t;
+using ElementB = cutlass::half_t;
+using ElementC = cutlass::half_t;
+using GemmKernel = typename cutlass::gemm::kernel::DefaultGemmGrouped<
+    ElementA, cutlass::layout::RowMajor, cutlass::ComplexTransform::kNone, 8,
+    ElementB, cutlass::layout::RowMajor, cutlass::ComplexTransform::kNone, 8,
+    ElementC, cutlass::layout::RowMajor, float,
+    cutlass::arch::OpClassTensorOp, cutlass::arch::Sm80,
+    cutlass::gemm::GemmShape<128, 128, 32>,
+    cutlass::gemm::GemmShape<64, 64, 32>,
+    cutlass::gemm::GemmShape<16, 8, 16>,
+    cutlass::epilogue::thread::LinearCombination<ElementC, 8, float, float>,
+    cutlass::gemm::threadblock::GemmBatchedIdentityThreadblockSwizzle,
+    3>::GemmKernel;
+"""
+            if use_fp16
+            else r"""
+using ElementA = float;
+using ElementB = float;
+using ElementC = float;
+using GemmKernel = typename cutlass::gemm::kernel::DefaultGemmGrouped<
+    ElementA, cutlass::layout::RowMajor, cutlass::ComplexTransform::kNone, 1,
+    ElementB, cutlass::layout::RowMajor, cutlass::ComplexTransform::kNone, 1,
+    ElementC, cutlass::layout::RowMajor, float,
+    cutlass::arch::OpClassSimt, cutlass::arch::Sm50,
+    cutlass::gemm::GemmShape<128, 128, 8>,
+    cutlass::gemm::GemmShape<32, 64, 8>,
+    cutlass::gemm::GemmShape<1, 1, 1>,
+    cutlass::epilogue::thread::LinearCombination<ElementC, 1, float, float>,
+    cutlass::gemm::threadblock::GemmBatchedIdentityThreadblockSwizzle,
+    2>::GemmKernel;
+"""
+        )
+        + r"""
+using GemmGrouped = cutlass::gemm::device::GemmGrouped<GemmKernel>;
+
+__global__ void setup_cutlass_grouped_kernel(
+    const int64_t* __restrict__ offsets,
+    int E,
+    int K,
+    int N,
+    ElementA* X_base,
+    ElementB* W_base,
+    ElementC* Y_base,
+    cutlass::gemm::GemmCoord* prob_out,
+    ElementA** pa_out,
+    ElementB** pb_out,
+    ElementC** pc_out,
+    int64_t* lda_out,
+    int64_t* ldb_out,
+    int64_t* ldc_out) {
+  if (threadIdx.x != 0) return;
+  int idx = 0;
+  for (int e = 0; e < E; ++e) {
+    int64_t s0 = offsets[e];
+    int64_t s1 = offsets[e + 1];
+    int m = static_cast<int>(s1 - s0);
+    if (m <= 0) continue;
+    prob_out[idx] = cutlass::gemm::GemmCoord(m, N, K);
+    pa_out[idx] = X_base + s0 * K;
+    pb_out[idx] = W_base + static_cast<size_t>(e) * K * N;
+    pc_out[idx] = Y_base + s0 * N;
+    lda_out[idx] = K;
+    ldb_out[idx] = N;
+    ldc_out[idx] = N;
+    ++idx;
+  }
+}
+
+void cutlass_grouped_gemm_forward(
+    torch::Tensor X_g,
+    torch::Tensor W_kn,
+    torch::Tensor Y_g,
+    torch::Tensor offsets,
+    std::vector<int64_t> offsets_host,
+    torch::Tensor prob_sizes_u8,
+    torch::Tensor ptr_buf_i64,
+    torch::Tensor ld_buf_i64,
+    torch::Tensor workspace) {
+  int E = static_cast<int>(W_kn.size(0));
+  int K = static_cast<int>(W_kn.size(1));
+  int N = static_cast<int>(W_kn.size(2));
+  std::vector<cutlass::gemm::GemmCoord> host_probs;
+  host_probs.reserve(E);
+  for (int e = 0; e < E; ++e) {
+    int m = static_cast<int>(offsets_host[e + 1] - offsets_host[e]);
+    if (m > 0) host_probs.emplace_back(m, N, K);
+  }
+  int problem_count = static_cast<int>(host_probs.size());
+  if (problem_count == 0) return;
+
+  cudaStream_t stream = at::cuda::getCurrentCUDAStream().stream();
+  auto* d_probs = reinterpret_cast<cutlass::gemm::GemmCoord*>(prob_sizes_u8.data_ptr<uint8_t>());
+  int64_t* p_base = ptr_buf_i64.data_ptr<int64_t>();
+  auto** d_pa = reinterpret_cast<ElementA**>(p_base);
+  auto** d_pb = reinterpret_cast<ElementB**>(p_base + E);
+  auto** d_pc = reinterpret_cast<ElementC**>(p_base + 2 * E);
+  int64_t* ld_base = ld_buf_i64.data_ptr<int64_t>();
+  int64_t* d_lda = ld_base;
+  int64_t* d_ldb = ld_base + E;
+  int64_t* d_ldc = ld_base + 2 * E;
+
+  auto* x_ptr = reinterpret_cast<ElementA*>(X_g.data_ptr());
+  auto* w_ptr = reinterpret_cast<ElementB*>(W_kn.data_ptr());
+  auto* y_ptr = reinterpret_cast<ElementC*>(Y_g.data_ptr());
+  setup_cutlass_grouped_kernel<<<1, 32, 0, stream>>>(
+      offsets.data_ptr<int64_t>(), E, K, N, x_ptr, w_ptr, y_ptr,
+      d_probs, d_pa, d_pb, d_pc, d_lda, d_ldb, d_ldc);
+
+  int tb_count = GemmGrouped::sufficient(host_probs.data(), problem_count);
+  typename GemmGrouped::EpilogueOutputOp::Params epi(1.0f, 0.0f);
+  typename GemmGrouped::Arguments args(
+      d_probs, problem_count, tb_count, epi,
+      d_pa, d_pb, d_pc, d_pc,
+      d_lda, d_ldb, d_ldc, d_ldc,
+      host_probs.data());
+
+  GemmGrouped gemm_op;
+  TORCH_CHECK(gemm_op.can_implement(args) == cutlass::Status::kSuccess, "CUTLASS GemmGrouped cannot implement");
+  size_t ws_needed = gemm_op.get_workspace_size(args);
+  void* ws_ptr = nullptr;
+  torch::Tensor ws_tmp;
+  if (ws_needed > 0) {
+    if (static_cast<size_t>(workspace.numel()) >= ws_needed) {
+      ws_ptr = workspace.data_ptr<uint8_t>();
+    } else {
+      ws_tmp = torch::empty({static_cast<int64_t>(ws_needed)}, X_g.options().dtype(torch::kUInt8));
+      ws_ptr = ws_tmp.data_ptr<uint8_t>();
+    }
+  }
+  auto st_init = gemm_op.initialize(args, ws_ptr, stream);
+  TORCH_CHECK(st_init == cutlass::Status::kSuccess, "CUTLASS GemmGrouped initialize failed");
+  auto st_run = gemm_op.run(stream);
+  TORCH_CHECK(st_run == cutlass::Status::kSuccess, "CUTLASS GemmGrouped run failed");
+}
+"""
+    )
+    arch_flags = ["-O3", "-std=c++17", "--expt-relaxed-constexpr"]
+    if sm_major >= 8:
+        arch_flags += [f"-arch=sm_{sm_major}0"]
+    else:
+        arch_flags += ["-arch=sm_75"]
+    return load_inline(
+        name="hb_cutlass_grouped_ext",
+        cpp_sources=cpp_src,
+        cuda_sources=cuda_src,
+        extra_include_paths=[str(cutlass_dir / "include"), str(cutlass_dir / "tools" / "util" / "include")],
+        extra_cuda_cflags=arch_flags,
+        verbose=False,
+    )
+
+
 # ---------------------------------------------------------------------------
 # 4. Main Benchmark Drivers
 # ---------------------------------------------------------------------------
@@ -1747,6 +2010,14 @@ def run_exp8_e2e_decoder_moe(sm_major: int, l2_flush_buf: torch.Tensor) -> dict:
     except Exception as exc:
         return {"available": False, "error": f"JIT load failed: {str(exc)[:500]}"}
 
+    cg_ext = None
+    cg_err = ""
+    try:
+        cg_ext = _load_cutlass_grouped_moe_ext(sm_major)
+    except Exception as exc:
+        cg_err = str(exc)[:500]
+        print(f"[prod_bench] WARN cutlass_grouped_moe load failed: {cg_err}")
+
     K, H, D = 2048, 32, 64
     E, top_k, N_moe = 8, 2, 1408
     use_fp16 = sm_major >= 8
@@ -1754,12 +2025,13 @@ def run_exp8_e2e_decoder_moe(sm_major: int, l2_flush_buf: torch.Tensor) -> dict:
     # Architecture-appropriate frozen M_crit_hat from Exp 4B/6D calibration:
     # 3-stage FP16 TC (sm_80+) crosses at M_crit_hat = 8; FP32 (sm_75) crosses at 48.
     m_crit_hat = 8 if use_fp16 else 48
+    has_triton_grouped = bool(HAS_TRITON and use_fp16)
 
     torch.manual_seed(42)
     W_qkv = (torch.randn(K, 3 * K, device="cuda", dtype=dtype) * 0.02).contiguous()
     W_o = (torch.randn(K, K, device="cuda", dtype=dtype) * 0.02).contiguous()
     W_gate = (torch.randn(K, E, device="cuda", dtype=dtype) * 0.02).contiguous()
-    # Store [E, N_moe, K] for FP16 TC (W^T col-major friendly) and [E, K, N_moe] for PyTorch/Triton/FP32
+    # Store [E, N_moe, K] for FP16 TC (W^T col-major friendly) and [E, K, N_moe] for PyTorch/Triton/CUTLASS/FP32
     W_up_kn = (torch.randn(E, K, N_moe, device="cuda", dtype=dtype) * 0.02).contiguous()
     W_up_nk = W_up_kn.transpose(1, 2).contiguous()
     W_dn_kn = (torch.randn(E, N_moe, K, device="cuda", dtype=dtype) * 0.02).contiguous()
@@ -1770,11 +2042,19 @@ def run_exp8_e2e_decoder_moe(sm_major: int, l2_flush_buf: torch.Tensor) -> dict:
     small_exp = torch.empty((E,), device="cuda", dtype=torch.int32)
     large_exp = torch.empty((E,), device="cuda", dtype=torch.int32)
 
+    cg_probs = torch.empty((E * 32,), device="cuda", dtype=torch.uint8)
+    cg_ptrs = torch.empty((E * 3,), device="cuda", dtype=torch.int64)
+    cg_lds = torch.empty((E * 3,), device="cuda", dtype=torch.int64)
+    cg_ws = torch.empty((8 * 1024 * 1024,), device="cuda", dtype=torch.uint8)
+
     rows = []
-    for B_tok in [64, 128, 256, 512, 1024]:
+    # Keep samples for stratified bootstrap CIs over {64..1024} (5 pts) and {16..1024} (7 pts)
+    batch_list = [16, 32, 64, 128, 256, 512, 1024]
+    for B_tok in batch_list:
         x = (torch.randn(B_tok, K, device="cuda", dtype=dtype) * 0.1).contiguous()
         counts, offsets_ref, tok_ids_ref, wts_ref = _skewed_routing(B_tok, E=E, top_k=top_k, alpha=1.2)
         offsets_list = offsets_ref.cpu().tolist()
+        has_triton_torch = has_triton_grouped
 
         def _attn_block(x_in: torch.Tensor, use_triton_fa: bool) -> torch.Tensor:
             qkv = x_in @ W_qkv
@@ -1796,23 +2076,6 @@ def run_exp8_e2e_decoder_moe(sm_major: int, l2_flush_buf: torch.Tensor) -> dict:
             o_flat = o.transpose(1, 2).contiguous().view(B_tok, K)
             return x_in + (o_flat @ W_o)
 
-        def _router_sort(h: torch.Tensor):
-            logits = h @ W_gate
-            top_w, top_i = torch.topk(F.softmax(logits.float(), dim=-1), top_k, dim=-1)
-            flat_e = top_i.reshape(-1)
-            flat_t = torch.arange(B_tok, device="cuda", dtype=torch.int32).unsqueeze(1).expand(-1, top_k).reshape(-1)
-            flat_w = top_w.reshape(-1).to(torch.float32)
-            order = torch.argsort(flat_e, stable=True)
-            sorted_e = flat_e[order]
-            sorted_t = flat_t[order].contiguous()
-            sorted_w = flat_w[order].contiguous()
-            cnts = torch.bincount(sorted_e, minlength=E)
-            offs = torch.zeros(E + 1, device="cuda", dtype=torch.int64)
-            offs[1:] = torch.cumsum(cnts, dim=0)
-            return offs, sorted_t, sorted_w
-
-        # Benchmark with shared deterministic Zipf token routing inside layer timing
-        # while STILL running RMSNorm + Router logits + TopK compute for full-layer realism.
         def _rmsnorm_and_route(h: torch.Tensor):
             h_f = h.float()
             rms = torch.rsqrt(h_f.pow(2).mean(-1, keepdim=True) + 1e-6)
@@ -1836,12 +2099,12 @@ def run_exp8_e2e_decoder_moe(sm_major: int, l2_flush_buf: torch.Tensor) -> dict:
                 out.index_add_(0, idx, dn * w)
             return out
 
-        def _run_triton_grouped():
+        def _run_triton_or_cublas_per_expert():
             h1 = _attn_block(x, use_triton_fa=True)
             hn = _rmsnorm_and_route(h1)
             X_g = hn[tok_ids_ref.long()].contiguous()
             Up_g = torch.empty((B_tok * top_k, N_moe), device="cuda", dtype=dtype)
-            if HAS_TRITON and use_fp16:
+            if has_triton_torch:
                 max_c = int(counts.max().item())
                 grid_u = (E, triton.cdiv(max_c, 64), triton.cdiv(N_moe, 64))
                 _triton_grouped_moe_gemm_kernel[grid_u](
@@ -1862,7 +2125,7 @@ def run_exp8_e2e_decoder_moe(sm_major: int, l2_flush_buf: torch.Tensor) -> dict:
                     BM=64, BN=64, BK=32, num_warps=4, num_stages=3,
                 )
             else:
-                # Portable per-expert torch matmul fallback for T4 FP32
+                # T4 FP32 baseline: gather contiguous rows + per-expert cuBLAS FP32 matmul
                 Dn_g = torch.empty((B_tok * top_k, K), device="cuda", dtype=dtype)
                 for e in range(E):
                     s0, s1 = offsets_list[e], offsets_list[e + 1]
@@ -1872,52 +2135,143 @@ def run_exp8_e2e_decoder_moe(sm_major: int, l2_flush_buf: torch.Tensor) -> dict:
             out.index_add_(0, tok_ids_ref.long(), Dn_g * wts_ref.to(dtype).unsqueeze(-1))
             return out
 
-        def _run_hb_hybrid():
+        def _run_cutlass_grouped():
             h1 = _attn_block(x, use_triton_fa=True)
             hn = _rmsnorm_and_route(h1)
-            fn = hb_ext.hb_moe_hybrid_forward_fp16 if use_fp16 else hb_ext.hb_moe_hybrid_forward_fp32
-            w_up = W_up_nk if use_fp16 else W_up_kn
-            w_dn = W_dn_nk if use_fp16 else W_dn_kn
-            up_slots = fn(
-                hn, w_up, offsets_ref, tok_ids_ref, wts_ref,
-                B_tok * top_k, m_crit_hat, True, pack_up, small_exp, large_exp,
+            X_g = hn[tok_ids_ref.long()].contiguous()
+            Up_g = torch.empty((B_tok * top_k, N_moe), device="cuda", dtype=dtype)
+            cg_ext.cutlass_grouped_gemm_forward(
+                X_g, W_up_kn, Up_g, offsets_ref, offsets_list,
+                cg_probs, cg_ptrs, cg_lds, cg_ws,
             )
-            act_slots = F.silu(up_slots)
-            moe_delta = fn(
-                act_slots, w_dn, offsets_ref, tok_ids_ref, wts_ref,
-                B_tok, m_crit_hat, False, pack_dn, small_exp, large_exp,
+            Up_g = F.silu(Up_g)
+            Dn_g = torch.empty((B_tok * top_k, K), device="cuda", dtype=dtype)
+            cg_ext.cutlass_grouped_gemm_forward(
+                Up_g, W_dn_kn, Dn_g, offsets_ref, offsets_list,
+                cg_probs, cg_ptrs, cg_lds, cg_ws,
             )
-            return h1 + moe_delta
+            out = h1.clone()
+            out.index_add_(0, tok_ids_ref.long(), Dn_g * wts_ref.to(dtype).unsqueeze(-1))
+            return out
 
-        # Also validate Up-projection using hb_moe_hybrid directly vs reference!
+        def _make_hb_fn(thresh: int):
+            def _fn():
+                h1 = _attn_block(x, use_triton_fa=True)
+                hn = _rmsnorm_and_route(h1)
+                fn = hb_ext.hb_moe_hybrid_forward_fp16 if use_fp16 else hb_ext.hb_moe_hybrid_forward_fp32
+                w_up = W_up_nk if use_fp16 else W_up_kn
+                w_dn = W_dn_nk if use_fp16 else W_dn_kn
+                up_slots = fn(
+                    hn, w_up, offsets_ref, tok_ids_ref, wts_ref,
+                    B_tok * top_k, thresh, True, pack_up, small_exp, large_exp,
+                )
+                act_slots = F.silu(up_slots)
+                moe_delta = fn(
+                    act_slots, w_dn, offsets_ref, tok_ids_ref, wts_ref,
+                    B_tok, thresh, False, pack_dn, small_exp, large_exp,
+                )
+                return h1 + moe_delta
+            return _fn
+
+        _run_hb_unp = _make_hb_fn(10**9)
+        _run_hb_all = _make_hb_fn(0)
+        _run_hb_gui = _make_hb_fn(m_crit_hat)
+
         y_py = _run_pytorch_loop()
-        y_tr = _run_triton_grouped()
-        y_hb = _run_hb_hybrid()
+        y_tr = _run_triton_or_cublas_per_expert()
+        y_hu = _run_hb_unp()
+        y_ha = _run_hb_all()
+        y_hb = _run_hb_gui()
         torch.cuda.synchronize()
         err_tr = float((y_tr.float() - y_py.float()).abs().max())
         err_hb = float((y_hb.float() - y_py.float()).abs().max())
+        err_hu = float((y_hu.float() - y_py.float()).abs().max())
+        err_ha = float((y_ha.float() - y_py.float()).abs().max())
 
-        w_py = _bench_warm(_run_pytorch_loop, warmup=5, rep=20)
-        w_tr = _bench_warm(_run_triton_grouped, warmup=5, rep=20)
-        w_hb = _bench_warm(_run_hb_hybrid, warmup=5, rep=20)
-        c_py = _bench_cold(_run_pytorch_loop, l2_flush_buf, warmup=3, rep=12)
-        c_tr = _bench_cold(_run_triton_grouped, l2_flush_buf, warmup=3, rep=12)
-        c_hb = _bench_cold(_run_hb_hybrid, l2_flush_buf, warmup=3, rep=12)
+        cg_ok = cg_ext is not None
+        err_cg = None
+        if cg_ok:
+            try:
+                y_cg = _run_cutlass_grouped()
+                torch.cuda.synchronize()
+                err_cg = float((y_cg.float() - y_py.float()).abs().max())
+            except Exception as exc:
+                cg_ok = False
+                cg_err = str(exc)[:300]
 
-        rows.append({
+        def _pack_stats(fn, extra_err=None):
+            w = _bench_warm(fn, warmup=5, rep=25)
+            c = _bench_cold(fn, l2_flush_buf, warmup=3, rep=12)
+            res = {
+                "warm_ms": w["median_ms"],
+                "warm_mean_ms": w["mean_ms"],
+                "warm_std_ms": w["std_ms"],
+                "warm_iqr_ms": w["iqr_ms"],
+                "warm_samples_ms": w["samples_ms"],
+                "cold_ms": c["median_ms"],
+                "cold_std_ms": c["std_ms"],
+                "cold_iqr_ms": c["iqr_ms"],
+                "cold_samples_ms": c["samples_ms"],
+            }
+            if extra_err is not None:
+                res["max_abs_err"] = extra_err
+            return res
+
+        gb_key = "triton_grouped_moe" if has_triton_grouped else "per_expert_cublas_fp32"
+        row_obj = {
             "B_tok": B_tok,
             "expert_counts": [int(c) for c in counts.tolist()],
             "m_crit_hat": m_crit_hat,
-            "pytorch_eager_loop": {"warm_ms": w_py["median_ms"], "warm_std_ms": w_py["std_ms"], "cold_ms": c_py["median_ms"], "cold_std_ms": c_py["std_ms"]},
-            "triton_grouped_moe": {"warm_ms": w_tr["median_ms"], "warm_std_ms": w_tr["std_ms"], "cold_ms": c_tr["median_ms"], "cold_std_ms": c_tr["std_ms"], "max_abs_err": err_tr},
-            "hb_guided_hybrid": {"warm_ms": w_hb["median_ms"], "warm_std_ms": w_hb["std_ms"], "cold_ms": c_hb["median_ms"], "cold_std_ms": c_hb["std_ms"], "max_abs_err": err_hb},
-        })
-    return {"available": True, "precision": "fp16" if use_fp16 else "fp32", "m_crit_hat": m_crit_hat, "rows": rows}
+            "grouped_baseline_kind": gb_key,
+            "pytorch_eager_loop": _pack_stats(_run_pytorch_loop),
+            gb_key: _pack_stats(_run_triton_or_cublas_per_expert, err_tr),
+            "hb_always_unpacked": _pack_stats(_run_hb_unp, err_hu),
+            "hb_always_hb": _pack_stats(_run_hb_all, err_ha),
+            "hb_guided_hybrid": _pack_stats(_run_hb_gui, err_hb),
+        }
+        if cg_ok:
+            row_obj["cutlass_grouped_moe"] = _pack_stats(_run_cutlass_grouped, err_cg)
+        else:
+            row_obj["cutlass_grouped_moe"] = {"available": False, "error": cg_err}
+        rows.append(row_obj)
+
+    def _compute_suite_cis(sub_rows):
+        out_ci = {}
+        gb_k = sub_rows[0]["grouped_baseline_kind"]
+        cand_keys = [("grouped_baseline", gb_k), ("pytorch_eager", "pytorch_eager_loop"), ("always_unpacked", "hb_always_unpacked"), ("always_hb", "hb_always_hb")]
+        if all("warm_samples_ms" in r.get("cutlass_grouped_moe", {}) for r in sub_rows):
+            cand_keys.append(("cutlass_grouped", "cutlass_grouped_moe"))
+        for alias, key in cand_keys:
+            out_ci[f"guided_vs_{alias}_warm"] = _bootstrap_geomean_ci(
+                [r[key]["warm_samples_ms"] for r in sub_rows],
+                [r["hb_guided_hybrid"]["warm_samples_ms"] for r in sub_rows],
+            )
+            out_ci[f"guided_vs_{alias}_cold"] = _bootstrap_geomean_ci(
+                [r[key]["cold_samples_ms"] for r in sub_rows],
+                [r["hb_guided_hybrid"]["cold_samples_ms"] for r in sub_rows],
+            )
+        return out_ci
+
+    rows_ge64 = [r for r in rows if r["B_tok"] >= 64]
+    return {
+        "available": True,
+        "precision": "fp16" if use_fp16 else "fp32",
+        "m_crit_hat": m_crit_hat,
+        "grouped_baseline_kind": "triton_grouped_moe" if has_triton_grouped else "per_expert_cublas_fp32",
+        "cutlass_grouped_available": all("warm_samples_ms" in r.get("cutlass_grouped_moe", {}) for r in rows),
+        "cutlass_grouped_error": cg_err,
+        "point_set_ge64": [r["B_tok"] for r in rows_ge64],
+        "point_set_all": [r["B_tok"] for r in rows],
+        "summary_geomeans_ge64": _compute_suite_cis(rows_ge64),
+        "summary_geomeans_all": _compute_suite_cis(rows),
+        "rows": rows,
+    }
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="/tmp/prod_baselines.json")
+    ap.add_argument("--sec6-only", action="store_true", help="Run CUTLASS GEMM stats + Exp 8 E2E MoE with ablations & CUTLASS grouped GEMM")
     args = ap.parse_args()
 
     props = torch.cuda.get_device_properties(0)
@@ -1925,17 +2279,29 @@ def main() -> None:
     sm_arch = f"sm_{sm_major}{sm_minor}" + ("a" if sm_major == 9 and sm_minor == 0 else "")
     l2_flush_buf = torch.ones((96 * 1024 * 1024 // 4,), dtype=torch.float32, device="cuda")
 
-    print(f"[prod_bench] Running production baselines on {props.name} ({sm_arch}), PyTorch={torch.__version__}, Triton={HAS_TRITON}")
-    out = {
-        "device_name": props.name,
-        "sm_arch": sm_arch,
-        "torch_version": torch.__version__,
-        "triton_available": HAS_TRITON,
-        "gemm": run_gemm_baselines(sm_arch, sm_major, l2_flush_buf),
-        "attention": run_attention_baselines(sm_major, l2_flush_buf),
-        "w4a16": run_w4a16_baselines(sm_major, l2_flush_buf),
-        "exp8_e2e_decoder_moe": run_exp8_e2e_decoder_moe(sm_major, l2_flush_buf),
-    }
+    print(f"[prod_bench] Running production baselines on {props.name} ({sm_arch}), PyTorch={torch.__version__}, Triton={HAS_TRITON}, sec6_only={args.sec6_only}")
+    if args.sec6_only:
+        cutlass_gemm = _run_cutlass_gemm(sm_arch, [1024, 2048, 4096, 8192])
+        exp8 = run_exp8_e2e_decoder_moe(sm_major, l2_flush_buf)
+        out = {
+            "device_name": props.name,
+            "sm_arch": sm_arch,
+            "torch_version": torch.__version__,
+            "triton_available": HAS_TRITON,
+            "cutlass_gemm": cutlass_gemm,
+            "exp8_e2e_decoder_moe": exp8,
+        }
+    else:
+        out = {
+            "device_name": props.name,
+            "sm_arch": sm_arch,
+            "torch_version": torch.__version__,
+            "triton_available": HAS_TRITON,
+            "gemm": run_gemm_baselines(sm_arch, sm_major, l2_flush_buf),
+            "attention": run_attention_baselines(sm_major, l2_flush_buf),
+            "w4a16": run_w4a16_baselines(sm_major, l2_flush_buf),
+            "exp8_e2e_decoder_moe": run_exp8_e2e_decoder_moe(sm_major, l2_flush_buf),
+        }
 
     Path(args.out).write_text(json.dumps(out, indent=2), encoding="utf-8")
     print(f"[prod_bench] Wrote production baselines to {args.out}")

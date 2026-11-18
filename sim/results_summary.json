@@ -3157,6 +3157,18 @@
     "gf2_solver": {
       "feasible_matrices": 672,
       "min_nnz": 4,
+      "median_nnz": 7,
+      "mean_nnz": 7.14,
+      "max_nnz": 10,
+      "nnz_histogram": {
+        "4": 6,
+        "5": 48,
+        "6": 150,
+        "7": 216,
+        "8": 162,
+        "9": 72,
+        "10": 18
+      },
       "best_F_cols": [
         1,
         1,
@@ -3284,6 +3296,52 @@
           "total_wf_Q": 4352
         },
         "total_ratio_S": 1.4,
+        "total_ratio_Q": 1.0,
+        "kappa_cross_port": 3.0
+      },
+      "Composed CuTe <3,2,3>o<3,2,7>": {
+        "intra": {
+          "ld": 128,
+          "use_swizzle": false,
+          "waste_pct": 0.0,
+          "kappa_a_stage": 1.0,
+          "kappa_b_stage": 1.0,
+          "kappa_a_frag_S": 1.0,
+          "kappa_b_frag_S": 1.0,
+          "kappa_a_frag_Q": 1.0,
+          "stage_wf": 256,
+          "frag_wf_S": 1024,
+          "frag_wf_Q": 4096,
+          "wf_load_S": 1024,
+          "wf_ast": 128,
+          "wf_bst": 128,
+          "total_wf_S": 1280,
+          "total_wf_Q": 4352
+        },
+        "total_ratio_S": 1.0,
+        "total_ratio_Q": 1.0,
+        "kappa_cross_port": 3.0
+      },
+      "Median GF(2) (nnz=7)": {
+        "intra": {
+          "ld": 128,
+          "use_swizzle": false,
+          "waste_pct": 0.0,
+          "kappa_a_stage": 1.0,
+          "kappa_b_stage": 1.0,
+          "kappa_a_frag_S": 1.0,
+          "kappa_b_frag_S": 1.0,
+          "kappa_a_frag_Q": 1.0,
+          "stage_wf": 256,
+          "frag_wf_S": 1024,
+          "frag_wf_Q": 4096,
+          "wf_load_S": 1024,
+          "wf_ast": 128,
+          "wf_bst": 128,
+          "total_wf_S": 1280,
+          "total_wf_Q": 4352
+        },
+        "total_ratio_S": 1.0,
         "total_ratio_Q": 1.0,
         "kappa_cross_port": 3.0
       },
@@ -3866,6 +3924,14 @@
       "htilde_missed_odd": 58,
       "q_exact_card": true
     },
+    "exp7_qbox_checks": {
+      "exp7a_active": 134,
+      "exp7a_qbox": 136,
+      "exp7a_im2col_ratio": 1.88,
+      "exp7b_active": 133,
+      "exp7b_qbox": 133,
+      "exp7b_im2col_ratio": 3.37
+    },
     "example_2d_dependent_col": {
       "H": [
         [
@@ -3904,6 +3970,7 @@
       "loop_points": 512,
       "unique_accessed": 332,
       "unique_compressed": 332,
+      "q_box_2d": 540,
       "htilde_covered": 64,
       "htilde_missed": 268,
       "bijection_mismatches": 0,
@@ -5874,10 +5941,13 @@
         "coprime_pad_kappa_intra": 1.0,
         "coprime_pad_kappa_cross": 3.0,
         "gf2_only_kappa_intra": 1.0,
+        "gf2_slide_kappa_intra": 2.0,
+        "l_mod_mode": "barrel_in_row",
         "l_mod_delta_row": 4,
         "l_mod_delta_stage": 4,
         "l_mod_kappa_intra": 1.0,
         "l_mod_kappa_cross": 1.0,
+        "l_mod_row_waste_pct": 0.0,
         "l_mod_waste_pct": 0.0
       },
       {
@@ -5891,10 +5961,13 @@
         "coprime_pad_kappa_intra": 1.0,
         "coprime_pad_kappa_cross": 3.0,
         "gf2_only_kappa_intra": 1.0,
+        "gf2_slide_kappa_intra": 2.0,
+        "l_mod_mode": "barrel_in_row",
         "l_mod_delta_row": 4,
         "l_mod_delta_stage": 8,
         "l_mod_kappa_intra": 1.0,
         "l_mod_kappa_cross": 1.0,
+        "l_mod_row_waste_pct": 0.0,
         "l_mod_waste_pct": 0.0
       },
       {
@@ -5908,11 +5981,14 @@
         "coprime_pad_kappa_intra": 1.0,
         "coprime_pad_kappa_cross": 3.0,
         "gf2_only_kappa_intra": 1.0,
+        "gf2_slide_kappa_intra": 1.0,
+        "l_mod_mode": "linear_stride_skew",
         "l_mod_delta_row": 12,
-        "l_mod_delta_stage": 8,
+        "l_mod_delta_stage": 16,
         "l_mod_kappa_intra": 1.0,
         "l_mod_kappa_cross": 1.0,
-        "l_mod_waste_pct": 0.0
+        "l_mod_row_waste_pct": 8.57,
+        "l_mod_waste_pct": 8.79
       },
       {
         "banks": 36,
@@ -5925,10 +6001,13 @@
         "coprime_pad_kappa_intra": 1.0,
         "coprime_pad_kappa_cross": 3.0,
         "gf2_only_kappa_intra": 2.0,
+        "gf2_slide_kappa_intra": 2.0,
+        "l_mod_mode": "barrel_in_row",
         "l_mod_delta_row": 4,
         "l_mod_delta_stage": 8,
         "l_mod_kappa_intra": 1.0,
         "l_mod_kappa_cross": 1.0,
+        "l_mod_row_waste_pct": 0.0,
         "l_mod_waste_pct": 0.0
       },
       {
@@ -5942,10 +6021,13 @@
         "coprime_pad_kappa_intra": 1.0,
         "coprime_pad_kappa_cross": 3.0,
         "gf2_only_kappa_intra": 2.0,
+        "gf2_slide_kappa_intra": 2.0,
+        "l_mod_mode": "barrel_in_row",
         "l_mod_delta_row": 4,
         "l_mod_delta_stage": 8,
         "l_mod_kappa_intra": 1.0,
         "l_mod_kappa_cross": 1.0,
+        "l_mod_row_waste_pct": 0.0,
         "l_mod_waste_pct": 0.0
       },
       {
@@ -5959,14 +6041,17 @@
         "coprime_pad_kappa_intra": 1.0,
         "coprime_pad_kappa_cross": 3.0,
         "gf2_only_kappa_intra": 2.0,
+        "gf2_slide_kappa_intra": 2.0,
+        "l_mod_mode": "barrel_in_row",
         "l_mod_delta_row": 1,
         "l_mod_delta_stage": 8,
         "l_mod_kappa_intra": 1.0,
         "l_mod_kappa_cross": 1.0,
+        "l_mod_row_waste_pct": 0.0,
         "l_mod_waste_pct": 0.0
       }
     ],
-    "cute_triton_f2_note": "All F2-only swizzle frameworks (CuTe Swizzle<B,M,S> and Triton Linear Layouts) are restricted to bitwise XOR over power-of-two fields; they match gf2_only_kappa_intra (2.00x residual odd-factor conflicts on B in {36, 48, 31}) and suffer 3.00x cross-stage contention without stage rotation."
+    "cute_triton_f2_note": "Bitwise GF(2) XOR cannot eliminate residual odd-factor conflicts whenever gcd(ld, q) > 1 or across sliding waves for odd multiples (2.00x on B in {12, 24} ld=96 across sliding waves and on B in {36, 48, 31}); it happens to resolve B=24, ld=128 (gcd(128,3)=1) intra-stage via carrier coprimality while still leaving 3.00x cross-stage contention without stage rotation. L_mod achieves 0.00% waste via in-row barrel shift whenever B | ld (5/6 rows), and matches padding's row skew (8.57% row, 8.79% total with stage gap) on B=24, ld=128 while eliminating 3-stage cross-stage conflicts (3.00 -> 1.00)."
   },
   "pillar2_hbm_pim_llm": {
     "hbm_config": {
@@ -8308,7 +8393,7 @@
         "p99_straggler_ms": 12.456,
         "barrier_stall_pct": 67.3
       },
-      "J*-Guided Hyperblocking": {
+      "M_crit-Guided Hyperblocking": {
         "mean_rank_ms": 2.945,
         "mean_step_barrier_ms": 9.0,
         "p99_straggler_ms": 12.456,
@@ -8334,7 +8419,7 @@
         "p99_straggler_ms": 7.112,
         "barrier_stall_pct": 49.6
       },
-      "J*-Guided Hyperblocking": {
+      "M_crit-Guided Hyperblocking": {
         "mean_rank_ms": 1.701,
         "mean_step_barrier_ms": 3.859,
         "p99_straggler_ms": 6.968,
@@ -11575,7 +11660,7 @@
           "mean_ms": 4.128,
           "p99_ms": 7.315
         },
-        "J_star_Guided": {
+        "M_crit_Guided": {
           "mean_ms": 3.979,
           "p99_ms": 7.172
         },
@@ -11598,7 +11683,7 @@
           "mean_ms": 4.083,
           "p99_ms": 7.228
         },
-        "J_star_Guided": {
+        "M_crit_Guided": {
           "mean_ms": 3.934,
           "p99_ms": 7.085
         },
@@ -11621,7 +11706,7 @@
           "mean_ms": 4.061,
           "p99_ms": 7.185
         },
-        "J_star_Guided": {
+        "M_crit_Guided": {
           "mean_ms": 3.911,
           "p99_ms": 7.042
         },
@@ -11644,7 +11729,7 @@
           "mean_ms": 4.05,
           "p99_ms": 7.163
         },
-        "J_star_Guided": {
+        "M_crit_Guided": {
           "mean_ms": 3.9,
           "p99_ms": 7.02
         },
@@ -11669,7 +11754,7 @@
           "mean_ms": 9.271,
           "p99_ms": 12.822
         },
-        "J_star_Guided": {
+        "M_crit_Guided": {
           "mean_ms": 9.271,
           "p99_ms": 12.822
         },
@@ -11692,7 +11777,7 @@
           "mean_ms": 9.151,
           "p99_ms": 12.654
         },
-        "J_star_Guided": {
+        "M_crit_Guided": {
           "mean_ms": 9.151,
           "p99_ms": 12.654
         },
@@ -11715,7 +11800,7 @@
           "mean_ms": 9.091,
           "p99_ms": 12.57
         },
-        "J_star_Guided": {
+        "M_crit_Guided": {
           "mean_ms": 9.091,
           "p99_ms": 12.57
         },
@@ -11738,7 +11823,7 @@
           "mean_ms": 9.061,
           "p99_ms": 12.528
         },
-        "J_star_Guided": {
+        "M_crit_Guided": {
           "mean_ms": 9.061,
           "p99_ms": 12.528
         },
@@ -12142,15 +12227,15 @@
   },
   "pillar5_compiler_and_prod_baselines": {
     "compiler_pass_timings_ms": {
-      "hnf_single_ms": 0.0048,
-      "hnf_3cases_ms": 0.0215,
-      "gf2_fp32_split_bits_ms": 6.8711,
-      "gf2_fp16_tma_128b_ms": 0.7862,
-      "mixed_radix_6configs_ms": 0.6926,
-      "dram_capsule_ms": 0.0036,
-      "moe_ast_fallback_ms": 0.0032,
-      "total_all_tiers_ms": 8.3615,
-      "wall_clock_first_call_ms": 106.52
+      "hnf_single_ms": 0.0047,
+      "hnf_3cases_ms": 0.0216,
+      "gf2_fp32_split_bits_ms": 6.8314,
+      "gf2_fp16_tma_128b_ms": 0.7722,
+      "mixed_radix_6configs_ms": 5.7334,
+      "dram_capsule_ms": 0.0037,
+      "moe_ast_fallback_ms": 0.0031,
+      "total_all_tiers_ms": 13.3485,
+      "wall_clock_first_call_ms": 221.71
     },
     "t4": {
       "exp7_hnf_conv": {

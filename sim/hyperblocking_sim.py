@@ -309,7 +309,7 @@ def solve_gf2_swizzle_example(v: int = 2) -> Dict:
     # Search over sparse matrices F: 3 output bits x 4 source bits (12 bits total = 4096 choices)
     best_nnz = 99
     best_F = None
-    feasible_count = 0
+    feasible_nnzs: List[int] = []
     for mask in range(1 << (len(bank_target_bits) * len(src_bits))):
         # F[row] is 4-bit mask over src_bits; row in 0..2 corresponds to bank bits 2..4
         cols = []
@@ -339,16 +339,23 @@ def solve_gf2_swizzle_example(v: int = 2) -> Dict:
             if not ok:
                 break
         if ok:
-            feasible_count += 1
+            feasible_nnzs.append(nnz)
             if nnz < best_nnz or (nnz == best_nnz and cols == [1, 1, 2, 4]):
                 best_nnz = nnz
                 best_F = cols
 
+    feasible_nnzs.sort()
+    nnz_hist = {k: feasible_nnzs.count(k) for k in sorted(set(feasible_nnzs))}
+    median_nnz = feasible_nnzs[len(feasible_nnzs) // 2]
     # Verify canonical sparse solution F = [e0 (bit2), e0, e1, e2] -> cols [1, 1, 2, 4]
     canonical_cols = [1, 1, 2, 4]
     return {
-        "feasible_matrices": feasible_count,
+        "feasible_matrices": len(feasible_nnzs),
         "min_nnz": best_nnz,
+        "median_nnz": median_nnz,
+        "mean_nnz": round(sum(feasible_nnzs) / len(feasible_nnzs), 2),
+        "max_nnz": max(feasible_nnzs),
+        "nnz_histogram": nnz_hist,
         "best_F_cols": best_F,
         "canonical_F_cols": canonical_cols,
         "canonical_formula": "f(m,k) = ((k >> 2) & 7) ^ ((m >> 5) & 1)",
@@ -382,6 +389,21 @@ def simulate_gpu_smem_stages() -> Dict:
         # Expert CuTe Swizzle<B=3, M=2, S=7>: XORs source bits [M+S..M+S+B-1] = [9..11] into [2..4]
         a = k * ld + col
         return a ^ (((a >> 9) & 7) << 2)
+
+    def cute_swizzle_comp_addr(k: int, col: int, ld: int) -> int:
+        # Composed CuTe Swizzle<3,2,3> o Swizzle<3,2,7> (nnz=6 on bits {5,6,7,9,10,11})
+        a = k * ld + col
+        return a ^ (((a >> 5) & 7) << 2) ^ (((a >> 9) & 7) << 2)
+
+    def median_gf2_swizzle_addr(k: int, col: int, ld: int) -> int:
+        # Exact median-density (nnz=7, cols=[3,3,5,4]) conflict-free GF(2) swizzle on {5,9,10,11}
+        a = k * ld + col
+        b0 = (a >> 5) & 1
+        b1 = (a >> 9) & 1
+        b2 = (a >> 10) & 1
+        b3 = (a >> 11) & 1
+        x = (3 * b0) ^ (3 * b1) ^ (5 * b2) ^ (4 * b3)
+        return a ^ (x << 2)
 
     def dense_gf2_swizzle_addr(k: int, col: int, ld: int) -> int:
         # Max-density (nnz=10, cols=[7,7,5,3]) conflict-free GF(2) swizzle on bits {5,9,10,11}
@@ -528,6 +550,8 @@ def simulate_gpu_smem_stages() -> Dict:
         "Aligned Pad (ld=132)": sim_cross_stage_contention(132, False, 4, False),
         "CuTe Swizzle<3,2,3>": sim_cross_stage_contention(128, False, 0, False, swizzle_fn=cute_swizzle_323_addr),
         "CuTe Swizzle<3,2,7>": sim_cross_stage_contention(128, False, 0, False, swizzle_fn=cute_swizzle_327_addr),
+        "Composed CuTe <3,2,3>o<3,2,7>": sim_cross_stage_contention(128, False, 0, False, swizzle_fn=cute_swizzle_comp_addr),
+        "Median GF(2) (nnz=7)": sim_cross_stage_contention(128, False, 0, False, swizzle_fn=median_gf2_swizzle_addr),
         "Dense GF(2) (nnz=10)": sim_cross_stage_contention(128, False, 0, False, swizzle_fn=dense_gf2_swizzle_addr),
         "GF(2) Intra-Swizzle Only": sim_cross_stage_contention(128, True, 0, False),
         "Full Hyperblocking (GF(2)+Rot)": sim_cross_stage_contention(128, True, 44, False),
@@ -536,8 +560,9 @@ def simulate_gpu_smem_stages() -> Dict:
     c327 = schemes["CuTe Swizzle<3,2,7>"]["intra"]
     assert c327["kappa_a_stage"] == 1.0 and c327["kappa_a_frag_Q"] == 1.0
     assert c327["kappa_a_frag_S"] == 2.0 and c327["total_wf_S"] == 1792
-    dgf2 = schemes["Dense GF(2) (nnz=10)"]["intra"]
-    assert dgf2["total_wf_S"] == 1280 and dgf2["total_wf_Q"] == 4352
+    for cfree_key in ("Composed CuTe <3,2,3>o<3,2,7>", "Median GF(2) (nnz=7)", "Dense GF(2) (nnz=10)"):
+        ck = schemes[cfree_key]["intra"]
+        assert ck["total_wf_S"] == 1280 and ck["total_wf_Q"] == 4352, f"{cfree_key}: {ck}"
 
     # Problem size sweep N in [256, 4096] step 64: Exact 32-partition L2 trace + SMEM bank serialization
     n_sweep = []
@@ -899,7 +924,7 @@ def simulate_npu_moe_ragged() -> Dict:
         eta_copy = c_pack / m_e
         j_always_hb = 1.0 + eta_copy + 0.04 * min(systolic_pad_overhead, 0.5)
 
-        # 4. J*-Guided Selective Hyperblocking: use compact micro-tile (no repack) if M_e <= M_crit,
+        # 4. M_crit-Guided Selective Hyperblocking: use compact micro-tile (no repack) if M_e <= M_crit,
         #    and Hyperblock if M_e > M_crit
         if m_e <= m_crit_analytical:
             j_guided = 1.0 + 0.12 * min(systolic_pad_overhead, 1.5) + (conflict_pen * 0.45)
@@ -1005,13 +1030,13 @@ def simulate_npu_moe_ragged() -> Dict:
             "Unpacked Tiled": dist_stats(unpacked_step_means, unpacked_step_maxs),
             "Always Full-Pad-128": dist_stats(pad_step_means, pad_step_maxs),
             "Always Hyperblock": dist_stats(hb_step_means, hb_step_maxs),
-            "J*-Guided Hyperblocking": dist_stats(guided_step_means, guided_step_maxs),
+            "M_crit-Guided Hyperblocking": dist_stats(guided_step_means, guided_step_maxs),
         },
         "distributed_moe_ep64_decode": {
             "Unpacked Tiled": dist_stats(dec_unp_m, dec_unp_x),
             "Always Full-Pad-128": dist_stats(dec_pad_m, dec_pad_x),
             "Always Hyperblock": dist_stats(dec_hb_m, dec_hb_x),
-            "J*-Guided Hyperblocking": dist_stats(dec_gui_m, dec_gui_x),
+            "M_crit-Guided Hyperblocking": dist_stats(dec_gui_m, dec_gui_x),
         },
     }
 
@@ -1649,56 +1674,73 @@ def simulate_mixed_radix_npu() -> Dict:
         r_grp = b // v  # number of V-word vectors filling all B banks once (ideal W* = 1)
         st_words = cfg["stage_vecs"] * v
         assert 3 * st_words <= b, f"3 concurrent stages exceed banks {b}"
+        tile_rows = 32
 
         # Intra-tile transposed column access across R_grp rows
         intra_unp = [r * ld_u + q for r in range(r_grp) for q in range(v)]
         intra_pad = [r * ld_p + q for r in range(r_grp) for q in range(v)]
 
-        # Best single-pattern linear GF(2) bit-XOR over sub-block bits [log2(v)..6]
+        # Linear GF(2) bit-XOR over bits [log2(v)..log2(v)+3]: compare wave-0 vs all sliding waves r0..r0+r_grp-1
         best_gf2_w = 10**9
+        best_gf2_slide_k = 1e9
         v_shift = int(math.log2(v))
         for mask in range(1 << 4):
-            addrs = [((r * ld_u) ^ (((r & mask) << v_shift))) + q for r in range(r_grp) for q in range(v)]
-            w_tot, _, _ = eval_wavefronts([addrs], b)
+            addrs0 = [((r * ld_u) ^ ((r & mask) << v_shift)) + q for r in range(r_grp) for q in range(v)]
+            w_tot, _, _ = eval_wavefronts([addrs0], b)
             if w_tot < best_gf2_w:
                 best_gf2_w = w_tot
+            worst_slide_k = 1.0
+            for r0 in range(0, max(1, tile_rows - r_grp + 1)):
+                addrs_s = [(((r0 + r) * ld_u) ^ (((r0 + r) & mask) << v_shift)) + q for r in range(r_grp) for q in range(v)]
+                _, _, k_s = eval_wavefronts([addrs_s], b)
+                if k_s > worst_slide_k:
+                    worst_slide_k = k_s
+            if worst_slide_k < best_gf2_slide_k:
+                best_gf2_slide_k = worst_slide_k
         gf2_intra_k = round(best_gf2_w / max(1, eval_wavefronts([intra_unp], b)[1]), 3)
+        gf2_slide_k = round(best_gf2_slide_k, 3)
 
-        # Modular rotation L_mod: choose smallest multiple of V giving gcd(ld_u + delta_row, B) == gcd(B, V)
-        delta_row = v
-        while math.gcd(ld_u + delta_row, b) != g_bv:
-            delta_row += v
+        # Modular rotation L_mod (exact dual-mode semantics matching hb_compiler.py):
+        #   - When B | ld_u: in-row barrel shift -> 0.00% waste
+        #   - Otherwise (B does not divide ld_u): linear stride skew + stage gap
         tile_words_u = r_grp * ld_u
         tile_words_p = r_grp * ld_p
-        s_cap_words = 3 * tile_words_u
-        intra_mod = [(r * (ld_u + delta_row) + q) % s_cap_words for r in range(r_grp) for q in range(v)]
-
-        # 3-stage concurrent accesses across disjoint SRAM stage buffers
-        # Pick smallest V-aligned delta_stage yielding disjoint 3-stage bank windows
-        delta_stage = v
-        while (
-            ((delta_stage + (st_words - 1)) >= b)
-            or ((2 * delta_stage) < st_words)
-            or any(
-                len({((_st * (tile_words_u + delta_stage) + w) % b) for _st in range(3) for w in range(st_words)})
-                < 3 * st_words
-                for _ in (0,)
-            )
-        ):
-            delta_stage += v
-            if delta_stage > b:
-                # Search modulo b directly using exact disjointness check
-                delta_stage = next(
-                    ds
-                    for ds in range(v, b, v)
-                    if len({((_st * (tile_words_u + ds) + w) % b) for _st in range(3) for w in range(st_words)})
-                    == 3 * st_words
+        if ld_u % b == 0:
+            l_mod_mode = "barrel_in_row"
+            delta_row = next(
+                dr for dr in range(0, b, v)
+                if all(
+                    eval_wavefronts([[((r0 + r) * ld_u + ((r0 + r) * dr) % ld_u + q) for r in range(r_grp) for q in range(v)]], b)[2] == 1.0
+                    for r0 in range(0, max(1, tile_rows - r_grp + 1))
                 )
-                break
+            )
+            delta_stage = next(
+                ds for ds in range(v, b, v)
+                if len({((_st * tile_rows * ld_u + ((w + _st * ds) % ld_u)) % b) for _st in range(3) for w in range(st_words)}) == 3 * st_words
+            )
+            intra_mod = [(r * ld_u + (r * delta_row) % ld_u + q) for r in range(r_grp) for q in range(v)]
+            cross_mod = [_st * tile_rows * ld_u + ((st_w + _st * delta_stage) % ld_u) for _st in range(3) for st_w in range(st_words)]
+            l_mod_row_waste_pct = 0.0
+            l_mod_waste_pct = 0.0
+        else:
+            l_mod_mode = "linear_stride_skew"
+            delta_row = v
+            while math.gcd(ld_u + delta_row, b) != g_bv:
+                delta_row += v
+            stride_m = ld_u + delta_row
+            delta_stage = next(
+                ds for ds in range(v, b, v)
+                if len({((_st * (tile_rows * stride_m + ds) + w) % b) for _st in range(3) for w in range(st_words)}) == 3 * st_words
+            )
+            intra_mod = [(r * stride_m + q) for r in range(r_grp) for q in range(v)]
+            cross_mod = [_st * (tile_rows * stride_m + delta_stage) + st_w for _st in range(3) for st_w in range(st_words)]
+            useful_words = 3 * tile_rows * ld_u
+            alloc_words = 3 * tile_rows * stride_m + 2 * delta_stage
+            l_mod_row_waste_pct = round(100.0 * delta_row / stride_m, 2)
+            l_mod_waste_pct = round(100.0 * (alloc_words - useful_words) / alloc_words, 2)
 
         cross_unp = [_st * tile_words_u + st_w for _st in range(3) for st_w in range(st_words)]
         cross_pad = [_st * tile_words_p + st_w for _st in range(3) for st_w in range(st_words)]
-        cross_mod = [_st * (tile_words_u + delta_stage) + st_w for _st in range(3) for st_w in range(st_words)]
 
         _, _, k_intra_unp = eval_wavefronts([intra_unp], b)
         _, _, k_intra_pad = eval_wavefronts([intra_pad], b)
@@ -1718,19 +1760,25 @@ def simulate_mixed_radix_npu() -> Dict:
             "coprime_pad_kappa_intra": round(k_intra_pad, 3),
             "coprime_pad_kappa_cross": round(k_cross_pad, 3),
             "gf2_only_kappa_intra": gf2_intra_k,
+            "gf2_slide_kappa_intra": gf2_slide_k,
+            "l_mod_mode": l_mod_mode,
             "l_mod_delta_row": delta_row,
             "l_mod_delta_stage": delta_stage,
             "l_mod_kappa_intra": round(k_intra_mod, 3),
             "l_mod_kappa_cross": round(k_cross_mod, 3),
-            "l_mod_waste_pct": 0.0,
+            "l_mod_row_waste_pct": l_mod_row_waste_pct,
+            "l_mod_waste_pct": l_mod_waste_pct,
         })
 
     return {
         "configs": rows_out,
         "cute_triton_f2_note": (
-            "All F2-only swizzle frameworks (CuTe Swizzle<B,M,S> and Triton Linear Layouts) are restricted to "
-            "bitwise XOR over power-of-two fields; they match gf2_only_kappa_intra (2.00x residual odd-factor "
-            "conflicts on B in {36, 48, 31}) and suffer 3.00x cross-stage contention without stage rotation."
+            "Bitwise GF(2) XOR cannot eliminate residual odd-factor conflicts whenever gcd(ld, q) > 1 or across "
+            "sliding waves for odd multiples (2.00x on B in {12, 24} ld=96 across sliding waves and on B in {36, 48, 31}); "
+            "it happens to resolve B=24, ld=128 (gcd(128,3)=1) intra-stage via carrier coprimality while still leaving "
+            "3.00x cross-stage contention without stage rotation. L_mod achieves 0.00% waste via in-row barrel shift "
+            "whenever B | ld (5/6 rows), and matches padding's row skew (8.57% row, 8.79% total with stage gap) on "
+            "B=24, ld=128 while eliminating 3-stage cross-stage conflicts (3.00 -> 1.00)."
         ),
     }
 
@@ -1815,7 +1863,7 @@ def simulate_moe_interconnect_sensitivity() -> Dict:
                 "Unpacked_Tiled": s_u,
                 "Always_Full_Pad_128": s_p,
                 "Always_Hyperblock": s_h,
-                "J_star_Guided": s_g,
+                "M_crit_Guided": s_g,
                 "speedup_mean_vs_unpacked": round(s_u["mean_ms"] / s_g["mean_ms"], 3),
                 "speedup_mean_vs_pad128": round(s_p["mean_ms"] / s_g["mean_ms"], 3),
                 "speedup_p99_vs_unpacked": round(s_u["p99_ms"] / s_g["p99_ms"], 3),
@@ -1919,6 +1967,19 @@ def verify_column_hnf_general() -> Dict:
             "disjoint": disjoint,
         })
 
+    # Cartesian q-box bounds for 1D Exp 7a (H=[4,6], Q=[2,3]), 1D Exp 7b (H=[2,1], Q=[2,1]),
+    # and 2D 3-column example (Q=[[2,0,3],[0,1,1]])
+    q_exp7a = [2 * ho + 3 * r for ho in range(64) for r in range(4)]
+    q_exp7a_box = max(q_exp7a) - min(q_exp7a) + 1
+    q_exp7b = [2 * ho + r for ho in range(64) for r in range(7)]
+    q_exp7b_box = max(q_exp7b) - min(q_exp7b) + 1
+    q0_vals = [q[0] for q in compressed_pts]
+    q1_vals = [q[1] for q in compressed_pts]
+    q_box_2d = (max(q0_vals) - min(q0_vals) + 1) * (max(q1_vals) - min(q1_vals) + 1)
+    assert len(set(q_exp7a)) == 134 and q_exp7a_box == 136
+    assert len(set(q_exp7b)) == 133 and q_exp7b_box == 133
+    assert q_box_2d == 540
+
     return {
         "example_1d": {
             "H": H_1d[0],
@@ -1928,6 +1989,14 @@ def verify_column_hnf_general() -> Dict:
             "htilde_missed_odd": full_cov_1d - sub_cov_1d,
             "q_exact_card": full_cov_1d == q_cov_1d,
         },
+        "exp7_qbox_checks": {
+            "exp7a_active": len(set(q_exp7a)),
+            "exp7a_qbox": q_exp7a_box,
+            "exp7a_im2col_ratio": round((64 * 4) / q_exp7a_box, 2),
+            "exp7b_active": len(set(q_exp7b)),
+            "exp7b_qbox": q_exp7b_box,
+            "exp7b_im2col_ratio": round((64 * 7) / q_exp7b_box, 2),
+        },
         "example_2d_dependent_col": {
             "H": H,
             "Lambda": Lambda,
@@ -1935,6 +2004,7 @@ def verify_column_hnf_general() -> Dict:
             "loop_points": 512,
             "unique_accessed": len(accessed_pts),
             "unique_compressed": len(compressed_pts),
+            "q_box_2d": q_box_2d,
             "htilde_covered": len(htilde_pts),
             "htilde_missed": missed_by_htilde,
             "bijection_mismatches": max_mismatch,

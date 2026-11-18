@@ -2,7 +2,7 @@
 %%% Do NOT edit. File created by BibTeX with style
 %%% ACM-Reference-Format-Journals [18-Jan-2012].
 
-\begin{thebibliography}{68}
+\begin{thebibliography}{70}
 
 %%% ====================================================================
 %%% NOTE TO THE USER: you can override these defaults by providing
@@ -414,6 +414,18 @@
 \href{https://doi.org/10.48550/arXiv.2606.05511}{doi:\nolinkurl{10.48550/arXiv.2606.05511}}
 
 
+\bibitem[Kannan and Bachem(1979)]%
+        {KannanBachem1979}
+\bibfield{author}{\bibinfo{person}{Ravindran Kannan} {and}
+  \bibinfo{person}{Achim Bachem}.} \bibinfo{year}{1979}\natexlab{}.
+\newblock \showarticletitle{Polynomial Algorithms for Computing the {Smith} and
+  {Hermite} Normal Forms of an Integer Matrix}.
+\newblock \bibinfo{journal}{\emph{SIAM J. Comput.}} \bibinfo{volume}{8},
+  \bibinfo{number}{4} (\bibinfo{year}{1979}), \bibinfo{pages}{499--507}.
+\newblock
+\href{https://doi.org/10.1137/0208040}{doi:\nolinkurl{10.1137/0208040}}
+
+
 \bibitem[Kim et~al\mbox{.}(2026)]%
         {Kim2026PATTON}
 \bibfield{author}{\bibinfo{person}{Hangyeol Kim}, \bibinfo{person}{Sanghyun
@@ -736,6 +748,17 @@
   (\bibinfo{year}{2026}).
 \newblock
 \href{https://doi.org/10.48550/arXiv.2608.15383}{doi:\nolinkurl{10.48550/arXiv.2608.15383}}
+
+
+\bibitem[Schrijver(1986)]%
+        {Schrijver1986}
+\bibfield{author}{\bibinfo{person}{Alexander Schrijver}.}
+  \bibinfo{year}{1986}\natexlab{}.
+\newblock \bibinfo{booktitle}{\emph{Theory of Linear and Integer Programming}}.
+\newblock \bibinfo{publisher}{John Wiley \& Sons},
+  \bibinfo{address}{Chichester, UK}.
+\newblock
+\showISBNx{978-0-471-90854-8}
 
 
 \bibitem[Shah et~al\mbox{.}(2024)]%

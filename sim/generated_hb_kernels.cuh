@@ -55,6 +55,22 @@ __host__ __device__ __forceinline__ int gf2_swizzle_fp16_128b_half(int row, int 
   return (swz_word << 1) | (col & 1);
 }
 
+// Compiler-synthesized Hopper TMA + wgmma descriptor constants
+constexpr int TMA_K32_LAYOUT_TYPE = 2;
+constexpr int TMA_K32_SBO_BYTES = 512;
+constexpr int TMA_K48_B0_ELEMS = 32;
+constexpr int TMA_K48_B0_LAYOUT = 2;
+constexpr int TMA_K48_B0_SBO = 512;
+constexpr int TMA_K48_B1_ELEMS = 16;
+constexpr int TMA_K48_B1_LAYOUT = 3;
+constexpr int TMA_K48_B1_SBO = 256;
+constexpr int TMA_K96_B0_ELEMS = 64;
+constexpr int TMA_K96_B1_ELEMS = 32;
+constexpr int TMA_MN64_TRANS_B = 1;
+constexpr int TMA_MN64_SBO = 1024;
+constexpr int TMA_FP8_K64_LAYOUT = 2;
+constexpr int TMA_FP8_K64_SBO = 512;
+
 // ----------------------------------------------------------------------------
 // 3. Coupled 1 KB DRAM Row Capsule Specification (Exp 3 / HBM2 Model)
 //    Packs 56 groups (896 B W + 112 B S + 16 B slack = 1024 B, 98.44% density)
