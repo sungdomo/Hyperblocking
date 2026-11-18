@@ -2,7 +2,7 @@
 %%% Do NOT edit. File created by BibTeX with style
 %%% ACM-Reference-Format-Journals [18-Jan-2012].
 
-\begin{thebibliography}{56}
+\begin{thebibliography}{68}
 
 %%% ====================================================================
 %%% NOTE TO THE USER: you can override these defaults by providing
@@ -51,6 +51,20 @@
   (SC)}}. \bibinfo{pages}{40:1--40:11}.
 \newblock
 \href{https://doi.org/10.1109/SC.2012.107}{doi:\nolinkurl{10.1109/SC.2012.107}}
+
+
+\bibitem[Baskaran et~al\mbox{.}(2008)]%
+        {Baskaran2008GPGPU}
+\bibfield{author}{\bibinfo{person}{Muthu~Manikandan Baskaran},
+  \bibinfo{person}{Uday Bondhugula}, \bibinfo{person}{Sriram Krishnamoorthy},
+  \bibinfo{person}{J. Ramanujam}, \bibinfo{person}{Atanas Rountev}, {and}
+  \bibinfo{person}{Ponnuswamy Sadayappan}.} \bibinfo{year}{2008}\natexlab{}.
+\newblock \showarticletitle{A Compiler Framework for Optimization of Affine
+  Loop Nests for {GPGPUs}}. In \bibinfo{booktitle}{\emph{Proceedings of the
+  22nd Annual International Conference on Supercomputing (ICS)}}.
+  \bibinfo{pages}{225--234}.
+\newblock
+\href{https://doi.org/10.1145/1375527.1375562}{doi:\nolinkurl{10.1145/1375527.1375562}}
 
 
 \bibitem[Bilmes et~al\mbox{.}(1997)]%
@@ -245,6 +259,18 @@
 \tempurl}
 
 
+\bibitem[Frailong et~al\mbox{.}(1985)]%
+        {FrailongJalbyLenfant1985}
+\bibfield{author}{\bibinfo{person}{Jean-Marc Frailong},
+  \bibinfo{person}{William Jalby}, {and} \bibinfo{person}{Jacques Lenfant}.}
+  \bibinfo{year}{1985}\natexlab{}.
+\newblock \showarticletitle{{XOR}-Schemes: A Flexible Data Organization in
+  Parallel Memories}. In \bibinfo{booktitle}{\emph{Proceedings of the
+  International Conference on Parallel Processing (ICPP)}}.
+  \bibinfo{pages}{276--283}.
+\newblock
+
+
 \bibitem[Frantar et~al\mbox{.}(2025)]%
         {Frantar2025Marlin}
 \bibfield{author}{\bibinfo{person}{Elias Frantar}, \bibinfo{person}{Roberto~L.
@@ -286,6 +312,15 @@
 \href{https://doi.org/10.1145/3235029}{doi:\nolinkurl{10.1145/3235029}}
 
 
+\bibitem[Gerganov(2023)]%
+        {Gerganov2023LlamaCpp}
+\bibfield{author}{\bibinfo{person}{Georgi Gerganov}.}
+  \bibinfo{year}{2023}\natexlab{}.
+\newblock \bibinfo{title}{{llama.cpp}: {LLM} Inference in {C/C++}}.
+\newblock \bibinfo{howpublished}{\url{https://github.com/ggml-org/llama.cpp}}.
+\newblock
+
+
 \bibitem[Goto and van~de Geijn(2008)]%
         {GotoVanDeGeijn2008}
 \bibfield{author}{\bibinfo{person}{Kazushige Goto} {and}
@@ -310,6 +345,17 @@
 \href{https://doi.org/10.1109/TC.1987.5009496}{doi:\nolinkurl{10.1109/TC.1987.5009496}}
 
 
+\bibitem[Hill and Smith(1989)]%
+        {HillSmith1989}
+\bibfield{author}{\bibinfo{person}{Mark~D. Hill} {and}
+  \bibinfo{person}{Alan~Jay Smith}.} \bibinfo{year}{1989}\natexlab{}.
+\newblock \showarticletitle{Evaluating Associativity in {CPU} Caches}.
+\newblock \bibinfo{journal}{\emph{IEEE Trans. Comput.}} \bibinfo{volume}{38},
+  \bibinfo{number}{12} (\bibinfo{year}{1989}), \bibinfo{pages}{1612--1630}.
+\newblock
+\href{https://doi.org/10.1109/12.40842}{doi:\nolinkurl{10.1109/12.40842}}
+
+
 \bibitem[Horga et~al\mbox{.}(2022)]%
         {Horga2022BankConflicts}
 \bibfield{author}{\bibinfo{person}{Adrian Horga}, \bibinfo{person}{Ahmed
@@ -321,6 +367,23 @@
   \bibinfo{volume}{127} (\bibinfo{year}{2022}), \bibinfo{pages}{102518}.
 \newblock
 \href{https://doi.org/10.1016/j.sysarc.2022.102518}{doi:\nolinkurl{10.1016/j.sysarc.2022.102518}}
+
+
+\bibitem[Hwang et~al\mbox{.}(2023)]%
+        {Hwang2023Tutel}
+\bibfield{author}{\bibinfo{person}{Changho Hwang}, \bibinfo{person}{Wei Cui},
+  \bibinfo{person}{Yifan Xiong}, \bibinfo{person}{Ziyue Yang},
+  \bibinfo{person}{Ze Liu}, \bibinfo{person}{Han Hu}, \bibinfo{person}{Zilong
+  Wang}, \bibinfo{person}{Rafael Salas}, \bibinfo{person}{Jithin Jose},
+  \bibinfo{person}{Prabhat Ram}, \bibinfo{person}{Joe Chau},
+  \bibinfo{person}{Peng Cheng}, \bibinfo{person}{Fan Yang},
+  \bibinfo{person}{Mao Yang}, {and} \bibinfo{person}{Yongqiang Xiong}.}
+  \bibinfo{year}{2023}\natexlab{}.
+\newblock \showarticletitle{Tutel: Adaptive Mixture-of-Experts at Scale}. In
+  \bibinfo{booktitle}{\emph{Proceedings of Machine Learning and Systems
+  (MLSys)}}, Vol.~\bibinfo{volume}{5}. \bibinfo{pages}{269--287}.
+\newblock
+\href{https://doi.org/10.48550/arXiv.2206.03382}{doi:\nolinkurl{10.48550/arXiv.2206.03382}}
 
 
 \bibitem[Jiang et~al\mbox{.}(2024)]%
@@ -364,18 +427,30 @@
 \href{https://doi.org/10.48550/arXiv.2609.11392}{doi:\nolinkurl{10.48550/arXiv.2609.11392}}
 
 
-\bibitem[Krishnamoorthy et~al\mbox{.}(2007)]%
-        {Krishnamoorthy2007}
-\bibfield{author}{\bibinfo{person}{Sriram Krishnamoorthy},
-  \bibinfo{person}{Muthu Baskaran}, \bibinfo{person}{Uday Bondhugula},
-  \bibinfo{person}{J. Ramanujam}, \bibinfo{person}{Atanas Rountev}, {and}
-  \bibinfo{person}{P. Sadayappan}.} \bibinfo{year}{2007}\natexlab{}.
-\newblock \showarticletitle{Effective Automatic Parallelization of Stencil
-  Computations}. In \bibinfo{booktitle}{\emph{Proceedings of the ACM SIGPLAN
-  Conference on Programming Language Design and Implementation (PLDI)}}.
-  \bibinfo{pages}{235--244}.
+\bibitem[Kuck and Stokes(1982)]%
+        {KuckStokes1982BSP}
+\bibfield{author}{\bibinfo{person}{David~J. Kuck} {and}
+  \bibinfo{person}{Richard~A. Stokes}.} \bibinfo{year}{1982}\natexlab{}.
+\newblock \showarticletitle{The {Burroughs} Scientific Processor ({BSP})}.
+\newblock \bibinfo{journal}{\emph{IEEE Trans. Comput.}} \bibinfo{volume}{C-31},
+  \bibinfo{number}{5} (\bibinfo{year}{1982}), \bibinfo{pages}{363--376}.
 \newblock
-\href{https://doi.org/10.1145/1250734.1250761}{doi:\nolinkurl{10.1145/1250734.1250761}}
+\href{https://doi.org/10.1109/TC.1982.1676014}{doi:\nolinkurl{10.1109/TC.1982.1676014}}
+
+
+\bibitem[Kwon et~al\mbox{.}(2019)]%
+        {Kwon2019MAESTRO}
+\bibfield{author}{\bibinfo{person}{Hyoukjun Kwon}, \bibinfo{person}{Prasanth
+  Chatarasi}, \bibinfo{person}{Michael Pellauer}, \bibinfo{person}{Angshuman
+  Parashar}, \bibinfo{person}{Vivek Sarkar}, {and} \bibinfo{person}{Tushar
+  Krishna}.} \bibinfo{year}{2019}\natexlab{}.
+\newblock \showarticletitle{Understanding Reuse, Performance, and Hardware Cost
+  of {DNN} Dataflows: A Data-Centric Approach}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the 52nd Annual IEEE/ACM
+  International Symposium on Microarchitecture (MICRO)}}.
+  \bibinfo{pages}{754--768}.
+\newblock
+\href{https://doi.org/10.1145/3352460.3358252}{doi:\nolinkurl{10.1145/3352460.3358252}}
 
 
 \bibitem[Kwon et~al\mbox{.}(2023)]%
@@ -433,6 +508,22 @@
 \href{https://doi.org/10.1145/106972.106981}{doi:\nolinkurl{10.1145/106972.106981}}
 
 
+\bibitem[Lattner et~al\mbox{.}(2021)]%
+        {Lattner2021MLIR}
+\bibfield{author}{\bibinfo{person}{Chris Lattner}, \bibinfo{person}{Mehdi
+  Amini}, \bibinfo{person}{Uday Bondhugula}, \bibinfo{person}{Albert Cohen},
+  \bibinfo{person}{Andy Davis}, \bibinfo{person}{Jacques~A. Pienaar},
+  \bibinfo{person}{River Riddle}, \bibinfo{person}{Tatiana Shpeisman},
+  \bibinfo{person}{Nicolas Vasilache}, {and} \bibinfo{person}{Oleksandr
+  Zinenko}.} \bibinfo{year}{2021}\natexlab{}.
+\newblock \showarticletitle{{MLIR}: Scaling Compiler Infrastructure for Domain
+  Specific Computation}. In \bibinfo{booktitle}{\emph{Proceedings of the
+  IEEE/ACM International Symposium on Code Generation and Optimization (CGO)}}.
+  \bibinfo{pages}{2--14}.
+\newblock
+\href{https://doi.org/10.1109/CGO51591.2021.9370308}{doi:\nolinkurl{10.1109/CGO51591.2021.9370308}}
+
+
 \bibitem[Lawrie(1975)]%
         {Lawrie1975}
 \bibfield{author}{\bibinfo{person}{Duncan~H. Lawrie}.}
@@ -443,6 +534,17 @@
   \bibinfo{number}{12} (\bibinfo{year}{1975}), \bibinfo{pages}{1145--1155}.
 \newblock
 \href{https://doi.org/10.1109/T-C.1975.224157}{doi:\nolinkurl{10.1109/T-C.1975.224157}}
+
+
+\bibitem[Lawrie and Vora(1982)]%
+        {LawrieVora1982}
+\bibfield{author}{\bibinfo{person}{Duncan~H. Lawrie} {and}
+  \bibinfo{person}{Chandra~R. Vora}.} \bibinfo{year}{1982}\natexlab{}.
+\newblock \showarticletitle{The Prime Memory System for Array Access}.
+\newblock \bibinfo{journal}{\emph{IEEE Trans. Comput.}} \bibinfo{volume}{C-31},
+  \bibinfo{number}{5} (\bibinfo{year}{1982}), \bibinfo{pages}{435--442}.
+\newblock
+\href{https://doi.org/10.1109/TC.1982.1676020}{doi:\nolinkurl{10.1109/TC.1982.1676020}}
 
 
 \bibitem[Lefebvre and Feautrier(1998)]%
@@ -541,6 +643,22 @@
 \href{https://doi.org/10.48550/arXiv.2608.10119}{doi:\nolinkurl{10.48550/arXiv.2608.10119}}
 
 
+\bibitem[Parashar et~al\mbox{.}(2019)]%
+        {Parashar2019Timeloop}
+\bibfield{author}{\bibinfo{person}{Angshuman Parashar},
+  \bibinfo{person}{Priyanka Raina}, \bibinfo{person}{Yakun~Sophia Shao},
+  \bibinfo{person}{Yu-Hsin Chen}, \bibinfo{person}{Victor~A. Ying},
+  \bibinfo{person}{Anurag Mukkara}, \bibinfo{person}{Rangharajan Venkatesan},
+  \bibinfo{person}{Brucek Khailany}, \bibinfo{person}{Stephen~W. Keckler},
+  {and} \bibinfo{person}{Joel~S. Emer}.} \bibinfo{year}{2019}\natexlab{}.
+\newblock \showarticletitle{Timeloop: A Systematic Approach to {DNN}
+  Accelerator Evaluation}. In \bibinfo{booktitle}{\emph{IEEE International
+  Symposium on Performance Analysis of Systems and Software (ISPASS)}}.
+  \bibinfo{pages}{304--315}.
+\newblock
+\href{https://doi.org/10.1109/ISPASS.2019.00042}{doi:\nolinkurl{10.1109/ISPASS.2019.00042}}
+
+
 \bibitem[Park et~al\mbox{.}(2024)]%
         {Park2024AttAcc}
 \bibfield{author}{\bibinfo{person}{Jaehyun Park}, \bibinfo{person}{Jaewan
@@ -590,6 +708,22 @@
   \bibinfo{pages}{38--49}.
 \newblock
 \href{https://doi.org/10.1145/277650.277661}{doi:\nolinkurl{10.1145/277650.277661}}
+
+
+\bibitem[Rouhani et~al\mbox{.}(2023)]%
+        {Rouhani2023Microscaling}
+\bibfield{author}{\bibinfo{person}{Bita~Darvish Rouhani},
+  \bibinfo{person}{Ritchie Zhao}, \bibinfo{person}{Ankit More},
+  \bibinfo{person}{Mathew Hall}, \bibinfo{person}{Alireza Khodamoradi},
+  \bibinfo{person}{Summer Deng}, \bibinfo{person}{Dhruv Choudhary},
+  \bibinfo{person}{Marius Cornea}, \bibinfo{person}{Eric Dellinger},
+  \bibinfo{person}{Kristof Denolf}, {et~al\mbox{.}}}
+  \bibinfo{year}{2023}\natexlab{}.
+\newblock \showarticletitle{Microscaling Data Formats for Deep Learning}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2310.10537}}
+  (\bibinfo{year}{2023}).
+\newblock
+\href{https://doi.org/10.48550/arXiv.2310.10537}{doi:\nolinkurl{10.48550/arXiv.2310.10537}}
 
 
 \bibitem[Saab(2026)]%
@@ -689,6 +823,21 @@
 \href{https://doi.org/10.1145/3315326.3318025}{doi:\nolinkurl{10.1145/3315326.3318025}}
 
 
+\bibitem[Verdoolaege et~al\mbox{.}(2013)]%
+        {Verdoolaege2013PPCG}
+\bibfield{author}{\bibinfo{person}{Sven Verdoolaege},
+  \bibinfo{person}{Juan~Carlos Juega}, \bibinfo{person}{Albert Cohen},
+  \bibinfo{person}{Jos\'{e}~Ignacio G\'{o}mez}, \bibinfo{person}{Christian
+  Tenllado}, {and} \bibinfo{person}{Francky Catthoor}.}
+  \bibinfo{year}{2013}\natexlab{}.
+\newblock \showarticletitle{Polyhedral Parallel Code Generation for {CUDA}}.
+\newblock \bibinfo{journal}{\emph{ACM Transactions on Architecture and Code
+  Optimization}} \bibinfo{volume}{9}, \bibinfo{number}{4}
+  (\bibinfo{year}{2013}), \bibinfo{pages}{54:1--54:23}.
+\newblock
+\href{https://doi.org/10.1145/2400682.2400713}{doi:\nolinkurl{10.1145/2400682.2400713}}
+
+
 \bibitem[Volkov and Demmel(2008)]%
         {VolkovDemmel2008}
 \bibfield{author}{\bibinfo{person}{Vasily Volkov} {and}
@@ -700,21 +849,32 @@
 \href{https://doi.org/10.1145/1413370.1413402}{doi:\nolinkurl{10.1145/1413370.1413402}}
 
 
-\bibitem[Wang et~al\mbox{.}(2026)]%
+\bibitem[Wang et~al\mbox{.}(2014)]%
+        {Wang2014MemoryPartitioning}
+\bibfield{author}{\bibinfo{person}{Yuxin Wang}, \bibinfo{person}{Peng Li},
+  {and} \bibinfo{person}{Jason Cong}.} \bibinfo{year}{2014}\natexlab{}.
+\newblock \showarticletitle{Theory and Algorithm for Generalized Memory
+  Partitioning in High-Level Synthesis}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the ACM/SIGDA International
+  Symposium on Field-Programmable Gate Arrays (FPGA)}}.
+  \bibinfo{pages}{199--208}.
+\newblock
+\href{https://doi.org/10.1145/2554688.2554780}{doi:\nolinkurl{10.1145/2554688.2554780}}
+
+
+\bibitem[Wang et~al\mbox{.}(2025)]%
         {Wang2026BuddyMoE}
 \bibfield{author}{\bibinfo{person}{Yun Wang}, \bibinfo{person}{Lingyun Yang},
   \bibinfo{person}{Senhao Yu}, \bibinfo{person}{Yixiao Wang},
   \bibinfo{person}{Ruixing Li}, \bibinfo{person}{Zhixiang Wei},
   \bibinfo{person}{James Yen}, {and} \bibinfo{person}{Zhengwei Qi}.}
-  \bibinfo{year}{2026}\natexlab{}.
+  \bibinfo{year}{2025}\natexlab{}.
 \newblock \showarticletitle{{BuddyMoE}: Exploiting Expert Redundancy to
-  Accelerate Memory-Constrained Mixture-of-Experts Inference}. In
-  \bibinfo{booktitle}{\emph{Proceedings of the ACM SIGPLAN Symposium on
-  Principles and Practice of Parallel Programming (PPoPP)}}.
+  Accelerate Memory-Constrained Mixture-of-Experts Inference}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2511.10054}}
+  (\bibinfo{year}{2025}).
 \newblock
 \href{https://doi.org/10.48550/arXiv.2511.10054}{doi:\nolinkurl{10.48550/arXiv.2511.10054}}
-\newblock
-\shownote{arXiv:2511.10054}.
 
 
 \bibitem[Whaley and Dongarra(1998)]%
@@ -743,8 +903,8 @@
 \bibitem[Yuan et~al\mbox{.}(2026)]%
         {Yuan2026TileMind}
 \bibfield{author}{\bibinfo{person}{Shihan Yuan}, \bibinfo{person}{Zuoyan
-  Zhang}, \bibinfo{person}{Guanghui Song}, \bibinfo{person}{Jun Peng},
-  \bibinfo{person}{Fang Wang}, \bibinfo{person}{Zhuo Tang},
+  Zhang}, \bibinfo{person}{Guanghui Song}, \bibinfo{person}{Junhui Peng},
+  \bibinfo{person}{Feng Wang}, \bibinfo{person}{Zhuo Tang},
   \bibinfo{person}{Kenli Li}, {and} \bibinfo{person}{Jie Zhao}.}
   \bibinfo{year}{2026}\natexlab{}.
 \newblock \showarticletitle{A Decoupled Analytical Model for Tile Size
