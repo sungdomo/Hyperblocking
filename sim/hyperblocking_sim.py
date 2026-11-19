@@ -1770,15 +1770,22 @@ def simulate_mixed_radix_npu() -> Dict:
             "l_mod_waste_pct": l_mod_waste_pct,
         })
 
+    import sys
+    sim_dir = str(Path(__file__).resolve().parent)
+    if sim_dir not in sys.path:
+        sys.path.insert(0, sim_dir)
+    from hb_compiler import run_exhaustive_mixed_radix_sweep
+
     return {
         "configs": rows_out,
+        "exhaustive_432_sweep": run_exhaustive_mixed_radix_sweep(),
         "cute_triton_f2_note": (
             "Bitwise GF(2) XOR cannot eliminate residual odd-factor conflicts whenever gcd(ld, q) > 1 or across "
             "sliding waves for odd multiples (2.00x on B in {12, 24} ld=96 across sliding waves and on B in {36, 48, 31}); "
             "it happens to resolve B=24, ld=128 (gcd(128,3)=1) intra-stage via carrier coprimality while still leaving "
-            "3.00x cross-stage contention without stage rotation. L_mod achieves 0.00% waste via in-row barrel shift "
-            "whenever B | ld (5/6 rows), and matches padding's row skew (8.57% row, 8.79% total with stage gap) on "
-            "B=24, ld=128 while eliminating 3-stage cross-stage conflicts (3.00 -> 1.00)."
+            "3.00x cross-stage contention without stage rotation. Across all 300 admissible (B,V,ld) configurations "
+            "(V|B, V|ld, 3*w_slice<=B), L_mod achieves 100.0% conflict elimination with 0.00% waste on B|ld (50/50) "
+            "and linear stride skew + stage gap otherwise (5/6 benchmarked configs 0% waste; 8.79% total on B=24, ld=128)."
         ),
     }
 
@@ -2420,7 +2427,8 @@ def evaluate_frozen_cross_model_m_crit() -> Dict:
     all_regs: List[float] = []
     fp32_regs: List[float] = []
     naive_regs: List[float] = []
-    all_c = all_n = fp32_c = fp32_n = naive_c = 0
+    naive_fp32_regs: List[float] = []
+    all_c = all_n = fp32_c = fp32_n = naive_c = naive_fp32_c = 0
     skew_records: Dict[str, List[Tuple[int, float, float, float]]] = {}
     unseen_eval_records: List[Tuple[str, str, int, int, float, float, float]] = []
 
@@ -2478,6 +2486,10 @@ def evaluate_frozen_cross_model_m_crit() -> Dict:
                 naive_regs.append(reg_nv)
                 if pred_nv == oracle_hb:
                     naive_c += 1
+                if prec == "fp32":
+                    naive_fp32_regs.append(reg_nv)
+                    if pred_nv == oracle_hb:
+                        naive_fp32_c += 1
 
             per_model_emp = {}
             for mname, mrows in by_model.items():
@@ -2599,7 +2611,7 @@ def evaluate_frozen_cross_model_m_crit() -> Dict:
             "train_workload": "Train_E8_K1024_N512",
             "calibration_anchors": anchors_default,
             "unseen_models": ["Qwen_E8_K2048_N1408", "DeepSeek_E16_K2048_N768", "Mixtral_E8_K4096_N1024", "WideFFN_E4_K1536_N2048"],
-            "transfer_rule": "Pure zero-shot SM wave under-fill scaling M_crit_hat = M_crit_train * (u_target / u_train)",
+            "transfer_rule": "Primary: 3-anchor per-GPU calibration constant M_crit_train in {47, 202, 114}; Ablation: SM wave under-fill scaling Eq. (4)",
         },
         "all_300_unseen": {
             "correct": all_c,
@@ -2630,6 +2642,19 @@ def evaluate_frozen_cross_model_m_crit() -> Dict:
             "total": all_n,
             "acc_pct": round(100.0 * naive_c / max(1, all_n), 2),
             "mean_regret_pct": round(sum(naive_regs) / max(1, len(naive_regs)), 2),
+            "p95_regret_pct": _quantile(naive_regs, 0.95),
+            "max_regret_pct": round(max(naive_regs, default=0.0), 2),
+        },
+        "unscaled_per_gpu_constant_fp32": {
+            "correct": naive_fp32_c,
+            "total": fp32_n,
+            "acc_pct": round(100.0 * naive_fp32_c / max(1, fp32_n), 2),
+            "ci95_pct": list(_wilson_ci(naive_fp32_c, fp32_n)),
+            "mean_regret_pct": round(sum(naive_fp32_regs) / max(1, len(naive_fp32_regs)), 2),
+            "p90_regret_pct": _quantile(naive_fp32_regs, 0.90),
+            "p95_regret_pct": _quantile(naive_fp32_regs, 0.95),
+            "p99_regret_pct": _quantile(naive_fp32_regs, 0.99),
+            "max_regret_pct": round(max(naive_fp32_regs, default=0.0), 2),
         },
         "anchor_sensitivity_20_triples": {
             "anchor_pool": anchor_pool,
@@ -2660,6 +2685,10 @@ def summarize_compiler_and_production_baselines() -> Dict:
     gpu_files = [("t4", "silicon_results_t4.json"), ("a100", "silicon_results_a100.json"), ("h100", "silicon_results_h100.json")]
     out: Dict[str, object] = {
         "compiler_pass_timings_ms": comp_ir["compile_timings_ms"],
+        "gf2_all_672_strata": comp_ir["gf2_all_672"]["by_nnz_strata"],
+        "layout_automation_suite_36": {
+            k: v for k, v in comp_ir["layout_automation_suite_36"].items() if k != "specs"
+        },
     }
     for tag, fn in gpu_files:
         d = _load_silicon_json(fn)
@@ -2689,7 +2718,10 @@ def summarize_compiler_and_production_baselines() -> Dict:
 
         e6a_n8192 = next((r for r in d.get("exp6a_tc_gemm", []) if r["N"] == 8192), None)
         e6a_n4096 = next((r for r in d.get("exp6a_tc_gemm", []) if r["N"] == 4096), None)
-        cut_rows = {r["N"]: r for r in pb.get("gemm", {}).get("cutlass", {}).get("rows", [])}
+        cut_src = pb.get("gemm", {}).get("cutlass_sec6", {})
+        if not cut_src or not cut_src.get("rows"):
+            cut_src = pb.get("gemm", {}).get("cutlass", {})
+        cut_rows = {r["N"]: r for r in cut_src.get("rows", [])}
         trit_rows = {r["N"]: r for r in pb.get("gemm", {}).get("triton_autotuned", [])}
         e6a_summary = None
         if e6a_n8192:
@@ -2759,15 +2791,20 @@ def summarize_compiler_and_production_baselines() -> Dict:
         e8_summary = []
         for r in e8_rows:
             py_w = r["pytorch_eager_loop"]["warm_ms"]
-            tr_w = r["triton_grouped_moe"]["warm_ms"]
+            grp_entry = r.get("triton_grouped_moe") or r.get("per_expert_cublas_fp32") or {}
+            tr_w = grp_entry.get("warm_ms", 0.0)
+            cg_w = (r.get("cutlass_grouped_moe") or {}).get("warm_ms", 0.0)
             hb_w = r["hb_guided_hybrid"]["warm_ms"]
             e8_summary.append({
                 "B_tok": r["B_tok"],
                 "pytorch_warm_ms": round(py_w, 3),
-                "triton_warm_ms": round(tr_w, 3),
+                "grouped_baseline_kind": r.get("grouped_baseline_kind", "triton_grouped_moe"),
+                "grouped_warm_ms": round(tr_w, 3),
+                "cutlass_grouped_warm_ms": round(cg_w, 3),
                 "hb_warm_ms": round(hb_w, 3),
                 "hb_vs_pytorch_speedup": round(py_w / max(1e-6, hb_w), 2),
-                "hb_vs_triton_speedup": round(tr_w / max(1e-6, hb_w), 2),
+                "hb_vs_grouped_speedup": round(tr_w / max(1e-6, hb_w), 3),
+                "hb_vs_cutlass_grouped_speedup": round(cg_w / max(1e-6, hb_w), 3) if cg_w > 0 else None,
                 "hb_max_abs_err": r["hb_guided_hybrid"]["max_abs_err"],
             })
         out[tag] = {
@@ -2792,6 +2829,424 @@ def simulate_multi_gpu_silicon_moe_ep64() -> Dict:
     }
 
 
+def _parse_ncu_csv_map(ncu_stdout: str) -> Dict[str, Dict[str, int]]:
+    """Parse Nsight Compute CSV stdout into per-kernel bank conflict and wavefront counts."""
+    import csv
+    import io
+
+    lines = [ln for ln in ncu_stdout.splitlines() if ln.startswith('"')]
+    if len(lines) < 2:
+        return {}
+    out: Dict[str, Dict[str, int]] = {}
+    reader = csv.DictReader(io.StringIO("\n".join(lines)))
+    for row in reader:
+        kn = row.get("Kernel Name", "").strip()
+        mn = row.get("Metric Name", "").strip()
+        raw_v = row.get("Metric Value", "0").replace(",", "").strip()
+        try:
+            val = int(float(raw_v))
+        except Exception:
+            val = 0
+        entry = out.setdefault(kn, {})
+        if "bank_conflicts" in mn and "shared_op_ld" in mn:
+            entry["ld_conflicts"] = val
+        elif "bank_conflicts" in mn and "shared_op_st" in mn:
+            entry["st_conflicts"] = val
+        elif "wavefronts" in mn and "shared_op_ld" in mn:
+            entry["ld_wavefronts"] = val
+        elif "wavefronts" in mn and "shared_op_st" in mn:
+            entry["st_wavefronts"] = val
+    return out
+
+
+def _regret_stats(vals: List[float], signed_vals: Optional[List[float]] = None) -> Dict[str, float]:
+    """Summarize regret distribution with Mean, p50, p90, p95, p99, and Max."""
+    res = {
+        "n": len(vals),
+        "mean_regret_pct": round(sum(vals) / max(1, len(vals)), 2),
+        "p50_regret_pct": _quantile(vals, 0.50),
+        "p90_regret_pct": _quantile(vals, 0.90),
+        "p95_regret_pct": _quantile(vals, 0.95),
+        "p99_regret_pct": _quantile(vals, 0.99),
+        "max_regret_pct": round(max(vals, default=0.0), 2),
+    }
+    if signed_vals is not None:
+        res["signed_mean_delta_pct"] = round(sum(signed_vals) / max(1, len(signed_vals)), 2)
+    return res
+
+
+def _fit_3anchor_mcrit(train_rows: List[Dict], anchors: Tuple[int, ...] = (16, 64, 256)) -> int:
+    """Fit linear crossover threshold M_crit from 3 anchor measurements (16x64 vs 64x64)."""
+    r_by_m = {int(r["M_e"]): r for r in train_rows}
+    ms = [float(m) for m in anchors]
+    dts = [float(r_by_m[m]["always_hb_64x64_ms"]) - float(r_by_m[m]["unpacked_16x64_ms"]) for m in anchors]
+    mb = sum(ms) / len(ms)
+    db = sum(dts) / len(dts)
+    denom = sum((m - mb) ** 2 for m in ms)
+    slope = sum((m - mb) * (d - db) for m, d in zip(ms, dts)) / max(1e-12, denom)
+    a0 = db - slope * mb
+    b0 = -slope
+    if a0 <= 0.0 and b0 >= 0.0:
+        return 8
+    if b0 <= 0.0:
+        return 8 if db < 0.0 else 1024
+    return max(8, min(1024, math.floor(a0 / b0) + 1))
+
+
+def summarize_rev3_unified() -> Dict:
+    """
+    Summarize single-session fixed-SKU rev3 measurements, 60-kernel real-world corpus,
+    25-nest HNF Cartesian q-box slack study, 6-family emitted-vs-template & SASS code sizes,
+    NCU conflict probes, and FP32 MoE tail-risk + guarded uncertainty-band evaluations.
+    """
+    import sys
+
+    sim_dir = str(Path(__file__).resolve().parent)
+    if sim_dir not in sys.path:
+        sys.path.insert(0, sim_dir)
+    from real_kernel_corpus import evaluate_hnf_qbox_slack_corpus, evaluate_real_kernel_corpus
+
+    corpus_60 = evaluate_real_kernel_corpus()
+    hnf_slack = evaluate_hnf_qbox_slack_corpus()
+
+    gpu_files = [("t4", "silicon_results_t4.json"), ("a100", "silicon_results_a100.json"), ("h100", "silicon_results_h100.json")]
+    per_gpu: Dict[str, Dict] = {}
+    comb_moe_buckets: Dict[str, List[float]] = {
+        k: []
+        for k in (
+            "per_gpu_const",
+            "eq4_wave_scaled",
+            "zero_probe_band_vs_2arm_clamp",
+            "zero_probe_band_vs_2arm_signed",
+            "zero_probe_band_vs_3arm",
+            "band_1shot_amort100_vs_2arm_clamp",
+            "band_1shot_amort100_vs_2arm_signed",
+            "band_1shot_amort100_vs_3arm",
+            "band_1shot_steady_vs_2arm_clamp",
+            "band_1shot_steady_vs_3arm",
+        )
+    }
+    comb_acc = {"const": [0, 0], "eq4": [0, 0]}
+
+    for tag, fn in gpu_files:
+        d = _load_silicon_json(fn)
+        r3 = d.get("rev3_unified")
+        if not r3:
+            per_gpu[tag] = {"status": "pending"}
+            continue
+
+        rp = r3["rev3_probe"]
+        pr = r3["prod_rev3"]
+        dev = rp["device"]
+        sm_count = int(dev["multi_processor_count"])
+        sm_arch = dev["sm_arch"]
+
+        # 1. SIMT GEMM (Exp 1 / Exp 2)
+        simt_rows = []
+        for row in rp.get("simt_gemm", []):
+            simt_rows.append({
+                "N": row["N"],
+                "unpadded_tflops": row["unpadded_tflops"],
+                "template_gf2_tflops": row["template_gf2_tflops"],
+                "emitted_gf2_tflops": row["emitted_gf2_tflops"],
+                "cublas_tflops": row["cublas_tflops"],
+                "emitted_vs_template": round(row["emitted_gf2_tflops"] / max(1e-6, row["template_gf2_tflops"]), 3),
+                "emitted_vs_unpadded": round(row["emitted_gf2_tflops"] / max(1e-6, row["unpadded_tflops"]), 3),
+                "emitted_vs_cublas": round(row["emitted_gf2_tflops"] / max(1e-6, row["cublas_tflops"]), 3),
+                "max_rel_err": row["max_rel_err"],
+            })
+
+        # 2. TC GEMM & Hopper TMA (Exp 6A + single-session prod CUTLASS/Triton/cuBLAS)
+        cut_rows = {r["N"]: r for r in pr.get("gemm", {}).get("cutlass", {}).get("rows", [])}
+        trit_rows = {r["N"]: r for r in pr.get("gemm", {}).get("triton_autotuned", [])}
+        cb_rows = {r["N"]: r for r in pr.get("gemm", {}).get("torch_cublas", [])}
+        tc_rows = []
+        for row in rp.get("tc_gemm_exp6a", []):
+            nv = row["N"]
+            cr = cut_rows.get(nv, {})
+            tr_r = trit_rows.get(nv, {})
+            cb_r = cb_rows.get(nv, {})
+            c128 = cr.get("cutlass_128x128_warm_tflops", 0.0)
+            c256 = cr.get("cutlass_128x256_warm_tflops", 0.0)
+            tr_tf = tr_r.get("warm_tflops", 0.0)
+            cb_tf = max(row.get("cublas_tflops", 0.0), cb_r.get("warm_tflops", 0.0))
+            tma_em = row.get("emitted_tma_tflops", 0.0)
+            tma_tm = row.get("template_tma_tflops", 0.0)
+            amp_em = row.get("emitted_ampere_tflops", 0.0)
+            amp_tm = row.get("template_ampere_tflops", 0.0)
+            active_em = tma_em if tma_em > 0 else amp_em
+            active_tm = tma_tm if tma_tm > 0 else amp_tm
+            tc_rows.append({
+                "N": nv,
+                "unpadded_tflops": row["unpadded_tflops"],
+                "pad72_tflops": row["pad72_tflops"],
+                "template_ampere_tflops": amp_tm,
+                "emitted_ampere_tflops": amp_em,
+                "tma_none_tflops": row.get("tma_none_tflops", 0.0),
+                "template_tma_tflops": tma_tm,
+                "emitted_tma_tflops": tma_em,
+                "emitted_vs_template_active": round(active_em / max(1e-6, active_tm), 3) if active_tm > 0 else None,
+                "cutlass_128x128_warm_tflops": c128,
+                "cutlass_128x256_warm_tflops": c256,
+                "triton_warm_tflops": tr_tf,
+                "cublas_tflops": cb_tf,
+                "active_vs_cutlass_128x128": round(active_em / max(1e-6, c128), 3) if c128 > 0 else None,
+                "template_vs_cutlass_128x128": round(active_tm / max(1e-6, c128), 3) if c128 > 0 else None,
+                "active_vs_cublas": round(active_em / max(1e-6, cb_tf), 3) if cb_tf > 0 else None,
+                "emitted_tma_vs_tma_none": round(tma_em / max(1e-6, row.get("tma_none_tflops", 0.0)), 3) if tma_em > 0 and row.get("tma_none_tflops", 0.0) > 0 else None,
+                "max_rel_err": row["max_rel_err"],
+            })
+
+        # 3. FlashAttention (Exp 6B + single-session prod FA-2 / cuDNN / Triton / MemEff)
+        attn_by_l = {r["L"]: r["backends"] for r in pr.get("attention", {}).get("rows", [])}
+        fa_rows = []
+        for row in rp.get("flash_attn_exp6b", []):
+            lv = row["L"]
+            ab = attn_by_l.get(lv, {})
+            be_tf = {bk: round(bv["warm_tflops"], 1) for bk, bv in ab.items() if isinstance(bv, dict) and bv.get("available")}
+            fa2_tf = be_tf.get("pytorch_flash_attn2", 0.0)
+            dnn_tf = be_tf.get("pytorch_cudnn_attn", 0.0)
+            trf_tf = be_tf.get("triton_fused_fa", 0.0)
+            mef_tf = be_tf.get("pytorch_mem_efficient", 0.0)
+            fa_rows.append({
+                "L": lv,
+                "unpadded_tflops": row["unpadded_tflops"],
+                "pad72_tflops": row["pad72_tflops"],
+                "template_swz128_tflops": row["template_swz128_tflops"],
+                "emitted_swz128_tflops": row["emitted_swz128_tflops"],
+                "emitted_vs_template": round(row["emitted_swz128_tflops"] / max(1e-6, row["template_swz128_tflops"]), 3),
+                "emitted_vs_unpadded": round(row["emitted_swz128_tflops"] / max(1e-6, row["unpadded_tflops"]), 3),
+                "prod_backends_tflops": be_tf,
+                "emitted_vs_fa2": round(row["emitted_swz128_tflops"] / max(1e-6, fa2_tf), 3) if fa2_tf > 0 else None,
+                "template_vs_fa2": round(row["template_swz128_tflops"] / max(1e-6, fa2_tf), 3) if fa2_tf > 0 else None,
+                "emitted_vs_cudnn": round(row["emitted_swz128_tflops"] / max(1e-6, dnn_tf), 3) if dnn_tf > 0 else None,
+                "emitted_vs_triton_fa": round(row["emitted_swz128_tflops"] / max(1e-6, trf_tf), 3) if trf_tf > 0 else None,
+                "emitted_vs_mem_eff": round(row["emitted_swz128_tflops"] / max(1e-6, mef_tf), 3) if mef_tf > 0 else None,
+                "max_abs_err": row["max_abs_err"],
+            })
+
+        # 4. Column-HNF Convolutions (Exp 7a, 7b, 7c vs cuDNN FP32 & Im2Col+cuBLAS)
+        cudnn_fp32 = pr.get("cudnn_conv_baselines", {}).get("cases", {}).get("fp32", {})
+        cudnn_map = {
+            "exp7a_1d_s4d6": cudnn_fp32.get("exp7a_1d_dilated", {}).get("warm_tflops", 0.0),
+            "exp7b_1d_s2d1": cudnn_fp32.get("exp7b_1d_unit_dil", {}).get("warm_tflops", 0.0),
+            "exp7c_aspp_2d_s2d2": max(
+                cudnn_fp32.get("exp7c_2d_aspp_nchw", {}).get("warm_tflops", 0.0),
+                cudnn_fp32.get("exp7c_2d_aspp_nhwc", {}).get("warm_tflops", 0.0),
+            ),
+        }
+        by_wl: Dict[str, Dict[str, Dict]] = {}
+        for row in rp.get("hnf_conv_exp7", []):
+            by_wl.setdefault(row["workload"], {})[row["scheme"]] = row
+        conv_summary = {}
+        for wl, smap in by_wl.items():
+            di = smap["direct"]
+            tm = smap["template_hnf"]
+            em = smap["emitted_hnf"]
+            ic = smap["im2col_cublas"]
+            cd_tf = cudnn_map.get(wl, 0.0)
+            conv_summary[wl] = {
+                "direct_warm_tflops": di["warm_tflops"],
+                "template_hnf_warm_tflops": tm["warm_tflops"],
+                "emitted_hnf_warm_tflops": em["warm_tflops"],
+                "im2col_cublas_warm_tflops": ic["warm_tflops"],
+                "cudnn_fp32_warm_tflops": cd_tf,
+                "emitted_vs_template": round(em["warm_tflops"] / max(1e-6, tm["warm_tflops"]), 3),
+                "emitted_vs_direct": round(em["warm_tflops"] / max(1e-6, di["warm_tflops"]), 3),
+                "emitted_vs_im2col_cublas": round(em["warm_tflops"] / max(1e-6, ic["warm_tflops"]), 3),
+                "emitted_vs_cudnn_fp32": round(em["warm_tflops"] / max(1e-6, cd_tf), 3) if cd_tf > 0 else None,
+                "workspace_hnf_mib": round(em["buffer_bytes"] / 1048576.0, 2),
+                "workspace_direct_mib": round(di["buffer_bytes"] / 1048576.0, 2),
+                "workspace_im2col_mib": round(ic["buffer_bytes"] / 1048576.0, 2),
+                "shrink_vs_direct": round(di["buffer_bytes"] / max(1, em["buffer_bytes"]), 2),
+                "shrink_vs_im2col": round(ic["buffer_bytes"] / max(1, em["buffer_bytes"]), 2),
+                "emitted_max_rel_err": em["max_rel_err"],
+            }
+
+        # 5. W4A16 Capsule GEMV (Exp 3 vs Marlin-T & single-session prod Marlin/int4pack/Triton)
+        w4_by_d = {r["D"]: r["methods"] for r in pr.get("w4a16", {}).get("rows", []) if r.get("M") == 1}
+        w4_rows = []
+        for row in rp.get("w4a16_exp3", []):
+            dv = row["D"]
+            pm = w4_by_d.get(dv, {})
+            prod_cold = {mk: round(mv["cold_gbs"], 1) for mk, mv in pm.items() if isinstance(mv, dict) and mv.get("available")}
+            best_tc_k = max(prod_cold, key=lambda k: prod_cold[k]) if prod_cold else None
+            w4_rows.append({
+                "D": dv,
+                "separate_gbs": row["separate_gbs"],
+                "marlin_t_gbs": row["marlin_t_gbs"],
+                "template_capsule_gbs": row["template_capsule_gbs"],
+                "emitted_capsule_gbs": row["emitted_capsule_gbs"],
+                "emitted_vs_template": round(row["emitted_capsule_gbs"] / max(1e-6, row["template_capsule_gbs"]), 3),
+                "emitted_vs_marlin_t": round(row["emitted_capsule_gbs"] / max(1e-6, row["marlin_t_gbs"]), 3),
+                "emitted_vs_separate": round(row["emitted_capsule_gbs"] / max(1e-6, row["separate_gbs"]), 3),
+                "prod_cold_gbs": prod_cold,
+                "best_tc_backend": best_tc_k,
+                "best_tc_cold_gbs": prod_cold[best_tc_k] if best_tc_k else None,
+                "emitted_vs_best_tc": round(row["emitted_capsule_gbs"] / max(1e-6, prod_cold[best_tc_k]), 3) if best_tc_k else None,
+                "emitted_vs_triton_g32": round(row["emitted_capsule_gbs"] / max(1e-6, prod_cold["triton_w4a16_g32"]), 2) if "triton_w4a16_g32" in prod_cold else None,
+                "max_err": row["max_err"],
+            })
+
+        # 6. NCU bank-conflict table on emitted hb_gen_* kernels + SASS/code-bytes comparison
+        ncu_map = _parse_ncu_csv_map(r3.get("ncu_probe_rev3", {}).get("stdout", ""))
+        sass_k = r3.get("sass_summary", {}).get("kernels", {})
+        emitted_sass = {}
+        total_emitted_bytes = 0
+        for kn, kv in sass_k.items():
+            if "hb_gen_" in kn:
+                total_emitted_bytes += int(kv.get("sass_code_bytes", 0))
+                emitted_sass[kn] = kv
+        template_sass = {kn: kv for kn, kv in sass_k.items() if "hb_gen_" not in kn}
+
+        # 7. MoE FP32 tail-risk & uncertainty-band safeguard evaluation (15 train + 60 unseen)
+        moe_rows = rp.get("moe_fp32_tail_safeguard", [])
+        tr_rows = [r for r in moe_rows if r["is_train"]]
+        te_rows = [r for r in moe_rows if not r["is_train"]]
+        mc0 = _fit_3anchor_mcrit(tr_rows)
+        e0, n0 = int(tr_rows[0]["E"]), int(tr_rows[0]["N"])
+        u0 = max(1.0, sm_count / (e0 * (n0 / 64.0)))
+        lo_band, hi_band = (mc0 + 1) // 2, 2 * mc0
+        gpu_bkt: Dict[str, List[float]] = {k: [] for k in comb_moe_buckets}
+        g_acc = {"const": [0, 0], "eq4": [0, 0]}
+
+        for r in te_rows:
+            m_e = int(r["M_e"])
+            u = float(r["unpacked_16x64_ms"])
+            f = float(r["fused_swz_64x64_ms"])
+            h = float(r["always_hb_64x64_ms"])
+            best2 = min(u, h)
+            best3 = min(u, f, h)
+            oracle_hb = h < u
+            ut = max(1.0, sm_count / (int(r["E"]) * (int(r["N"]) / 64.0)))
+            m_eq4 = max(8, int(round(mc0 * (ut / u0))))
+
+            # Unscaled per-GPU constant
+            pred_c = m_e >= mc0
+            sel_c = h if pred_c else u
+            rc = 100.0 * (sel_c - best2) / best2
+            gpu_bkt["per_gpu_const"].append(rc)
+            comb_moe_buckets["per_gpu_const"].append(rc)
+            g_acc["const"][0] += 1 if (pred_c == oracle_hb) else 0
+            g_acc["const"][1] += 1
+            comb_acc["const"][0] += 1 if (pred_c == oracle_hb) else 0
+            comb_acc["const"][1] += 1
+
+            # Eq. 4 wave-scaled
+            pred_e = m_e >= m_eq4
+            sel_e = h if pred_e else u
+            re_v = 100.0 * (sel_e - best2) / best2
+            gpu_bkt["eq4_wave_scaled"].append(re_v)
+            comb_moe_buckets["eq4_wave_scaled"].append(re_v)
+            g_acc["eq4"][0] += 1 if (pred_e == oracle_hb) else 0
+            g_acc["eq4"][1] += 1
+            comb_acc["eq4"][0] += 1 if (pred_e == oracle_hb) else 0
+            comb_acc["eq4"][1] += 1
+
+            # Zero-probe Fused-Swz Band [ceil(mc0/2), 2*mc0]
+            sel_zb = u if m_e < lo_band else (h if m_e > hi_band else f)
+            rz2_s = 100.0 * (sel_zb - best2) / best2
+            rz2_c = max(0.0, rz2_s)
+            rz3 = 100.0 * (sel_zb - best3) / best3
+            gpu_bkt["zero_probe_band_vs_2arm_signed"].append(rz2_s)
+            gpu_bkt["zero_probe_band_vs_2arm_clamp"].append(rz2_c)
+            gpu_bkt["zero_probe_band_vs_3arm"].append(rz3)
+            comb_moe_buckets["zero_probe_band_vs_2arm_signed"].append(rz2_s)
+            comb_moe_buckets["zero_probe_band_vs_2arm_clamp"].append(rz2_c)
+            comb_moe_buckets["zero_probe_band_vs_3arm"].append(rz3)
+
+            # 1-Shot Band Cache inside [ceil(mc0/2), 2*mc0] (100-call amortized & steady-state)
+            sel_1a = u if m_e < lo_band else (h if m_e > hi_band else (0.01 * max(u, f, h) + 0.99 * best3))
+            sel_1s = u if m_e < lo_band else (h if m_e > hi_band else best3)
+            r1a2_s = 100.0 * (sel_1a - best2) / best2
+            r1a2_c = max(0.0, r1a2_s)
+            r1a3 = 100.0 * (sel_1a - best3) / best3
+            r1s2_c = max(0.0, 100.0 * (sel_1s - best2) / best2)
+            r1s3 = 100.0 * (sel_1s - best3) / best3
+            gpu_bkt["band_1shot_amort100_vs_2arm_signed"].append(r1a2_s)
+            gpu_bkt["band_1shot_amort100_vs_2arm_clamp"].append(r1a2_c)
+            gpu_bkt["band_1shot_amort100_vs_3arm"].append(r1a3)
+            gpu_bkt["band_1shot_steady_vs_2arm_clamp"].append(r1s2_c)
+            gpu_bkt["band_1shot_steady_vs_3arm"].append(r1s3)
+            comb_moe_buckets["band_1shot_amort100_vs_2arm_signed"].append(r1a2_s)
+            comb_moe_buckets["band_1shot_amort100_vs_2arm_clamp"].append(r1a2_c)
+            comb_moe_buckets["band_1shot_amort100_vs_3arm"].append(r1a3)
+            comb_moe_buckets["band_1shot_steady_vs_2arm_clamp"].append(r1s2_c)
+            comb_moe_buckets["band_1shot_steady_vs_3arm"].append(r1s3)
+
+        moe_tail_summary = {
+            "train_m_crit": mc0,
+            "band_interval": [lo_band, hi_band],
+            "const_acc": f"{g_acc['const'][0]}/{g_acc['const'][1]} ({100.0 * g_acc['const'][0] / max(1, g_acc['const'][1]):.1f}%)",
+            "eq4_acc": f"{g_acc['eq4'][0]}/{g_acc['eq4'][1]} ({100.0 * g_acc['eq4'][0] / max(1, g_acc['eq4'][1]):.1f}%)",
+            "per_gpu_const": _regret_stats(gpu_bkt["per_gpu_const"]),
+            "eq4_wave_scaled": _regret_stats(gpu_bkt["eq4_wave_scaled"]),
+            "zero_probe_band_vs_2arm": _regret_stats(gpu_bkt["zero_probe_band_vs_2arm_clamp"], gpu_bkt["zero_probe_band_vs_2arm_signed"]),
+            "zero_probe_band_vs_3arm": _regret_stats(gpu_bkt["zero_probe_band_vs_3arm"]),
+            "band_1shot_amort100_vs_2arm": _regret_stats(gpu_bkt["band_1shot_amort100_vs_2arm_clamp"], gpu_bkt["band_1shot_amort100_vs_2arm_signed"]),
+            "band_1shot_amort100_vs_3arm": _regret_stats(gpu_bkt["band_1shot_amort100_vs_3arm"]),
+            "band_1shot_steady_vs_2arm": _regret_stats(gpu_bkt["band_1shot_steady_vs_2arm_clamp"]),
+            "band_1shot_steady_vs_3arm": _regret_stats(gpu_bkt["band_1shot_steady_vs_3arm"]),
+        }
+
+        per_gpu[tag] = {
+            "status": "complete",
+            "sm_arch": sm_arch,
+            "sku_name": r3.get("telemetry", {}).get("mid", {}).get("name", dev["name"]),
+            "manifest": r3.get("manifest", {}),
+            "telemetry": r3.get("telemetry", {}),
+            "cutlass_tree_verification": r3.get("cutlass_tree_verification", {}),
+            "simt_gemm": simt_rows,
+            "tc_gemm_exp6a": tc_rows,
+            "flash_attn_exp6b": fa_rows,
+            "hnf_conv_exp7": conv_summary,
+            "w4a16_exp3": w4_rows,
+            "exp8_e2e_fp32_cis": pr.get("exp8_e2e_fp32", {}).get("summary_geomeans_ge64", {}),
+            "exp8_e2e_fp16_cis": (pr.get("exp8_e2e_fp16") or {}).get("summary_geomeans_ge64", {}),
+            "ncu_conflicts": ncu_map,
+            "sass_emitted_total_code_bytes": total_emitted_bytes,
+            "sass_emitted_kernels": emitted_sass,
+            "sass_template_kernels": template_sass,
+            "moe_fp32_tail_safeguard": moe_tail_summary,
+        }
+
+    comb_summary = {}
+    if comb_moe_buckets["per_gpu_const"]:
+        comb_summary = {
+            "gpus_included": [g for g, v in per_gpu.items() if v.get("status") == "complete"],
+            "n_unseen_points": len(comb_moe_buckets["per_gpu_const"]),
+            "const_acc": f"{comb_acc['const'][0]}/{comb_acc['const'][1]} ({100.0 * comb_acc['const'][0] / max(1, comb_acc['const'][1]):.1f}%)",
+            "eq4_acc": f"{comb_acc['eq4'][0]}/{comb_acc['eq4'][1]} ({100.0 * comb_acc['eq4'][0] / max(1, comb_acc['eq4'][1]):.1f}%)",
+            "per_gpu_const": _regret_stats(comb_moe_buckets["per_gpu_const"]),
+            "eq4_wave_scaled": _regret_stats(comb_moe_buckets["eq4_wave_scaled"]),
+            "zero_probe_band_vs_2arm": _regret_stats(comb_moe_buckets["zero_probe_band_vs_2arm_clamp"], comb_moe_buckets["zero_probe_band_vs_2arm_signed"]),
+            "zero_probe_band_vs_3arm": _regret_stats(comb_moe_buckets["zero_probe_band_vs_3arm"]),
+            "band_1shot_amort100_vs_2arm": _regret_stats(comb_moe_buckets["band_1shot_amort100_vs_2arm_clamp"], comb_moe_buckets["band_1shot_amort100_vs_2arm_signed"]),
+            "band_1shot_amort100_vs_3arm": _regret_stats(comb_moe_buckets["band_1shot_amort100_vs_3arm"]),
+            "band_1shot_steady_vs_2arm": _regret_stats(comb_moe_buckets["band_1shot_steady_vs_2arm_clamp"]),
+            "band_1shot_steady_vs_3arm": _regret_stats(comb_moe_buckets["band_1shot_steady_vs_3arm"]),
+        }
+
+    return {
+        "real_kernel_corpus_60": {
+            "total_kernels": corpus_60["total_kernels"],
+            "accepted_count": corpus_60["accepted_count"],
+            "accepted_pct": corpus_60["accepted_pct"],
+            "needs_non_single_functor_count": corpus_60["needs_non_single_functor_count"],
+            "needs_non_single_functor_pct": corpus_60["needs_non_single_functor_pct"],
+            "beyond_triton_f2_count": corpus_60["beyond_triton_f2_count"],
+            "beyond_triton_f2_pct": corpus_60["beyond_triton_f2_pct"],
+            "fallback_or_runtime_gate_count": corpus_60["fallback_or_runtime_gate_count"],
+            "compile_time_ms": corpus_60["compile_time_ms"],
+            "fallback_histogram": corpus_60["fallback_histogram"],
+            "family_breakdown": corpus_60["family_breakdown"],
+        },
+        "hnf_qbox_slack_corpus": hnf_slack,
+        "gpus": per_gpu,
+        "combined_moe_fp32_tail_safeguard": comb_summary,
+    }
+
+
 def main() -> None:
     results = {
         "metadata": {
@@ -2812,6 +3267,7 @@ def main() -> None:
         "pillar3_moe_interconnect_sensitivity": simulate_moe_interconnect_sensitivity(),
         "pillar4_frozen_cross_model_m_crit": evaluate_frozen_cross_model_m_crit(),
         "pillar5_compiler_and_prod_baselines": summarize_compiler_and_production_baselines(),
+        "pillar6_rev3_unified": summarize_rev3_unified(),
     }
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_text(json.dumps(results, indent=2))

@@ -1,7 +1,7 @@
 {
   "config": {
     "simulator": "umd-memsys/DRAMSim3",
-    "ini_preset": "custom 64-bit HBM2 pseudo-channel / FIMDRAM-style near-bank (derived from HBM2 timing)",
+    "ini_preset": "hypothetical 64-bit 16 B fine-grained sub-burst sensitivity model (alongside 32 B JEDEC HBM2 PC / FIMDRAM and 64 B stock HBM2)",
     "protocol": "HBM",
     "channels": 1,
     "banks": 16,
@@ -1925,6 +1925,200 @@
         }
       }
     ]
+  },
+  "jedec_pch_64b_32B_burst_check": {
+    "pch_512B_row_32B_burst_16GBs": {
+      "fifo": {
+        "Separate W+S": {
+          "exact_cycles": 1684625,
+          "achieved_bw_gbps": 2.49,
+          "pct_of_16gbps_peak": 15.56,
+          "useful_pct_of_16gbps_peak": 15.32,
+          "allocated_density_pct": 100.0,
+          "row_miss_pct": 31.53,
+          "num_act_cmds": 41503
+        },
+        "Wave-Striped BDL": {
+          "exact_cycles": 374257,
+          "achieved_bw_gbps": 11.207,
+          "pct_of_16gbps_peak": 70.04,
+          "useful_pct_of_16gbps_peak": 68.95,
+          "allocated_density_pct": 100.0,
+          "row_miss_pct": 7.37,
+          "num_act_cmds": 9664
+        },
+        "Row-Aligned Wave-BDL": {
+          "exact_cycles": 356272,
+          "achieved_bw_gbps": 11.773,
+          "pct_of_16gbps_peak": 73.58,
+          "useful_pct_of_16gbps_peak": 72.43,
+          "allocated_density_pct": 88.73,
+          "row_miss_pct": 10.42,
+          "num_act_cmds": 13729
+        },
+        "Natural 1KB Row-BDL": {
+          "exact_cycles": 349050,
+          "achieved_bw_gbps": 11.829,
+          "pct_of_16gbps_peak": 73.93,
+          "useful_pct_of_16gbps_peak": 73.93,
+          "allocated_density_pct": 100.0,
+          "row_miss_pct": 9.13,
+          "num_act_cmds": 11868
+        },
+        "Coupled Hyperblocking": {
+          "exact_cycles": 346869,
+          "achieved_bw_gbps": 12.092,
+          "pct_of_16gbps_peak": 75.58,
+          "useful_pct_of_16gbps_peak": 74.4,
+          "allocated_density_pct": 98.44,
+          "row_miss_pct": 7.25,
+          "num_act_cmds": 9554
+        }
+      },
+      "frfcfs": {
+        "Separate W+S": {
+          "exact_cycles": 299119,
+          "achieved_bw_gbps": 14.022,
+          "pct_of_16gbps_peak": 87.64,
+          "useful_pct_of_16gbps_peak": 86.27,
+          "allocated_density_pct": 100.0,
+          "row_miss_pct": 8.51,
+          "num_act_cmds": 11462
+        },
+        "Wave-Striped BDL": {
+          "exact_cycles": 282402,
+          "achieved_bw_gbps": 14.852,
+          "pct_of_16gbps_peak": 92.83,
+          "useful_pct_of_16gbps_peak": 91.38,
+          "allocated_density_pct": 100.0,
+          "row_miss_pct": 7.21,
+          "num_act_cmds": 9831
+        },
+        "Row-Aligned Wave-BDL": {
+          "exact_cycles": 284229,
+          "achieved_bw_gbps": 14.757,
+          "pct_of_16gbps_peak": 92.23,
+          "useful_pct_of_16gbps_peak": 90.79,
+          "allocated_density_pct": 88.73,
+          "row_miss_pct": 10.0,
+          "num_act_cmds": 13692
+        },
+        "Natural 1KB Row-BDL": {
+          "exact_cycles": 284006,
+          "achieved_bw_gbps": 14.538,
+          "pct_of_16gbps_peak": 90.86,
+          "useful_pct_of_16gbps_peak": 90.86,
+          "allocated_density_pct": 100.0,
+          "row_miss_pct": 9.08,
+          "num_act_cmds": 12405
+        },
+        "Coupled Hyperblocking": {
+          "exact_cycles": 287726,
+          "achieved_bw_gbps": 14.577,
+          "pct_of_16gbps_peak": 91.11,
+          "useful_pct_of_16gbps_peak": 89.69,
+          "allocated_density_pct": 98.44,
+          "row_miss_pct": 6.79,
+          "num_act_cmds": 9589
+        }
+      }
+    },
+    "pch_1KB_row_32B_burst_16GBs": {
+      "fifo": {
+        "Separate W+S": {
+          "exact_cycles": 1663599,
+          "achieved_bw_gbps": 2.521,
+          "pct_of_16gbps_peak": 15.76,
+          "useful_pct_of_16gbps_peak": 15.51,
+          "allocated_density_pct": 100.0,
+          "row_miss_pct": 29.09,
+          "num_act_cmds": 38277
+        },
+        "Wave-Striped BDL": {
+          "exact_cycles": 351424,
+          "achieved_bw_gbps": 11.935,
+          "pct_of_16gbps_peak": 74.59,
+          "useful_pct_of_16gbps_peak": 73.42,
+          "allocated_density_pct": 100.0,
+          "row_miss_pct": 3.79,
+          "num_act_cmds": 4985
+        },
+        "Row-Aligned Wave-BDL": {
+          "exact_cycles": 332592,
+          "achieved_bw_gbps": 12.611,
+          "pct_of_16gbps_peak": 78.82,
+          "useful_pct_of_16gbps_peak": 77.59,
+          "allocated_density_pct": 88.73,
+          "row_miss_pct": 7.29,
+          "num_act_cmds": 9552
+        },
+        "Natural 1KB Row-BDL": {
+          "exact_cycles": 321549,
+          "achieved_bw_gbps": 12.84,
+          "pct_of_16gbps_peak": 80.25,
+          "useful_pct_of_16gbps_peak": 80.25,
+          "allocated_density_pct": 100.0,
+          "row_miss_pct": 6.46,
+          "num_act_cmds": 8375
+        },
+        "Coupled Hyperblocking": {
+          "exact_cycles": 309644,
+          "achieved_bw_gbps": 13.546,
+          "pct_of_16gbps_peak": 84.66,
+          "useful_pct_of_16gbps_peak": 83.34,
+          "allocated_density_pct": 98.44,
+          "row_miss_pct": 3.98,
+          "num_act_cmds": 5236
+        }
+      },
+      "frfcfs": {
+        "Separate W+S": {
+          "exact_cycles": 321484,
+          "achieved_bw_gbps": 13.047,
+          "pct_of_16gbps_peak": 81.54,
+          "useful_pct_of_16gbps_peak": 80.27,
+          "allocated_density_pct": 100.0,
+          "row_miss_pct": 8.16,
+          "num_act_cmds": 10786
+        },
+        "Wave-Striped BDL": {
+          "exact_cycles": 285547,
+          "achieved_bw_gbps": 14.689,
+          "pct_of_16gbps_peak": 91.81,
+          "useful_pct_of_16gbps_peak": 90.38,
+          "allocated_density_pct": 100.0,
+          "row_miss_pct": 3.68,
+          "num_act_cmds": 4909
+        },
+        "Row-Aligned Wave-BDL": {
+          "exact_cycles": 287013,
+          "achieved_bw_gbps": 14.614,
+          "pct_of_16gbps_peak": 91.34,
+          "useful_pct_of_16gbps_peak": 89.91,
+          "allocated_density_pct": 88.73,
+          "row_miss_pct": 6.95,
+          "num_act_cmds": 9208
+        },
+        "Natural 1KB Row-BDL": {
+          "exact_cycles": 282907,
+          "achieved_bw_gbps": 14.594,
+          "pct_of_16gbps_peak": 91.21,
+          "useful_pct_of_16gbps_peak": 91.21,
+          "allocated_density_pct": 100.0,
+          "row_miss_pct": 6.29,
+          "num_act_cmds": 8192
+        },
+        "Coupled Hyperblocking": {
+          "exact_cycles": 286759,
+          "achieved_bw_gbps": 14.627,
+          "pct_of_16gbps_peak": 91.42,
+          "useful_pct_of_16gbps_peak": 89.99,
+          "allocated_density_pct": 98.44,
+          "row_miss_pct": 3.92,
+          "num_act_cmds": 5205
+        }
+      }
+    }
   },
   "stock_hbm2_128b_64B_burst_check": {
     "1KB_row_64B_burst_32GBs": {
