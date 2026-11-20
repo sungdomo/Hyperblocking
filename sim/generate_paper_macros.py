@@ -637,7 +637,12 @@ def main() -> None:
         (g6[k]["cutlass_tree_verification"]["matched"] for k in ("h100", "a100", "t4") if g6[k].get("status") == "complete"),
         15,
     )
+    cutlass_checked = next(
+        (g6[k]["cutlass_tree_verification"]["checked"] for k in ("h100", "a100", "t4") if g6[k].get("status") == "complete"),
+        15,
+    )
     add("hbCorpusCutlassHdrMatched", cutlass_matched)
+    add("hbCorpusCutlassHdrChecked", cutlass_checked)
 
     h_ok = g6["h100"].get("status") == "complete"
     add("hbHopperRevThreeSku", g6["h100"]["sku_name"] if h_ok else "NVIDIA H100 80GB HBM3")
