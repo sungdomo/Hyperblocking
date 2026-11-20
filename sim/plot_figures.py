@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import subprocess
 from pathlib import Path
 from typing import List, Sequence, Tuple
@@ -45,6 +46,10 @@ BLACK = (0.120, 0.140, 0.170)                   # axis / text
 WHITE = (1.0, 1.0, 1.0)
 
 
+SYM_MAP = {"{eps}": "e", "{kappa}": "k", "{rho}": "r"}
+SYM_RE = re.compile(r"(\{(?:eps|kappa|rho)\})")
+
+
 def ps_escape(s: str) -> str:
     return s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
@@ -61,6 +66,7 @@ class EPSCanvas:
             "%%EndComments",
             "/FReg { /Helvetica findfont exch scalefont setfont } def",
             "/FBold { /Helvetica-Bold findfont exch scalefont setfont } def",
+            "/FSym { /Symbol findfont exch scalefont setfont } def",
             "/cshow { dup stringwidth pop -2 div 0 rmoveto show } def",
             "/rshow { dup stringwidth pop neg 0 rmoveto show } def",
             "/marker_circ { newpath 3 0 360 arc stroke } def",
@@ -115,6 +121,30 @@ class EPSCanvas:
              align: str = "left", rgb: Tuple[float, float, float] = BLACK, angle: float = 0.0) -> None:
         self.set_color(rgb)
         font_cmd = "FBold" if bold else "FReg"
+        if SYM_RE.search(txt):
+            runs = [(p in SYM_MAP, SYM_MAP.get(p, p)) for p in SYM_RE.split(txt) if p]
+            width_parts = ["0"]
+            draw_parts = []
+            for is_sym, seg in runs:
+                esc = ps_escape(seg)
+                seg_font = "FSym" if is_sym else font_cmd
+                width_parts.append(f"{size:.1f} {seg_font} ({esc}) stringwidth pop add")
+                if is_sym and bold:
+                    draw_parts.append(
+                        f"{size:.1f} FSym gsave {size * 0.028:.2f} 0 rmoveto ({esc}) show grestore ({esc}) show"
+                    )
+                else:
+                    draw_parts.append(f"{size:.1f} {seg_font} ({esc}) show")
+            align_op = {"left": "pop", "center": "-2 div 0 rmoveto", "right": "neg 0 rmoveto"}[align]
+            body = f"{' '.join(width_parts)} {align_op} {' '.join(draw_parts)}"
+            if abs(angle) > 0.1:
+                self.cmds.append(
+                    f"gsave {x:.2f} {y:.2f} translate {angle:.1f} rotate 0 0 moveto {body} grestore"
+                )
+            else:
+                self.cmds.append(f"{x:.2f} {y:.2f} moveto {body}")
+            return
+
         show_cmd = {"left": "show", "center": "cshow", "right": "rshow"}[align]
         self.cmds.append(f"{size:.1f} {font_cmd}")
         if abs(angle) > 0.1:
@@ -248,8 +278,8 @@ def make_fig1(data: dict) -> None:
     c.text_box(map_log(60.0, 1, 256, ax0, ax0 + aw), map_log(70.0, 1, 256, ay0, ay0 + ah), "6.0", size=7.2, rgb=CONTOUR_TEXT, pad_x=1.4, pad_y=0.9)
 
     c.rect(ax0, ay0, aw, ah, fill=None, stroke=BLACK, lw=0.9)
-    c.text(ax0 + aw / 2, 14, "Tile Eccentricity (epsilon = max/min)", size=9.0, align="center")
-    c.text(18, ay0 + ah / 2, "Inverse Working Set (rho = C / W)", size=9.0, align="center", angle=90)
+    c.text(ax0 + aw / 2, 14, "Tile Eccentricity ({eps} = max/min)", size=9.0, align="center")
+    c.text(18, ay0 + ah / 2, "Inverse Working Set ({rho} = C / W)", size=9.0, align="center", angle=90)
 
     lx, ly, lw_b, lh_b = ax0 + aw - 104, ay0 + ah - 68, 98, 62
     c.rect(lx, ly, lw_b, lh_b, fill=WHITE, stroke=SLATE_LIGHT, lw=0.6)
@@ -260,7 +290,7 @@ def make_fig1(data: dict) -> None:
 
     # --- Panel (b): Analytical Cost Envelope J*(epsilon, kappa) ---
     bx0, by0, bw, bh = 415, 44, 275, 196
-    c.text(bx0 + bw / 2, 256, "(b) Analytical Cost Envelope J*(eps, kappa)", size=10.0, bold=True, align="center")
+    c.text(bx0 + bw / 2, 256, "(b) Analytical Cost Envelope J*({eps}, {kappa})", size=10.0, bold=True, align="center")
 
     eps_ticks = [1, 2, 4, 8, 16, 32]
     kap_ticks = [1, 2, 4, 8]
@@ -316,8 +346,8 @@ def make_fig1(data: dict) -> None:
     c.clip_end()
 
     c.rect(bx0, by0, bw, bh, fill=None, stroke=BLACK, lw=0.9)
-    c.text(bx0 + bw / 2, 14, "Tile Eccentricity (epsilon)", size=9.0, align="center")
-    c.text(377, by0 + bh / 2, "Bank / Row Serialization (kappa)", size=9.0, align="center", angle=90)
+    c.text(bx0 + bw / 2, 14, "Tile Eccentricity ({eps})", size=9.0, align="center")
+    c.text(377, by0 + bh / 2, "Bank / Row Serialization ({kappa})", size=9.0, align="center", angle=90)
 
     c.save_and_convert("fig1_unified_contour")
 
@@ -333,7 +363,7 @@ def make_fig2(data: dict, h100_data: dict) -> None:
     # Top row: y=250..394 (h=144); Bottom row: y=42..186 (h=144)
     # --- Panel (a): Grouped bar chart of Intra-Tile SMEM Wavefront Multipliers ---
     ax0, ay0, aw, ah = 52, 252, 296, 144
-    c.text(ax0 + aw / 2, 412, "(a) SMEM Intra-Tile Serialization (128x128x32 fp32)", size=9.2, bold=True, align="center")
+    c.text(ax0 + aw / 2, 412, "(a) SMEM Intra-Tile Serialization (128x128x32 FP32)", size=9.2, bold=True, align="center")
 
     scheme_order = [
         ("Unpadded (ld=128)", "Unpad"),

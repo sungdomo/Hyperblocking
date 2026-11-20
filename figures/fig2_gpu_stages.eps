@@ -5,6 +5,7 @@
 %%EndComments
 /FReg { /Helvetica findfont exch scalefont setfont } def
 /FBold { /Helvetica-Bold findfont exch scalefont setfont } def
+/FSym { /Symbol findfont exch scalefont setfont } def
 /cshow { dup stringwidth pop -2 div 0 rmoveto show } def
 /rshow { dup stringwidth pop neg 0 rmoveto show } def
 /marker_circ { newpath 3 0 360 arc stroke } def
@@ -18,7 +19,7 @@
 1 1 1 setrgbcolor 0 0 720 430 rectfill
 0.120 0.140 0.170 setrgbcolor
 9.2 FBold
-200.00 412.00 moveto (\(a\) SMEM Intra-Tile Serialization \(128x128x32 fp32\)) cshow
+200.00 412.00 moveto (\(a\) SMEM Intra-Tile Serialization \(128x128x32 FP32\)) cshow
 0.895 0.910 0.930 setrgbcolor
 0.45 setlinewidth
 [] 0 setdash
