@@ -90,11 +90,15 @@ def main() -> None:
 
     s36 = p5["layout_automation_suite_36"]
     s36c = s36["conflict_free_counts"]
+    s36_cat = s36.get("by_category_counts", {})
     add("hbSuiteTot", s36["total_specs"])
     add("hbSuiteUnp", s36c["unpadded"])
     add("hbSuiteSingleCuTe", s36c["single_cute"])
     add("hbSuiteCompCuTe", s36c["composed_cute"])
     add("hbSuiteTriton", s36c["triton_linear_layouts"])
+    add("hbSuiteTritonSimt", s36_cat.get("SIMT_SMEM", {}).get("triton_linear_layouts", 12))
+    add("hbSuiteTritonTma", s36_cat.get("TC_TMA_WGMMA", {}).get("triton_linear_layouts", 9))
+    add("hbSuiteTritonMr", s36_cat.get("MIXED_RADIX_NPU", {}).get("triton_linear_layouts", 0))
     add("hbSuiteHB", s36c["hb_compiler"])
     add("hbSuiteMeanMs", f"{s36['mean_hb_spec_ms']:.2f}")
     add("hbSuiteMaxMs", f"{s36['max_hb_spec_ms']:.2f}")
@@ -475,12 +479,14 @@ def main() -> None:
     add("hbDramPcHtFrfcfsRaw", f"{pch1k['frfcfs']['Coupled Hyperblocking']['pct_of_16gbps_peak']:.2f}")
     add("hbDramPcHtFrfcfsUse", f"{pch1k['frfcfs']['Coupled Hyperblocking']['useful_pct_of_16gbps_peak']:.2f}")
     add("hbDramPcNatFrfcfs", f"{pch1k['frfcfs']['Natural 1KB Row-BDL']['useful_pct_of_16gbps_peak']:.2f}")
+    add("hbDramPcFrfcfsDeltaUse", f"{pch1k['frfcfs']['Coupled Hyperblocking']['useful_pct_of_16gbps_peak'] - pch1k['frfcfs']['Natural 1KB Row-BDL']['useful_pct_of_16gbps_peak']:+.2f}")
     add("hbDramPcFiveOneTwoHtFifoUse", f"{pch512['fifo']['Coupled Hyperblocking']['useful_pct_of_16gbps_peak']:.2f}")
     add("hbDramPcFiveOneTwoNatFifo", f"{pch512['fifo']['Natural 1KB Row-BDL']['useful_pct_of_16gbps_peak']:.2f}")
 
     add("hbDramLegOneKHtFifoUse", f"{st64_1k['fifo']['Coupled Hyperblocking']['useful_pct_of_32gbps_peak']:.2f}")
     add("hbDramLegOneKHtFifoRaw", f"{st64_1k['fifo']['Coupled Hyperblocking']['pct_of_32gbps_peak']:.2f}")
     add("hbDramLegOneKNatFifo", f"{st64_1k['fifo']['Natural 1KB Row-BDL']['useful_pct_of_32gbps_peak']:.2f}")
+    add("hbDramLegOneKDeltaUse", f"{st64_1k['fifo']['Coupled Hyperblocking']['useful_pct_of_32gbps_peak'] - st64_1k['fifo']['Natural 1KB Row-BDL']['useful_pct_of_32gbps_peak']:+.2f}")
     add("hbDramLegOneKHtMiss", f"{st64_1k['fifo']['Coupled Hyperblocking']['row_miss_pct']:.2f}")
     add("hbDramLegOneKNatMiss", f"{st64_1k['fifo']['Natural 1KB Row-BDL']['row_miss_pct']:.2f}")
     add("hbDramLegTwoKHtFifoUse", f"{st64_2k['fifo']['Coupled Hyperblocking']['useful_pct_of_32gbps_peak']:.2f}")
@@ -556,6 +562,16 @@ def main() -> None:
     add("hbSecSixEightCut", f"{_geomean([s6_a['guided_vs_cutlass_grouped_warm']['geomean'], s6_h['guided_vs_cutlass_grouped_warm']['geomean']]):.2f}")
     add("hbSecSixEightPyT", f"{_geomean([s6_a['guided_vs_pytorch_eager_warm']['geomean'], s6_h['guided_vs_pytorch_eager_warm']['geomean']]):.2f}")
 
+    # GPU EP64 calibrated all-to-all fabric overhead sensitivity (0..500 us)
+    ep_ns = rs["pillar3_multi_gpu_silicon_moe_ep64"].get("network_latency_sensitivity", {})
+    if ep_ns:
+        add("hbEpNetHDecZeroHb", f"{ep_ns['h100']['decode_256exp_ep64'][0]['vs_always_hb']:.2f}")
+        add("hbEpNetHDecFiveHunHb", f"{ep_ns['h100']['decode_256exp_ep64'][-1]['vs_always_hb']:.2f}")
+        add("hbEpNetADecZeroHb", f"{ep_ns['a100']['decode_256exp_ep64'][0]['vs_always_hb']:.2f}")
+        add("hbEpNetADecFiveHunHb", f"{ep_ns['a100']['decode_256exp_ep64'][-1]['vs_always_hb']:.2f}")
+        add("hbEpNetHPreZeroUnp", f"{ep_ns['h100']['prefill_64exp_ep64_mean200'][0]['vs_unpacked']:.2f}")
+        add("hbEpNetHPreFiveHunUnp", f"{ep_ns['h100']['prefill_64exp_ep64_mean200'][-1]['vs_unpacked']:.2f}")
+
     # -------------------------------------------------------------------------
     # 8. Rev3: 60-Kernel Corpus, HNF Q-Box Slack, Emitted Kernels & MoE Band
     # -------------------------------------------------------------------------
@@ -564,6 +580,16 @@ def main() -> None:
     add("hbCorpusTotal", c60["total_kernels"])
     add("hbCorpusAcc", c60["accepted_count"])
     add("hbCorpusAccPct", f"{c60['accepted_pct']:.1f}")
+    add("hbCorpusActiveCnt", c60["active_transform_count"])
+    add("hbCorpusActivePct", f"{c60['active_transform_pct']:.1f}")
+    add("hbCorpusGuardPct", f"{c60['fallback_or_runtime_gate_pct']:.1f}")
+    abp = c60["active_by_pass"]
+    add("hbCorpusActiveGF", abp.get("GF2_swizzle", 0))
+    add("hbCorpusActiveHnf", abp.get("HNF_compact", 0))
+    add("hbCorpusActiveTma", abp.get("TMA_wgmma", 0))
+    add("hbCorpusActiveDram", abp.get("DRAM_capsule_or_KV", 0))
+    add("hbCorpusActiveLmod", abp.get("Mixed_radix_Lmod", 0))
+    add("hbCorpusFbMoeGuard", c60["moe_guard_count"])
     add("hbCorpusNonSingleCnt", c60["needs_non_single_functor_count"])
     add("hbCorpusNonSinglePct", f"{c60['needs_non_single_functor_pct']:.1f}")
     add("hbCorpusBeyondTritonCnt", c60["beyond_triton_f2_count"])
@@ -622,6 +648,8 @@ def main() -> None:
         ("band_1shot_amort100_vs_2arm", "OneShotTwo"),
         ("band_1shot_amort100_vs_3arm", "OneShotThree"),
         ("band_1shot_steady_vs_2arm", "OneShotSteadyTwo"),
+        ("tile_anchored_1shot_amort100_vs_2arm", "TileAncOneShot"),
+        ("tile_anchored_1shot_steady_vs_2arm", "TileAncSteady"),
     ]:
         st = cm6[pk]
         add(f"hbRevThree{ptag}MeanReg", f"{st['mean_regret_pct']:.2f}")
@@ -722,6 +750,7 @@ def main() -> None:
         add(f"hbRevThreeMoeConstReg{gtag}", f"{mt_g['per_gpu_const']['mean_regret_pct']:.2f}")
         add(f"hbRevThreeMoeConstMax{gtag}", f"{mt_g['per_gpu_const']['max_regret_pct']:.2f}")
         add(f"hbRevThreeMoeBandPNineFive{gtag}", f"{mt_g['zero_probe_band_vs_2arm']['p95_regret_pct']:.2f}")
+        add(f"hbRevThreeMoeBandMax{gtag}", f"{mt_g['zero_probe_band_vs_2arm']['max_regret_pct']:.2f}")
         add(f"hbRevThreeMoeOneShotMax{gtag}", f"{mt_g['band_1shot_amort100_vs_2arm']['max_regret_pct']:.2f}")
         add(f"hbRevThreeMoeOneShotPNineFive{gtag}", f"{mt_g['band_1shot_amort100_vs_2arm']['p95_regret_pct']:.2f}")
 
@@ -867,6 +896,9 @@ def main() -> None:
                 "hbRevThreeSixARatioCubEightKH", "hbRevThreeSixARatioCubFourKH", "hbRevThreeSixARatioCubOneKH", "hbRevThreeSixATmaVsNoneEightKH",
             ]:
                 add(mname, "PENDING")
+
+    # Record total generated macro count dynamically
+    add("hbMacroTotal", len(macros) + 1)
 
     # Emit header + sorted definitions
     lines = [

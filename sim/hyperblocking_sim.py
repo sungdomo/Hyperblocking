@@ -2683,12 +2683,24 @@ def summarize_compiler_and_production_baselines() -> Dict:
 
     comp_ir = run_compiler_pipeline()
     gpu_files = [("t4", "silicon_results_t4.json"), ("a100", "silicon_results_a100.json"), ("h100", "silicon_results_h100.json")]
+    s36_raw = comp_ir["layout_automation_suite_36"]
+    s36_summary = {k: v for k, v in s36_raw.items() if k != "specs"}
+    cat_counts: Dict[str, Dict[str, int]] = {}
+    for cat in ("SIMT_SMEM", "TC_TMA_WGMMA", "MIXED_RADIX_NPU"):
+        sub = [sp for sp in s36_raw["specs"] if sp["category"] == cat]
+        cat_counts[cat] = {
+            "total": len(sub),
+            "unpadded": sum(1 for sp in sub if sp["unpadded_kappa"] == 1.0),
+            "single_cute": sum(1 for sp in sub if sp["single_cute_kappa"] == 1.0),
+            "composed_cute": sum(1 for sp in sub if sp["composed_cute_kappa"] == 1.0),
+            "triton_linear_layouts": sum(1 for sp in sub if sp["triton_linear_kappa"] == 1.0),
+            "hb_compiler": sum(1 for sp in sub if sp["hb_kappa"] == 1.0),
+        }
+    s36_summary["by_category_counts"] = cat_counts
     out: Dict[str, object] = {
         "compiler_pass_timings_ms": comp_ir["compile_timings_ms"],
         "gf2_all_672_strata": comp_ir["gf2_all_672"]["by_nnz_strata"],
-        "layout_automation_suite_36": {
-            k: v for k, v in comp_ir["layout_automation_suite_36"].items() if k != "specs"
-        },
+        "layout_automation_suite_36": s36_summary,
     }
     for tag, fn in gpu_files:
         d = _load_silicon_json(fn)
@@ -2820,13 +2832,37 @@ def summarize_compiler_and_production_baselines() -> Dict:
 def simulate_multi_gpu_silicon_moe_ep64() -> Dict:
     """
     Multi-generation 64-rank EP64 collective replay across all three measured NVIDIA GPUs:
-    Tesla T4 (sm_75), A100-SXM4-80GB (sm_80), and H100 80GB HBM3 (sm_90a).
+    Tesla T4 (sm_75), A100-SXM4-80GB (sm_80), and H100 80GB HBM3 (sm_90a),
+    plus additive calibrated all-to-all fabric overhead sensitivity (0..500 us).
     """
-    return {
+    ep = {
         "t4": _simulate_gpu_curve_ep64(_load_silicon_json("silicon_results_t4.json")),
         "a100": _simulate_gpu_curve_ep64(_load_silicon_json("silicon_results_a100.json")),
         "h100": _simulate_gpu_curve_ep64(_load_silicon_json("silicon_results_h100.json")),
     }
+    net_sens: Dict[str, Dict] = {}
+    for g in ("t4", "a100", "h100"):
+        g_map: Dict[str, Dict] = {}
+        for rk in ("decode_256exp_ep64", "prefill_64exp_ep64_mean200", "prefill_64exp_ep64_mean384"):
+            rv = ep[g][rk]
+            u_mx = float(rv["unp"]["max_rank"]["mean"])
+            h_mx = float(rv["hb"]["max_rank"]["mean"])
+            p_mx = float(rv["pad"]["max_rank"]["mean"])
+            g_mx = float(rv["gui"]["max_rank"]["mean"])
+            rows_n = []
+            for net_us in (0, 50, 200, 500):
+                net_ms = net_us / 1000.0
+                rows_n.append({
+                    "net_us": net_us,
+                    "gui_total_ms": round(g_mx + net_ms, 3),
+                    "vs_unpacked": round((u_mx + net_ms) / (g_mx + net_ms), 3),
+                    "vs_always_hb": round((h_mx + net_ms) / (g_mx + net_ms), 3),
+                    "vs_pad128": round((p_mx + net_ms) / (g_mx + net_ms), 3),
+                })
+            g_map[rk] = rows_n
+        net_sens[g] = g_map
+    ep["network_latency_sensitivity"] = net_sens
+    return ep
 
 
 def _parse_ncu_csv_map(ncu_stdout: str) -> Dict[str, Dict[str, int]]:
@@ -2924,9 +2960,12 @@ def summarize_rev3_unified() -> Dict:
             "band_1shot_amort100_vs_3arm",
             "band_1shot_steady_vs_2arm_clamp",
             "band_1shot_steady_vs_3arm",
+            "tile_anchored_1shot_amort100_vs_2arm_clamp",
+            "tile_anchored_1shot_steady_vs_2arm_clamp",
         )
     }
     comb_acc = {"const": [0, 0], "eq4": [0, 0]}
+    outlier_records: Dict[str, List[Dict]] = {"const": [], "zero_probe": [], "one_shot_amort100": []}
 
     for tag, fn in gpu_files:
         d = _load_silicon_json(fn)
@@ -3107,6 +3146,7 @@ def summarize_rev3_unified() -> Dict:
         e0, n0 = int(tr_rows[0]["E"]), int(tr_rows[0]["N"])
         u0 = max(1.0, sm_count / (e0 * (n0 / 64.0)))
         lo_band, hi_band = (mc0 + 1) // 2, 2 * mc0
+        lo_anchored = min(lo_band, 64)
         gpu_bkt: Dict[str, List[float]] = {k: [] for k in comb_moe_buckets}
         g_acc = {"const": [0, 0], "eq4": [0, 0]}
 
@@ -3127,6 +3167,7 @@ def summarize_rev3_unified() -> Dict:
             rc = 100.0 * (sel_c - best2) / best2
             gpu_bkt["per_gpu_const"].append(rc)
             comb_moe_buckets["per_gpu_const"].append(rc)
+            outlier_records["const"].append({"gpu": tag, "model": r["model"], "M_e": m_e, "regret_pct": round(rc, 2)})
             g_acc["const"][0] += 1 if (pred_c == oracle_hb) else 0
             g_acc["const"][1] += 1
             comb_acc["const"][0] += 1 if (pred_c == oracle_hb) else 0
@@ -3154,6 +3195,7 @@ def summarize_rev3_unified() -> Dict:
             comb_moe_buckets["zero_probe_band_vs_2arm_signed"].append(rz2_s)
             comb_moe_buckets["zero_probe_band_vs_2arm_clamp"].append(rz2_c)
             comb_moe_buckets["zero_probe_band_vs_3arm"].append(rz3)
+            outlier_records["zero_probe"].append({"gpu": tag, "model": r["model"], "M_e": m_e, "regret_pct": round(rz2_c, 2)})
 
             # 1-Shot Band Cache inside [ceil(mc0/2), 2*mc0] (100-call amortized & steady-state)
             sel_1a = u if m_e < lo_band else (h if m_e > hi_band else (0.01 * max(u, f, h) + 0.99 * best3))
@@ -3173,10 +3215,22 @@ def summarize_rev3_unified() -> Dict:
             comb_moe_buckets["band_1shot_amort100_vs_3arm"].append(r1a3)
             comb_moe_buckets["band_1shot_steady_vs_2arm_clamp"].append(r1s2_c)
             comb_moe_buckets["band_1shot_steady_vs_3arm"].append(r1s3)
+            outlier_records["one_shot_amort100"].append({"gpu": tag, "model": r["model"], "M_e": m_e, "regret_pct": round(r1a2_c, 2)})
+
+            # Offline counterfactual: tile-anchored lower band [min(ceil(mc0/2), 64), 2*mc0]
+            sel_ta_1a = u if m_e < lo_anchored else (h if m_e > hi_band else (0.01 * max(u, f, h) + 0.99 * best3))
+            sel_ta_1s = u if m_e < lo_anchored else (h if m_e > hi_band else best3)
+            rta_1a = max(0.0, 100.0 * (sel_ta_1a - best2) / best2)
+            rta_1s = max(0.0, 100.0 * (sel_ta_1s - best2) / best2)
+            gpu_bkt["tile_anchored_1shot_amort100_vs_2arm_clamp"].append(rta_1a)
+            gpu_bkt["tile_anchored_1shot_steady_vs_2arm_clamp"].append(rta_1s)
+            comb_moe_buckets["tile_anchored_1shot_amort100_vs_2arm_clamp"].append(rta_1a)
+            comb_moe_buckets["tile_anchored_1shot_steady_vs_2arm_clamp"].append(rta_1s)
 
         moe_tail_summary = {
             "train_m_crit": mc0,
             "band_interval": [lo_band, hi_band],
+            "tile_anchored_band_interval": [lo_anchored, hi_band],
             "const_acc": f"{g_acc['const'][0]}/{g_acc['const'][1]} ({100.0 * g_acc['const'][0] / max(1, g_acc['const'][1]):.1f}%)",
             "eq4_acc": f"{g_acc['eq4'][0]}/{g_acc['eq4'][1]} ({100.0 * g_acc['eq4'][0] / max(1, g_acc['eq4'][1]):.1f}%)",
             "per_gpu_const": _regret_stats(gpu_bkt["per_gpu_const"]),
@@ -3187,6 +3241,8 @@ def summarize_rev3_unified() -> Dict:
             "band_1shot_amort100_vs_3arm": _regret_stats(gpu_bkt["band_1shot_amort100_vs_3arm"]),
             "band_1shot_steady_vs_2arm": _regret_stats(gpu_bkt["band_1shot_steady_vs_2arm_clamp"]),
             "band_1shot_steady_vs_3arm": _regret_stats(gpu_bkt["band_1shot_steady_vs_3arm"]),
+            "tile_anchored_1shot_amort100_vs_2arm": _regret_stats(gpu_bkt["tile_anchored_1shot_amort100_vs_2arm_clamp"]),
+            "tile_anchored_1shot_steady_vs_2arm": _regret_stats(gpu_bkt["tile_anchored_1shot_steady_vs_2arm_clamp"]),
         }
 
         per_gpu[tag] = {
@@ -3225,6 +3281,12 @@ def summarize_rev3_unified() -> Dict:
             "band_1shot_amort100_vs_3arm": _regret_stats(comb_moe_buckets["band_1shot_amort100_vs_3arm"]),
             "band_1shot_steady_vs_2arm": _regret_stats(comb_moe_buckets["band_1shot_steady_vs_2arm_clamp"]),
             "band_1shot_steady_vs_3arm": _regret_stats(comb_moe_buckets["band_1shot_steady_vs_3arm"]),
+            "tile_anchored_1shot_amort100_vs_2arm": _regret_stats(comb_moe_buckets["tile_anchored_1shot_amort100_vs_2arm_clamp"]),
+            "tile_anchored_1shot_steady_vs_2arm": _regret_stats(comb_moe_buckets["tile_anchored_1shot_steady_vs_2arm_clamp"]),
+            "worst_outliers": {
+                k: sorted(v, key=lambda row: row["regret_pct"], reverse=True)[:3]
+                for k, v in outlier_records.items()
+            },
         }
 
     return {
@@ -3232,11 +3294,16 @@ def summarize_rev3_unified() -> Dict:
             "total_kernels": corpus_60["total_kernels"],
             "accepted_count": corpus_60["accepted_count"],
             "accepted_pct": corpus_60["accepted_pct"],
+            "active_transform_count": corpus_60["active_transform_count"],
+            "active_transform_pct": corpus_60["active_transform_pct"],
+            "fallback_or_runtime_gate_count": corpus_60["fallback_or_runtime_gate_count"],
+            "fallback_or_runtime_gate_pct": corpus_60["fallback_or_runtime_gate_pct"],
+            "active_by_pass": corpus_60["active_by_pass"],
+            "moe_guard_count": corpus_60["moe_guard_count"],
             "needs_non_single_functor_count": corpus_60["needs_non_single_functor_count"],
             "needs_non_single_functor_pct": corpus_60["needs_non_single_functor_pct"],
             "beyond_triton_f2_count": corpus_60["beyond_triton_f2_count"],
             "beyond_triton_f2_pct": corpus_60["beyond_triton_f2_pct"],
-            "fallback_or_runtime_gate_count": corpus_60["fallback_or_runtime_gate_count"],
             "compile_time_ms": corpus_60["compile_time_ms"],
             "fallback_histogram": corpus_60["fallback_histogram"],
             "family_breakdown": corpus_60["family_breakdown"],

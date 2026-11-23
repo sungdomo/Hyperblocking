@@ -1,0 +1,1441 @@
+{
+  "total_kernels": 60,
+  "accepted_count": 60,
+  "accepted_pct": 100.0,
+  "active_transform_count": 42,
+  "active_transform_pct": 70.0,
+  "fallback_or_runtime_gate_count": 18,
+  "fallback_or_runtime_gate_pct": 30.0,
+  "active_by_pass": {
+    "GF2_swizzle": 15,
+    "TMA_wgmma": 7,
+    "DRAM_capsule_or_KV": 4,
+    "HNF_compact": 13,
+    "Mixed_radix_Lmod": 3
+  },
+  "moe_guard_count": 5,
+  "needs_non_single_functor_count": 49,
+  "needs_non_single_functor_pct": 81.7,
+  "beyond_triton_f2_count": 40,
+  "beyond_triton_f2_pct": 66.7,
+  "fallback_histogram": {
+    "CROSS_STAGE_ROT_DISABLED": 31,
+    "STATIC_UNPACKED_64x64_TILE": 3,
+    "SUBVECTOR_RELAX_V1": 1,
+    "NONE": 18,
+    "NON_AFFINE_INDEX": 4,
+    "GUARDED_BAND_M_CRIT": 2,
+    "HNF_IDENTITY_NO_COMPACTION": 6,
+    "HNF_QBOX_SLACK_EXCEEDED": 6
+  },
+  "compile_time_ms": {
+    "min": 0.0011,
+    "p50": 0.7409,
+    "mean": 5.2415,
+    "p95": 10.9304,
+    "max": 184.4684,
+    "total": 314.49
+  },
+  "family_breakdown": {
+    "CUTLASS": {
+      "total": 15,
+      "accepted": 15,
+      "active_transform": 13,
+      "non_single_functor": 10,
+      "beyond_triton_f2": 4,
+      "fallback_or_gate": 2
+    },
+    "Triton": {
+      "total": 15,
+      "accepted": 15,
+      "active_transform": 12,
+      "non_single_functor": 11,
+      "beyond_triton_f2": 9,
+      "fallback_or_gate": 3
+    },
+    "MLIR": {
+      "total": 15,
+      "accepted": 15,
+      "active_transform": 9,
+      "non_single_functor": 13,
+      "beyond_triton_f2": 12,
+      "fallback_or_gate": 6
+    },
+    "CNN_Stencil": {
+      "total": 15,
+      "accepted": 15,
+      "active_transform": 8,
+      "non_single_functor": 15,
+      "beyond_triton_f2": 15,
+      "fallback_or_gate": 7
+    }
+  },
+  "entries": [
+    {
+      "name": "cutlass_simt_f32_128x128_lds128",
+      "family": "CUTLASS",
+      "frontend": "cute_collective",
+      "provenance": "cutlass/gemm/threadblock/mma_pipelined.h",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "GF2_swizzle",
+      "needs_non_single_functor": false,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 0.6964,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": 3,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_fp32_simt_gemm_128x128_kernel"
+    },
+    {
+      "name": "cutlass_simt_f32_128x128_lds32",
+      "family": "CUTLASS",
+      "frontend": "cute_collective",
+      "provenance": "cutlass/gemm/threadblock/mma_multistage.h",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "GF2_swizzle",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 6.7907,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": 4,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_fp32_simt_gemm_128x128_kernel"
+    },
+    {
+      "name": "cutlass_simt_f32_64x32_lds32",
+      "family": "CUTLASS",
+      "frontend": "cute_collective",
+      "provenance": "cutlass/gemm/threadblock/default_mma.h",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "GF2_swizzle",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 6.7099,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": 4,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "cutlass_simt_f32_32x32_lds32",
+      "family": "CUTLASS",
+      "frontend": "cute_collective",
+      "provenance": "cutlass/gemm/warp/mma_simt.h",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "GF2_swizzle",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 6.6817,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": 4,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "cutlass_sm80_fp16_ldmatrix_128x128",
+      "family": "CUTLASS",
+      "frontend": "cute_collective",
+      "provenance": "cutlass/gemm/threadblock/mma_multistage.h (Sm80)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "GF2_swizzle",
+      "needs_non_single_functor": false,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 0.7612,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": 3,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_ampere_tc_gemm_128x128_kernel"
+    },
+    {
+      "name": "cutlass_sm80_fp16_ldmatrix_128x256",
+      "family": "CUTLASS",
+      "frontend": "cute_collective",
+      "provenance": "cutlass/gemm/kernel/gemm.h (Sm80)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "GF2_swizzle",
+      "needs_non_single_functor": false,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 0.7612,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": 3,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_ampere_tc_gemm_128x128_kernel"
+    },
+    {
+      "name": "cutlass_sm90_tma_fp16_k64_kmaj",
+      "family": "CUTLASS",
+      "frontend": "cute_collective",
+      "provenance": "cutlass/gemm/collective/sm90_mma_tma_gmma_ss.hpp",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "TMA_wgmma",
+      "needs_non_single_functor": false,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 0.7631,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": 3,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": [
+        "CU_TENSOR_MAP_SWIZZLE_128B"
+      ],
+      "emitted_cuda_kernel": "hb_gen_hopper_tma_wgmma_128x128_kernel"
+    },
+    {
+      "name": "cutlass_sm90_tma_fp16_128x256",
+      "family": "CUTLASS",
+      "frontend": "cute_collective",
+      "provenance": "cutlass/gemm/collective/sm90_mma_tma_gmma_ss.hpp (Coop)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "TMA_wgmma",
+      "needs_non_single_functor": false,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 0.7623,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": 3,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": [
+        "CU_TENSOR_MAP_SWIZZLE_128B"
+      ],
+      "emitted_cuda_kernel": "hb_gen_hopper_tma_wgmma_128x128_kernel"
+    },
+    {
+      "name": "cutlass_sm90_tma_fp16_k32_64b",
+      "family": "CUTLASS",
+      "frontend": "cute_collective",
+      "provenance": "cute/atom/mma_traits_sm90_gmma.hpp (SWIZZLE_64B)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "TMA_wgmma",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 0.0017,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": [
+        "CU_TENSOR_MAP_SWIZZLE_64B"
+      ],
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "cutlass_sm90_tma_fp16_k48_split",
+      "family": "CUTLASS",
+      "frontend": "cute_collective",
+      "provenance": "cute/arch/copy_sm90_tma.hpp (hetero K=48)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "TMA_wgmma",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.0018,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": [
+        "CU_TENSOR_MAP_SWIZZLE_64B",
+        "CU_TENSOR_MAP_SWIZZLE_32B"
+      ],
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "cutlass_sm90_tma_fp16_k96_split",
+      "family": "CUTLASS",
+      "frontend": "cute_collective",
+      "provenance": "cute/arch/copy_sm90_tma.hpp (hetero K=96)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "TMA_wgmma",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.0017,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": [
+        "CU_TENSOR_MAP_SWIZZLE_128B",
+        "CU_TENSOR_MAP_SWIZZLE_64B"
+      ],
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "cutlass_sm90_tma_fp16_mn_major",
+      "family": "CUTLASS",
+      "frontend": "cute_collective",
+      "provenance": "cute/atom/mma_traits_sm90_gmma.hpp (MN-major)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "TMA_wgmma",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 0.0017,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": [
+        "CU_TENSOR_MAP_SWIZZLE_128B"
+      ],
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "cutlass_sm90_tma_fp8_k64",
+      "family": "CUTLASS",
+      "frontend": "cute_collective",
+      "provenance": "cutlass/gemm/collective/sm90_mma_tma_gmma_ss.hpp (E4M3)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "TMA_wgmma",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 0.0016,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": [
+        "CU_TENSOR_MAP_SWIZZLE_64B"
+      ],
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "cutlass_sm80_gemm_grouped_moe_fp16",
+      "family": "CUTLASS",
+      "frontend": "cute_collective",
+      "provenance": "cutlass/gemm/kernel/gemm_grouped.h (FP16)",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.0011,
+      "fallbacks": [
+        "STATIC_UNPACKED_64x64_TILE",
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_moe_fp16_unpacked_64x64_kernel"
+    },
+    {
+      "name": "cutlass_subvec1_relax_simt",
+      "family": "CUTLASS",
+      "frontend": "cute_collective",
+      "provenance": "cutlass/epilogue/threadblock/predicated_tile_iterator.h",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 184.4684,
+      "fallbacks": [
+        "SUBVECTOR_RELAX_V1"
+      ],
+      "gf2_nnz": 4,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (guard/fallback)"
+    },
+    {
+      "name": "triton_matmul_fp16_128x128",
+      "family": "Triton",
+      "frontend": "triton_ast",
+      "provenance": "triton/tutorials/03-matrix-multiplication.py",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "GF2_swizzle",
+      "needs_non_single_functor": false,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 0.7645,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": 3,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_ampere_tc_gemm_128x128_kernel"
+    },
+    {
+      "name": "triton_matmul_fp32_simt",
+      "family": "Triton",
+      "frontend": "triton_ast",
+      "provenance": "triton/ops/matmul.py (FP32 SIMT)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "GF2_swizzle",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 6.8327,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": 4,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_fp32_simt_gemm_128x128_kernel"
+    },
+    {
+      "name": "triton_flash_attn_d64",
+      "family": "Triton",
+      "frontend": "triton_ast",
+      "provenance": "triton/tutorials/06-fused-attention.py (D=64)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "GF2_swizzle",
+      "needs_non_single_functor": false,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 0.7799,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": 3,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_tc_flash_attn_64x64_kernel"
+    },
+    {
+      "name": "triton_flash_attn_d128",
+      "family": "Triton",
+      "frontend": "triton_ast",
+      "provenance": "triton/tutorials/06-fused-attention.py (D=128)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "GF2_swizzle",
+      "needs_non_single_functor": false,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 0.7818,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": 3,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "triton_w4a16_g32_capsule",
+      "family": "Triton",
+      "frontend": "triton_ast",
+      "provenance": "bench_production_baselines.py::_triton_w4a16_kernel (G=32)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "DRAM_capsule_or_KV",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.0045,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_w4a16_capsule_gemv_kernel"
+    },
+    {
+      "name": "triton_w4a16_g128_capsule",
+      "family": "Triton",
+      "frontend": "triton_ast",
+      "provenance": "bench_production_baselines.py::_triton_w4a16_kernel (G=128)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "DRAM_capsule_or_KV",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.0026,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "triton_fused_moe_fp16",
+      "family": "Triton",
+      "frontend": "triton_ast",
+      "provenance": "vllm/model_executor/layers/fused_moe/fused_moe.py (FP16)",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.7715,
+      "fallbacks": [
+        "NON_AFFINE_INDEX",
+        "CROSS_STAGE_ROT_DISABLED",
+        "STATIC_UNPACKED_64x64_TILE"
+      ],
+      "gf2_nnz": 3,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_moe_fp16_unpacked_64x64_kernel"
+    },
+    {
+      "name": "triton_fused_moe_fp32",
+      "family": "Triton",
+      "frontend": "triton_ast",
+      "provenance": "vllm/fused_moe (FP32 fallback)",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 6.7188,
+      "fallbacks": [
+        "NON_AFFINE_INDEX",
+        "CROSS_STAGE_ROT_DISABLED",
+        "GUARDED_BAND_M_CRIT"
+      ],
+      "gf2_nnz": 4,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_varlen_moe_fp32_{16x64,fused_swz_64x64,hb_64x64}_kernel"
+    },
+    {
+      "name": "triton_paged_attn_1kb_kv",
+      "family": "Triton",
+      "frontend": "triton_ast",
+      "provenance": "vllm/attention/ops/paged_attn.py",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "DRAM_capsule_or_KV",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.0029,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "triton_conv1d_s4d6_dilated",
+      "family": "Triton",
+      "frontend": "triton_ast",
+      "provenance": "strided_conv1d (stride=4, dil=6)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "HNF_compact",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.1971,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2
+        ]
+      ],
+      "slack_regime": "frobenius_boundary_only",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_hnf_conv_pack_kernel + hb_gen_hnf_conv1d_gemm_kernel"
+    },
+    {
+      "name": "triton_conv1d_s2d1_identity",
+      "family": "Triton",
+      "frontend": "triton_ast",
+      "provenance": "standard_conv1d (stride=2, dil=1)",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.3172,
+      "fallbacks": [
+        "HNF_IDENTITY_NO_COMPACTION",
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          1
+        ]
+      ],
+      "slack_regime": "identity_uncompressed",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (guard/fallback)"
+    },
+    {
+      "name": "triton_aspp_2d_s2d2",
+      "family": "Triton",
+      "frontend": "triton_ast",
+      "provenance": "deeplabv3_aspp_conv2d (stride=2, dil=2)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "HNF_compact",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 10.9215,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "slack_regime": "zero_hole_exact",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_hnf_aspp2d_pack_kernel + hb_gen_hnf_aspp2d_gemm_kernel"
+    },
+    {
+      "name": "triton_subbeat_rot_8b",
+      "family": "Triton",
+      "frontend": "triton_ast",
+      "provenance": "warp_subbeat_3stage (delta_0=44)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "GF2_swizzle",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 0.7068,
+      "fallbacks": [],
+      "gf2_nnz": 3,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "triton_npu_sbuf_b24",
+      "family": "Triton",
+      "frontend": "triton_ast",
+      "provenance": "trainium_triton_nki_sbuf (B=24, ld=96)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "Mixed_radix_Lmod",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.9051,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "triton_dense_layernorm_f16",
+      "family": "Triton",
+      "frontend": "triton_ast",
+      "provenance": "triton/tutorials/05-layer-norm.py",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "GF2_swizzle",
+      "needs_non_single_functor": false,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 0.7024,
+      "fallbacks": [],
+      "gf2_nnz": 3,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "mlir_nvgpu_mma_128x128",
+      "family": "MLIR",
+      "frontend": "mlir_affine",
+      "provenance": "llvm-project/mlir/test/Dialect/NVGPU/nvgpu-to-nvvm.mlir",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "GF2_swizzle",
+      "needs_non_single_functor": false,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 0.7786,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": 3,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_ampere_tc_gemm_128x128_kernel"
+    },
+    {
+      "name": "mlir_nvgpu_fa_trans_64x64",
+      "family": "MLIR",
+      "frontend": "mlir_affine",
+      "provenance": "mlir/Conversion/NVGPUToNVVM/flash_attn.mlir",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "GF2_swizzle",
+      "needs_non_single_functor": false,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 0.7763,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": 3,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_tc_flash_attn_64x64_kernel"
+    },
+    {
+      "name": "mlir_nvgpu_simt_lds32",
+      "family": "MLIR",
+      "frontend": "mlir_affine",
+      "provenance": "mlir/Dialect/NVGPU/optimize-shared-memory.mlir",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "GF2_swizzle",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": false,
+      "compile_time_ms": 6.7711,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": 4,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_fp32_simt_gemm_128x128_kernel"
+    },
+    {
+      "name": "mlir_affine_conv1d_s4d6",
+      "family": "MLIR",
+      "frontend": "mlir_affine",
+      "provenance": "mlir/Dialect/Affine/conv1d_dilated.mlir",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "HNF_compact",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.1962,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2
+        ]
+      ],
+      "slack_regime": "frobenius_boundary_only",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_hnf_conv_pack_kernel + hb_gen_hnf_conv1d_gemm_kernel"
+    },
+    {
+      "name": "mlir_affine_conv1d_s2d1_id",
+      "family": "MLIR",
+      "frontend": "mlir_affine",
+      "provenance": "mlir/Dialect/Linalg/conv1d_s2d1.mlir",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.3182,
+      "fallbacks": [
+        "HNF_IDENTITY_NO_COMPACTION",
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          1
+        ]
+      ],
+      "slack_regime": "identity_uncompressed",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (guard/fallback)"
+    },
+    {
+      "name": "mlir_affine_aspp_2d_s2d2",
+      "family": "MLIR",
+      "frontend": "mlir_affine",
+      "provenance": "mlir/Dialect/Linalg/conv2d_aspp_s2d2.mlir",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "HNF_compact",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 11.1001,
+      "fallbacks": [
+        "CROSS_STAGE_ROT_DISABLED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "slack_regime": "zero_hole_exact",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_hnf_aspp2d_pack_kernel + hb_gen_hnf_aspp2d_gemm_kernel"
+    },
+    {
+      "name": "mlir_affine_aspp_2d_s2d6_holes",
+      "family": "MLIR",
+      "frontend": "mlir_affine",
+      "provenance": "mlir/Dialect/Linalg/conv2d_aspp_s2d6.mlir",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "HNF_compact",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 2.7385,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "slack_regime": "zero_hole_exact",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "mlir_affine_1d_sparse_s6d2_r2",
+      "family": "MLIR",
+      "frontend": "mlir_affine",
+      "provenance": "polybench/stencil_s6d2_r2.mlir",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.0616,
+      "fallbacks": [
+        "HNF_QBOX_SLACK_EXCEEDED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2
+        ]
+      ],
+      "slack_regime": "interior_stride_holes",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (guard/fallback)"
+    },
+    {
+      "name": "mlir_affine_1998_coupled_2d",
+      "family": "MLIR",
+      "frontend": "mlir_affine",
+      "provenance": "USC-CS-98-671/coupled_stencil_2d.mlir",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.5918,
+      "fallbacks": [
+        "HNF_QBOX_SLACK_EXCEEDED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "slack_regime": "coupled_zonotope_corners",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (guard/fallback)"
+    },
+    {
+      "name": "mlir_affine_1998_sec42_3d",
+      "family": "MLIR",
+      "frontend": "mlir_affine",
+      "provenance": "USC-CS-98-671/sec42_ex.mlir",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 2.2495,
+      "fallbacks": [
+        "HNF_QBOX_SLACK_EXCEEDED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "slack_regime": "coupled_zonotope_corners",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (guard/fallback)"
+    },
+    {
+      "name": "mlir_memref_moe_gather_fp32",
+      "family": "MLIR",
+      "frontend": "mlir_affine",
+      "provenance": "mlir/Dialect/Linalg/moe_ragged_gather.mlir",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.004,
+      "fallbacks": [
+        "NON_AFFINE_INDEX",
+        "CROSS_STAGE_ROT_DISABLED",
+        "GUARDED_BAND_M_CRIT"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_varlen_moe_fp32_{16x64,fused_swz_64x64,hb_64x64}_kernel"
+    },
+    {
+      "name": "mlir_memref_moe_gather_fp16",
+      "family": "MLIR",
+      "frontend": "mlir_affine",
+      "provenance": "mlir/Dialect/Linalg/moe_ragged_gather_f16.mlir",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.0033,
+      "fallbacks": [
+        "NON_AFFINE_INDEX",
+        "CROSS_STAGE_ROT_DISABLED",
+        "STATIC_UNPACKED_64x64_TILE"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_moe_fp16_unpacked_64x64_kernel"
+    },
+    {
+      "name": "mlir_linalg_w4a16_capsule",
+      "family": "MLIR",
+      "frontend": "mlir_affine",
+      "provenance": "mlir/Dialect/Linalg/quant_w4a16_capsule.mlir",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "DRAM_capsule_or_KV",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.0037,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_w4a16_capsule_gemv_kernel"
+    },
+    {
+      "name": "mlir_npu_sbuf_b12",
+      "family": "MLIR",
+      "frontend": "mlir_affine",
+      "provenance": "mlir/NPU/SBUF_B12_V4.mlir",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "Mixed_radix_Lmod",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.2395,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "mlir_npu_sbuf_b36",
+      "family": "MLIR",
+      "frontend": "mlir_affine",
+      "provenance": "mlir/NPU/SBUF_B36_V4.mlir",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "Mixed_radix_Lmod",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 1.7634,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": null,
+      "slack_regime": null,
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "cnn_resnet50_stem_7x7_s2d1",
+      "family": "CNN_Stencil",
+      "frontend": "mlir_affine",
+      "provenance": "ResNet-50 Conv1 (7x7 s2 d1)",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.0294,
+      "fallbacks": [
+        "HNF_IDENTITY_NO_COMPACTION"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "slack_regime": "identity_uncompressed",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (guard/fallback)"
+    },
+    {
+      "name": "cnn_resnet50_down_3x3_s2d1",
+      "family": "CNN_Stencil",
+      "frontend": "mlir_affine",
+      "provenance": "ResNet-50 Stage3/4 Downsample (3x3 s2 d1)",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 8.5397,
+      "fallbacks": [
+        "HNF_IDENTITY_NO_COMPACTION"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "slack_regime": "identity_uncompressed",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (guard/fallback)"
+    },
+    {
+      "name": "cnn_convnext_patchify_s4d1",
+      "family": "CNN_Stencil",
+      "frontend": "mlir_affine",
+      "provenance": "ConvNeXt Stem 4x4 (s4 d1, disjoint stride)",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.1649,
+      "fallbacks": [
+        "HNF_IDENTITY_NO_COMPACTION"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          1
+        ]
+      ],
+      "slack_regime": "identity_uncompressed",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (guard/fallback)"
+    },
+    {
+      "name": "cnn_deeplab_aspp_s2d2_3x3",
+      "family": "CNN_Stencil",
+      "frontend": "mlir_affine",
+      "provenance": "DeepLabv3+ ASPP Rate-2 Stride-2 (3x3)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "HNF_compact",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 10.855,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "slack_regime": "zero_hole_exact",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_hnf_aspp2d_pack_kernel + hb_gen_hnf_aspp2d_gemm_kernel"
+    },
+    {
+      "name": "cnn_deeplab_aspp_s2d4_3x3",
+      "family": "CNN_Stencil",
+      "frontend": "mlir_affine",
+      "provenance": "DeepLabv3+ ASPP Rate-4 Stride-2 (3x3)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "HNF_compact",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 6.0904,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "slack_regime": "zero_hole_exact",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "cnn_deeplab_aspp_s4d4_3x3",
+      "family": "CNN_Stencil",
+      "frontend": "mlir_affine",
+      "provenance": "ASPP Coarse-Decimator (3x3 s4 d4)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "HNF_compact",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 2.7444,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          4,
+          0
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "slack_regime": "zero_hole_exact",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "cnn_deeplab_aspp_s4d6_4x4",
+      "family": "CNN_Stencil",
+      "frontend": "mlir_affine",
+      "provenance": "2D Strided-Dilated ASPP (4x4 s4 d6, HNF=diag(2,2))",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "HNF_compact",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 4.9185,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "slack_regime": "interior_stride_holes",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "cnn_wavenet_1d_s2d4_r4",
+      "family": "CNN_Stencil",
+      "frontend": "mlir_affine",
+      "provenance": "WaveNet Strided 1D (s2 d4 R=4)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "HNF_compact",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.1847,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2
+        ]
+      ],
+      "slack_regime": "zero_hole_exact",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "cnn_wavenet_1d_s4d6_r4",
+      "family": "CNN_Stencil",
+      "frontend": "mlir_affine",
+      "provenance": "WaveNet Strided 1D (s4 d6 R=4, Exp 7a)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "HNF_compact",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.1899,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2
+        ]
+      ],
+      "slack_regime": "frobenius_boundary_only",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "hb_gen_hnf_conv_pack_kernel + hb_gen_hnf_conv1d_gemm_kernel"
+    },
+    {
+      "name": "cnn_wavenet_1d_s4d8_r5",
+      "family": "CNN_Stencil",
+      "frontend": "mlir_affine",
+      "provenance": "WaveNet Sparse 1D (s4 d8 R=5)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "HNF_compact",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.2268,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          4
+        ]
+      ],
+      "slack_regime": "zero_hole_exact",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "cnn_video3d_s2d2_3x3",
+      "family": "CNN_Stencil",
+      "frontend": "mlir_affine",
+      "provenance": "SlowFast Video 2D+T Slice (s2 d2 R=3)",
+      "accepted": true,
+      "outcome_class": "active_transform",
+      "active_pass": "HNF_compact",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 1.3865,
+      "fallbacks": [],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "slack_regime": "zero_hole_exact",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (layout IR plan)"
+    },
+    {
+      "name": "cnn_1d_interior_hole_s6d2_r2",
+      "family": "CNN_Stencil",
+      "frontend": "mlir_affine",
+      "provenance": "Pathological Thin-Tap 1D (s6 d2 R=2 -> 32.6% q-box holes)",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.0605,
+      "fallbacks": [
+        "HNF_QBOX_SLACK_EXCEEDED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2
+        ]
+      ],
+      "slack_regime": "interior_stride_holes",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (guard/fallback)"
+    },
+    {
+      "name": "cnn_2d_interior_hole_s6d2_2x2",
+      "family": "CNN_Stencil",
+      "frontend": "mlir_affine",
+      "provenance": "Pathological Thin-Tap 2D (s6 d2 2x2 -> 54.6% q-box holes)",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.7205,
+      "fallbacks": [
+        "HNF_QBOX_SLACK_EXCEEDED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "slack_regime": "interior_stride_holes",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (guard/fallback)"
+    },
+    {
+      "name": "cnn_oblique_shear_2x3_coupled",
+      "family": "CNN_Stencil",
+      "frontend": "mlir_affine",
+      "provenance": "Oblique Coupled 2D Window (2*i+3*k, 2*j+3*k -> zonotope holes)",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 0.5971,
+      "fallbacks": [
+        "HNF_QBOX_SLACK_EXCEEDED"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "slack_regime": "coupled_zonotope_corners",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (guard/fallback)"
+    },
+    {
+      "name": "cnn_dense_s3d1_3x3_identity",
+      "family": "CNN_Stencil",
+      "frontend": "mlir_affine",
+      "provenance": "Standard Stride-3 Conv (3x3 s3 d1, Lambda=I identity control)",
+      "accepted": true,
+      "outcome_class": "guard_or_fallback",
+      "active_pass": "guard_or_fallback",
+      "needs_non_single_functor": true,
+      "needs_beyond_triton_f2": true,
+      "compile_time_ms": 11.3707,
+      "fallbacks": [
+        "HNF_IDENTITY_NO_COMPACTION"
+      ],
+      "gf2_nnz": null,
+      "hnf_lambda": [
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "slack_regime": "identity_uncompressed",
+      "tma_subboxes": null,
+      "emitted_cuda_kernel": "planning_only (guard/fallback)"
+    }
+  ]
+}

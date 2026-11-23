@@ -93,7 +93,7 @@ def check_host_self_test() -> None:
 
 
 def check_real_corpus() -> None:
-    out = _run([sys.executable, str(SIM_DIR / "real_kernel_corpus.py")], "real_kernel_corpus.py")
+    out = _run([sys.executable, str(SIM_DIR / "real_kernel_corpus.py"), "--check-only"], "real_kernel_corpus.py")
     assert "60/60" in out, f"Unexpected real_kernel_corpus output:\n{out}"
     if str(SIM_DIR) not in sys.path:
         sys.path.insert(0, str(SIM_DIR))
@@ -101,11 +101,28 @@ def check_real_corpus() -> None:
 
     c60 = evaluate_real_kernel_corpus()
     assert c60["total_kernels"] == 60 and c60["accepted_count"] == 60, c60
+    assert c60["active_transform_count"] == 42 and c60["fallback_or_runtime_gate_count"] == 18, c60
+    manifest_p = SIM_DIR / "corpus_60_manifest.json"
+    assert manifest_p.is_file(), f"Missing per-kernel manifest: {manifest_p}"
+    manifest = json.loads(manifest_p.read_text(encoding="utf-8"))
+    assert manifest.get("total_kernels") == 60 and len(manifest.get("entries", [])) == 60, "Manifest must contain 60 entries"
+    assert manifest.get("active_transform_count") == c60["active_transform_count"], manifest
+    assert manifest.get("fallback_or_runtime_gate_count") == c60["fallback_or_runtime_gate_count"], manifest
+    fh = manifest["fallback_histogram"]
+    assert (
+        fh.get("HNF_IDENTITY_NO_COMPACTION", 0)
+        + fh.get("HNF_QBOX_SLACK_EXCEEDED", 0)
+        + manifest["moe_guard_count"]
+        + fh.get("SUBVECTOR_RELAX_V1", 0)
+        == manifest["fallback_or_runtime_gate_count"]
+    ), fh
+
     hnf = evaluate_hnf_qbox_slack_corpus()
     assert hnf["corpus_affine_count"] == 25, hnf
     print(
-        f"  [PASS] Real kernel corpus ({c60['accepted_count']}/{c60['total_kernels']}) "
-        f"& HNF q-box slack ({hnf['corpus_affine_count']} nests)"
+        f"  [PASS] Real kernel corpus ({c60['accepted_count']}/{c60['total_kernels']}: "
+        f"{c60['active_transform_count']} active + {c60['fallback_or_runtime_gate_count']} guards; "
+        f"manifest verified) & HNF q-box slack ({hnf['corpus_affine_count']} nests)"
     )
 
 
@@ -202,7 +219,8 @@ def main() -> None:
     check_real_corpus()
     check_silicon_jsons(args.allow_pending_h100)
     check_summary_macros_and_tex()
-    print("[verify_artifact] ALL CHECKS PASSED.")
+    print("[verify_artifact] ALL CHECKS PASSED (offline CPU checks need no GPU).")
+    print("[verify_artifact] GPU silicon re-execution (requires NVIDIA hardware or Modal): modal run sim/run_modal_gpu.py --gpu T4,A100,H100 --mode rev3_unified")
 
 
 if __name__ == "__main__":

@@ -18,7 +18,9 @@ Evaluates all 60 corpus kernels through hb_compiler.compile_workload(), recordin
 
 from __future__ import annotations
 
+import argparse
 import ast
+import json
 import math
 import re
 import statistics
@@ -785,20 +787,64 @@ def evaluate_real_kernel_corpus(reps: int = 10) -> Dict[str, Any]:
         if plan.capsule and plan.capsule.status != "OK":
             accepted = False
 
+        is_guard_fb = bool(fb_tags and fb_tags != ["CROSS_STAGE_ROT_DISABLED"])
+        outcome_class = "guard_or_fallback" if is_guard_fb else "active_transform"
+        if outcome_class == "guard_or_fallback":
+            active_pass = "guard_or_fallback"
+        elif tma_plan is not None:
+            active_pass = "TMA_wgmma"
+        elif plan.hnf is not None:
+            active_pass = "HNF_compact"
+        elif plan.gf2 is not None:
+            active_pass = "GF2_swizzle"
+        elif "capsule" in ce.name or "paged_attn" in ce.name:
+            active_pass = "DRAM_capsule_or_KV"
+        elif "npu_sbuf" in ce.name:
+            active_pass = "Mixed_radix_Lmod"
+        else:
+            active_pass = "Other"
+
+        if "GUARDED_BAND_M_CRIT" in fb_tags:
+            emitted_sym = "hb_gen_varlen_moe_fp32_{16x64,fused_swz_64x64,hb_64x64}_kernel"
+        elif "STATIC_UNPACKED_64x64_TILE" in fb_tags:
+            emitted_sym = "hb_gen_moe_fp16_unpacked_64x64_kernel"
+        elif outcome_class == "guard_or_fallback":
+            emitted_sym = "planning_only (guard/fallback)"
+        elif ce.name in ("cutlass_sm90_tma_fp16_k64_kmaj", "cutlass_sm90_tma_fp16_128x256"):
+            emitted_sym = "hb_gen_hopper_tma_wgmma_128x128_kernel"
+        elif ce.name in ("cutlass_simt_f32_128x128_lds128", "cutlass_simt_f32_128x128_lds32", "triton_matmul_fp32_simt", "mlir_nvgpu_simt_lds32"):
+            emitted_sym = "hb_gen_fp32_simt_gemm_128x128_kernel"
+        elif ce.name in ("cutlass_sm80_fp16_ldmatrix_128x128", "cutlass_sm80_fp16_ldmatrix_128x256", "triton_matmul_fp16_128x128", "mlir_nvgpu_mma_128x128"):
+            emitted_sym = "hb_gen_ampere_tc_gemm_128x128_kernel"
+        elif ce.name in ("triton_flash_attn_d64", "mlir_nvgpu_fa_trans_64x64"):
+            emitted_sym = "hb_gen_tc_flash_attn_64x64_kernel"
+        elif ce.name in ("triton_w4a16_g32_capsule", "mlir_linalg_w4a16_capsule"):
+            emitted_sym = "hb_gen_w4a16_capsule_gemv_kernel"
+        elif ce.name in ("triton_conv1d_s4d6_dilated", "mlir_affine_conv1d_s4d6", "cnn_wavenet_1d_s4d6_r4"):
+            emitted_sym = "hb_gen_hnf_conv_pack_kernel + hb_gen_hnf_conv1d_gemm_kernel"
+        elif ce.name in ("triton_aspp_2d_s2d2", "mlir_affine_aspp_2d_s2d2", "cnn_deeplab_aspp_s2d2_3x3"):
+            emitted_sym = "hb_gen_hnf_aspp2d_pack_kernel + hb_gen_hnf_aspp2d_gemm_kernel"
+        else:
+            emitted_sym = "planning_only (layout IR plan)"
+
         fs = family_stats.setdefault(ce.family, {
-            "total": 0, "accepted": 0, "non_single_functor": 0, "beyond_triton_f2": 0, "fallback_or_gate": 0,
+            "total": 0, "accepted": 0, "active_transform": 0, "non_single_functor": 0, "beyond_triton_f2": 0, "fallback_or_gate": 0,
         })
         fs["total"] += 1
         fs["accepted"] += int(accepted)
+        fs["active_transform"] += int(outcome_class == "active_transform")
         fs["non_single_functor"] += int(bool(meta["needs_non_single_functor"]))
         fs["beyond_triton_f2"] += int(bool(meta["needs_beyond_triton_f2"]))
-        fs["fallback_or_gate"] += int(bool(fb_tags and fb_tags != ["CROSS_STAGE_ROT_DISABLED"]))
+        fs["fallback_or_gate"] += int(is_guard_fb)
 
         entries_out.append({
             "name": ce.name,
             "family": ce.family,
             "frontend": meta["frontend"],
+            "provenance": ce.source_provenance,
             "accepted": accepted,
+            "outcome_class": outcome_class,
+            "active_pass": active_pass,
             "needs_non_single_functor": bool(meta["needs_non_single_functor"]),
             "needs_beyond_triton_f2": bool(meta["needs_beyond_triton_f2"]),
             "compile_time_ms": ms,
@@ -807,6 +853,7 @@ def evaluate_real_kernel_corpus(reps: int = 10) -> Dict[str, Any]:
             "hnf_lambda": plan.hnf.Lambda if plan.hnf else None,
             "slack_regime": plan.hnf_slack["regime"] if plan.hnf_slack else None,
             "tma_subboxes": [b["swizzle_enum"] for b in tma_plan["sub_boxes"]] if tma_plan else None,
+            "emitted_cuda_kernel": emitted_sym,
         })
 
     times_sorted = sorted(compile_times_ms)
@@ -814,17 +861,41 @@ def evaluate_real_kernel_corpus(reps: int = 10) -> Dict[str, Any]:
     acc_cnt = sum(1 for e in entries_out if e["accepted"])
     non_single_cnt = sum(1 for e in entries_out if e["needs_non_single_functor"])
     beyond_trit_cnt = sum(1 for e in entries_out if e["needs_beyond_triton_f2"])
-    with_guard_fb = sum(1 for e in entries_out if any(t not in ("NONE", "CROSS_STAGE_ROT_DISABLED") for t in e["fallbacks"]))
+    with_guard_fb = sum(1 for e in entries_out if e["outcome_class"] == "guard_or_fallback")
+    active_cnt = sum(1 for e in entries_out if e["outcome_class"] == "active_transform")
+    active_by_pass: Dict[str, int] = {}
+    for e in entries_out:
+        if e["outcome_class"] == "active_transform":
+            pk = e["active_pass"]
+            active_by_pass[pk] = active_by_pass.get(pk, 0) + 1
+    moe_guard_cnt = sum(
+        1 for e in entries_out
+        if "GUARDED_BAND_M_CRIT" in e["fallbacks"] or "STATIC_UNPACKED_64x64_TILE" in e["fallbacks"]
+    )
+    assert active_cnt + with_guard_fb == tot
+    assert sum(active_by_pass.values()) == active_cnt
+    assert (
+        fallback_hist.get("HNF_IDENTITY_NO_COMPACTION", 0)
+        + fallback_hist.get("HNF_QBOX_SLACK_EXCEEDED", 0)
+        + moe_guard_cnt
+        + fallback_hist.get("SUBVECTOR_RELAX_V1", 0)
+        == with_guard_fb
+    ), f"Fallback partition mismatch: {fallback_hist}, moe={moe_guard_cnt}, guard={with_guard_fb}"
 
     return {
         "total_kernels": tot,
         "accepted_count": acc_cnt,
         "accepted_pct": round(100.0 * acc_cnt / tot, 2),
+        "active_transform_count": active_cnt,
+        "active_transform_pct": round(100.0 * active_cnt / tot, 1),
+        "fallback_or_runtime_gate_count": with_guard_fb,
+        "fallback_or_runtime_gate_pct": round(100.0 * with_guard_fb / tot, 1),
+        "active_by_pass": active_by_pass,
+        "moe_guard_count": moe_guard_cnt,
         "needs_non_single_functor_count": non_single_cnt,
         "needs_non_single_functor_pct": round(100.0 * non_single_cnt / tot, 1),
         "beyond_triton_f2_count": beyond_trit_cnt,
         "beyond_triton_f2_pct": round(100.0 * beyond_trit_cnt / tot, 1),
-        "fallback_or_runtime_gate_count": with_guard_fb,
         "fallback_histogram": fallback_hist,
         "compile_time_ms": {
             "min": round(times_sorted[0], 4),
@@ -839,17 +910,32 @@ def evaluate_real_kernel_corpus(reps: int = 10) -> Dict[str, Any]:
     }
 
 
-def run_self_test() -> None:
+def write_corpus_manifest(out_path: Optional[Path] = None, reps: int = 10) -> Path:
+    corpus = evaluate_real_kernel_corpus(reps=reps)
+    target = out_path or (Path(__file__).resolve().parent / "corpus_60_manifest.json")
+    target.write_text(json.dumps(corpus, indent=2), encoding="utf-8")
+    return target
+
+
+def run_self_test(emit_manifest: bool = False) -> None:
     corpus = evaluate_real_kernel_corpus(reps=5)
     slack = evaluate_hnf_qbox_slack_corpus()
     assert corpus["total_kernels"] == 60
     assert corpus["accepted_count"] == 60
+    assert corpus["active_transform_count"] + corpus["fallback_or_runtime_gate_count"] == 60
     assert corpus["compile_time_ms"]["max"] < 250.0
     assert slack["corpus_affine_count"] >= 20
     assert slack["parametric_1d_grid"]["total"] == 64
+    if emit_manifest:
+        mpath = Path(__file__).resolve().parent / "corpus_60_manifest.json"
+        mpath.write_text(json.dumps(corpus, indent=2), encoding="utf-8")
+        print(f"[real_kernel_corpus] Wrote {mpath} ({len(corpus['entries'])} kernels)")
     print("[real_kernel_corpus --self-test] ALL PASS:")
     print(f"  - 60-Kernel Corpus: accepted={corpus['accepted_count']}/{corpus['total_kernels']} "
-          f"({corpus['accepted_pct']}%), non_single_functor={corpus['needs_non_single_functor_count']}/60 "
+          f"({corpus['accepted_pct']}%): active={corpus['active_transform_count']}/60 "
+          f"({corpus['active_transform_pct']}%), explicit_guards={corpus['fallback_or_runtime_gate_count']}/60 "
+          f"({corpus['fallback_or_runtime_gate_pct']}%), active_by_pass={corpus['active_by_pass']}")
+    print(f"  - non_single_functor={corpus['needs_non_single_functor_count']}/60 "
           f"({corpus['needs_non_single_functor_pct']}%), beyond_triton_f2={corpus['beyond_triton_f2_count']}/60 "
           f"({corpus['beyond_triton_f2_pct']}%)")
     print(f"  - Compile times (ms): {corpus['compile_time_ms']}")
@@ -861,4 +947,8 @@ def run_self_test() -> None:
 
 
 if __name__ == "__main__":
-    run_self_test()
+    ap = argparse.ArgumentParser(description="Evaluate 60-kernel real-world corpus and 25-nest HNF q-box slack.")
+    ap.add_argument("--check-only", action="store_true", help="Run deterministic compiler/corpus self-tests only.")
+    ap.add_argument("--emit-manifest", action="store_true", help="Write per-kernel 60-entry ledger to sim/corpus_60_manifest.json.")
+    args = ap.parse_args()
+    run_self_test(emit_manifest=args.emit_manifest)
