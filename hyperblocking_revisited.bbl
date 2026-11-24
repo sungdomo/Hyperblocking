@@ -48,7 +48,8 @@
 \newblock \showarticletitle{Tiling Stencil Computations to Maximize
   Parallelism}. In \bibinfo{booktitle}{\emph{Proceedings of the International
   Conference for High Performance Computing, Networking, Storage and Analysis
-  (SC)}}. \bibinfo{pages}{40:1--40:11}.
+  (SC)}}. \bibinfo{publisher}{IEEE}, \bibinfo{address}{Piscataway, NJ, USA},
+  \bibinfo{pages}{40:1--40:11}.
 \newblock
 \href{https://doi.org/10.1109/SC.2012.107}{doi:\nolinkurl{10.1109/SC.2012.107}}
 
@@ -62,7 +63,8 @@
 \newblock \showarticletitle{A Compiler Framework for Optimization of Affine
   Loop Nests for {GPGPUs}}. In \bibinfo{booktitle}{\emph{Proceedings of the
   22nd Annual International Conference on Supercomputing (ICS)}}.
-  \bibinfo{pages}{225--234}.
+  \bibinfo{publisher}{Association for Computing Machinery},
+  \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{225--234}.
 \newblock
 \href{https://doi.org/10.1145/1375527.1375562}{doi:\nolinkurl{10.1145/1375527.1375562}}
 
@@ -75,7 +77,8 @@
 \newblock \showarticletitle{Optimizing Matrix Multiply Using {PHiPAC}: A
   Portable, High-Performance, {ANSI C} Coding Methodology}. In
   \bibinfo{booktitle}{\emph{Proceedings of the 11th International Conference on
-  Supercomputing (ICS)}}. \bibinfo{pages}{340--347}.
+  Supercomputing (ICS)}}. \bibinfo{publisher}{Association for Computing
+  Machinery}, \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{340--347}.
 \newblock
 \href{https://doi.org/10.1145/263580.263662}{doi:\nolinkurl{10.1145/263580.263662}}
 
@@ -84,11 +87,11 @@
         {Bondhugula2020MLIR}
 \bibfield{author}{\bibinfo{person}{Uday Bondhugula}.}
   \bibinfo{year}{2020}\natexlab{}.
-\newblock \showarticletitle{High Performance Code Generation in {MLIR}: An
-  Early Case Study with {GEMM}}.
-\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2003.00532}}
-  (\bibinfo{year}{2020}).
+\newblock \bibinfo{title}{High Performance Code Generation in {MLIR}: An Early
+  Case Study with {GEMM}}.
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2003.00532}.
 \newblock
+\showeprint[arxiv]{2003.00532}
 \href{https://doi.org/10.48550/arXiv.2003.00532}{doi:\nolinkurl{10.48550/arXiv.2003.00532}}
 
 
@@ -100,7 +103,8 @@
 \newblock \showarticletitle{A Practical Automatic Polyhedral Parallelizer and
   Locality Optimizer}. In \bibinfo{booktitle}{\emph{Proceedings of the ACM
   SIGPLAN Conference on Programming Language Design and Implementation
-  (PLDI)}}. \bibinfo{pages}{101--113}.
+  (PLDI)}}. \bibinfo{publisher}{Association for Computing Machinery},
+  \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{101--113}.
 \newblock
 \href{https://doi.org/10.1145/1375581.1375595}{doi:\nolinkurl{10.1145/1375581.1375595}}
 
@@ -110,11 +114,11 @@
 \bibfield{author}{\bibinfo{person}{Christin~David Bose},
   \bibinfo{person}{Cesar~Avalos Baddouh}, \bibinfo{person}{Junrui Pan}, {and}
   \bibinfo{person}{Timothy~G. Rogers}.} \bibinfo{year}{2026}\natexlab{}.
-\newblock \showarticletitle{When and Why to Use {TMA}: A Workload-Grounded
+\newblock \bibinfo{title}{When and Why to Use {TMA}: A Workload-Grounded
   Characterization of Tensor Memory Acceleration on {NVIDIA} {Hopper} {GPUs}}.
-\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2610.34907}}
-  (\bibinfo{year}{2026}).
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2610.34907}.
 \newblock
+\showeprint[arxiv]{2610.34907}
 \href{https://doi.org/10.48550/arXiv.2610.34907}{doi:\nolinkurl{10.48550/arXiv.2610.34907}}
 
 
@@ -137,7 +141,9 @@
 \newblock \showarticletitle{Compiler Optimizations for Improving Data
   Locality}. In \bibinfo{booktitle}{\emph{Proceedings of the Sixth
   International Conference on Architectural Support for Programming Languages
-  and Operating Systems (ASPLOS)}}. \bibinfo{pages}{252--262}.
+  and Operating Systems (ASPLOS)}}. \bibinfo{publisher}{Association for
+  Computing Machinery}, \bibinfo{address}{New York, NY, USA},
+  \bibinfo{pages}{252--262}.
 \newblock
 \href{https://doi.org/10.1145/195473.195557}{doi:\nolinkurl{10.1145/195473.195557}}
 
@@ -150,7 +156,9 @@
   Thottethodi}.} \bibinfo{year}{1999}\natexlab{}.
 \newblock \showarticletitle{Nonlinear Array Layouts for Hierarchical Memory
   Systems}. In \bibinfo{booktitle}{\emph{Proceedings of the 13th International
-  Conference on Supercomputing (ICS)}}. \bibinfo{pages}{444--453}.
+  Conference on Supercomputing (ICS)}}. \bibinfo{publisher}{Association for
+  Computing Machinery}, \bibinfo{address}{New York, NY, USA},
+  \bibinfo{pages}{444--453}.
 \newblock
 \href{https://doi.org/10.1145/305138.305231}{doi:\nolinkurl{10.1145/305138.305231}}
 
@@ -167,7 +175,8 @@
 \newblock \showarticletitle{{TVM}: An Automated End-to-End Optimizing Compiler
   for Deep Learning}. In \bibinfo{booktitle}{\emph{Proceedings of the 13th
   USENIX Symposium on Operating Systems Design and Implementation (OSDI)}}.
-  \bibinfo{pages}{578--594}.
+  \bibinfo{publisher}{USENIX Association}, \bibinfo{address}{Berkeley, CA,
+  USA}, \bibinfo{pages}{578--594}.
 \newblock
 \href{https://doi.org/10.48550/arXiv.1802.04799}{doi:\nolinkurl{10.48550/arXiv.1802.04799}}
 \newblock
@@ -181,7 +190,8 @@
 \newblock \showarticletitle{Tile Size Selection Using Cache Organization and
   Data Layout}. In \bibinfo{booktitle}{\emph{Proceedings of the ACM SIGPLAN
   Conference on Programming Language Design and Implementation (PLDI)}}.
-  \bibinfo{pages}{279--290}.
+  \bibinfo{publisher}{Association for Computing Machinery},
+  \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{279--290}.
 \newblock
 \href{https://doi.org/10.1145/207110.207162}{doi:\nolinkurl{10.1145/207110.207162}}
 
@@ -194,7 +204,8 @@
 \newblock \showarticletitle{Fine-grained Computation-Communication Overlap via
   Tile-level Signaling and Scheduling for Mixture-of-Experts}. In
   \bibinfo{booktitle}{\emph{Proceedings of the 55th International Conference on
-  Parallel Processing (ICPP)}}.
+  Parallel Processing (ICPP)}}. \bibinfo{publisher}{Association for Computing
+  Machinery}, \bibinfo{address}{New York, NY, USA}.
 \newblock
 \href{https://doi.org/10.1145/3832810.3832907}{doi:\nolinkurl{10.1145/3832810.3832907}}
 
@@ -212,10 +223,12 @@
   \bibinfo{year}{2024}\natexlab{}.
 \newblock \showarticletitle{{DeepSeekMoE}: Towards Ultimate Expert
   Specialization in Mixture-of-Experts Language Models}. In
-  \bibinfo{booktitle}{\emph{Proceedings of the Association for Computational
-  Linguistics (ACL)}}.
+  \bibinfo{booktitle}{\emph{Proceedings of the 62nd Annual Meeting of the
+  Association for Computational Linguistics (ACL)}}.
+  \bibinfo{publisher}{Association for Computational Linguistics},
+  \bibinfo{address}{Bangkok, Thailand}, \bibinfo{pages}{1280--1297}.
 \newblock
-\href{https://doi.org/10.48550/arXiv.2401.06066}{doi:\nolinkurl{10.48550/arXiv.2401.06066}}
+\href{https://doi.org/10.18653/v1/2024.acl-long.70}{doi:\nolinkurl{10.18653/v1/2024.acl-long.70}}
 \newblock
 \shownote{arXiv:2401.06066}.
 
@@ -226,7 +239,8 @@
 \newblock \showarticletitle{{FlashAttention-2}: Faster Attention with Better
   Parallelism and Work Partitioning}. In
   \bibinfo{booktitle}{\emph{International Conference on Learning
-  Representations (ICLR)}}.
+  Representations (ICLR)}}. \bibinfo{publisher}{OpenReview.net},
+  \bibinfo{address}{Vienna, Austria}.
 \newblock
 \href{https://doi.org/10.48550/arXiv.2307.08691}{doi:\nolinkurl{10.48550/arXiv.2307.08691}}
 \newblock
@@ -267,6 +281,7 @@
 \newblock \showarticletitle{{XOR}-Schemes: A Flexible Data Organization in
   Parallel Memories}. In \bibinfo{booktitle}{\emph{Proceedings of the
   International Conference on Parallel Processing (ICPP)}}.
+  \bibinfo{publisher}{IEEE}, \bibinfo{address}{Piscataway, NJ, USA},
   \bibinfo{pages}{276--283}.
 \newblock
 
@@ -279,7 +294,8 @@
 \newblock \showarticletitle{{MARLIN}: Mixed-Precision Auto-Regressive Parallel
   Inference on Large Language Models}. In \bibinfo{booktitle}{\emph{Proceedings
   of the 30th ACM SIGPLAN Annual Symposium on Principles and Practice of
-  Parallel Programming (PPoPP)}}. \bibinfo{pages}{239--251}.
+  Parallel Programming (PPoPP)}}. \bibinfo{publisher}{Association for Computing
+  Machinery}, \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{239--251}.
 \newblock
 \href{https://doi.org/10.1145/3710848.3710871}{doi:\nolinkurl{10.1145/3710848.3710871}}
 
@@ -291,7 +307,9 @@
   Zaharia}.} \bibinfo{year}{2023}\natexlab{}.
 \newblock \showarticletitle{{MegaBlocks}: Efficient Sparse Training with
   Mixture-of-Experts}. In \bibinfo{booktitle}{\emph{Proceedings of Machine
-  Learning and Systems (MLSys)}}.
+  Learning and Systems (MLSys)}}, Vol.~\bibinfo{volume}{5}.
+  \bibinfo{publisher}{MLSys}, \bibinfo{address}{Miami, FL, USA},
+  \bibinfo{pages}{288--304}.
 \newblock
 \href{https://doi.org/10.48550/arXiv.2211.15841}{doi:\nolinkurl{10.48550/arXiv.2211.15841}}
 \newblock
@@ -381,7 +399,8 @@
   \bibinfo{year}{2023}\natexlab{}.
 \newblock \showarticletitle{Tutel: Adaptive Mixture-of-Experts at Scale}. In
   \bibinfo{booktitle}{\emph{Proceedings of Machine Learning and Systems
-  (MLSys)}}, Vol.~\bibinfo{volume}{5}. \bibinfo{pages}{269--287}.
+  (MLSys)}}, Vol.~\bibinfo{volume}{5}. \bibinfo{publisher}{MLSys},
+  \bibinfo{address}{Miami, FL, USA}, \bibinfo{pages}{269--287}.
 \newblock
 \href{https://doi.org/10.48550/arXiv.2206.03382}{doi:\nolinkurl{10.48550/arXiv.2206.03382}}
 
@@ -394,10 +413,10 @@
   \bibinfo{person}{Devendra~Singh Chaplot}, \bibinfo{person}{Diego de~las
   Casas}, \bibinfo{person}{Emma~Bou Hanna}, \bibinfo{person}{Florian Bressand},
   {et~al\mbox{.}}} \bibinfo{year}{2024}\natexlab{}.
-\newblock \showarticletitle{Mixtral of Experts}.
-\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2401.04088}}
-  (\bibinfo{year}{2024}).
+\newblock \bibinfo{title}{Mixtral of Experts}.
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2401.04088}.
 \newblock
+\showeprint[arxiv]{2401.04088}
 \href{https://doi.org/10.48550/arXiv.2401.04088}{doi:\nolinkurl{10.48550/arXiv.2401.04088}}
 
 
@@ -406,11 +425,11 @@
 \bibfield{author}{\bibinfo{person}{Yongchan Jung},
   \bibinfo{person}{Shafayat~Mowla Anik}, \bibinfo{person}{Byeong~Kil Lee},
   {and} \bibinfo{person}{Jeeho Ryoo}.} \bibinfo{year}{2026}\natexlab{}.
-\newblock \showarticletitle{{RH+}: Row-Hit-Optimized Scheduling for {PIM}-based
+\newblock \bibinfo{title}{{RH+}: Row-Hit-Optimized Scheduling for {PIM}-based
   {LLM} Inference}.
-\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2606.05511}}
-  (\bibinfo{year}{2026}).
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2606.05511}.
 \newblock
+\showeprint[arxiv]{2606.05511}
 \href{https://doi.org/10.48550/arXiv.2606.05511}{doi:\nolinkurl{10.48550/arXiv.2606.05511}}
 
 
@@ -431,11 +450,11 @@
 \bibfield{author}{\bibinfo{person}{Hangyeol Kim}, \bibinfo{person}{Sanghyun
   Lee}, \bibinfo{person}{Teokkyu Suh}, {and} \bibinfo{person}{Joo-Young Kim}.}
   \bibinfo{year}{2026}\natexlab{}.
-\newblock \showarticletitle{{PATTON}: Enabling Commodity {PIM} for Production
+\newblock \bibinfo{title}{{PATTON}: Enabling Commodity {PIM} for Production
   {LLM} Serving}.
-\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2609.11392}}
-  (\bibinfo{year}{2026}).
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2609.11392}.
 \newblock
+\showeprint[arxiv]{2609.11392}
 \href{https://doi.org/10.48550/arXiv.2609.11392}{doi:\nolinkurl{10.48550/arXiv.2609.11392}}
 
 
@@ -460,7 +479,8 @@
   of {DNN} Dataflows: A Data-Centric Approach}. In
   \bibinfo{booktitle}{\emph{Proceedings of the 52nd Annual IEEE/ACM
   International Symposium on Microarchitecture (MICRO)}}.
-  \bibinfo{pages}{754--768}.
+  \bibinfo{publisher}{Association for Computing Machinery},
+  \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{754--768}.
 \newblock
 \href{https://doi.org/10.1145/3352460.3358252}{doi:\nolinkurl{10.1145/3352460.3358252}}
 
@@ -475,7 +495,8 @@
 \newblock \showarticletitle{Efficient Memory Management for Large Language
   Model Serving with {PagedAttention}}. In
   \bibinfo{booktitle}{\emph{Proceedings of the 29th Symposium on Operating
-  Systems Principles (SOSP)}}. \bibinfo{pages}{611--626}.
+  Systems Principles (SOSP)}}. \bibinfo{publisher}{Association for Computing
+  Machinery}, \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{611--626}.
 \newblock
 \href{https://doi.org/10.1145/3600006.3613165}{doi:\nolinkurl{10.1145/3600006.3613165}}
 
@@ -502,7 +523,8 @@
   {HBM2} with a {1.2TFLOPS} Programmable Computing Unit Using Bank-Level
   Parallelism, for Machine Learning Applications}. In
   \bibinfo{booktitle}{\emph{IEEE International Solid-State Circuits Conference
-  (ISSCC)}}. \bibinfo{pages}{350--352}.
+  (ISSCC)}}. \bibinfo{publisher}{IEEE}, \bibinfo{address}{Piscataway, NJ, USA},
+  \bibinfo{pages}{350--352}.
 \newblock
 \href{https://doi.org/10.1109/ISSCC42613.2021.9365862}{doi:\nolinkurl{10.1109/ISSCC42613.2021.9365862}}
 
@@ -515,7 +537,9 @@
 \newblock \showarticletitle{The Cache Performance and Optimizations of Blocked
   Algorithms}. In \bibinfo{booktitle}{\emph{Proceedings of the Fourth
   International Conference on Architectural Support for Programming Languages
-  and Operating Systems (ASPLOS)}}. \bibinfo{pages}{63--74}.
+  and Operating Systems (ASPLOS)}}. \bibinfo{publisher}{Association for
+  Computing Machinery}, \bibinfo{address}{New York, NY, USA},
+  \bibinfo{pages}{63--74}.
 \newblock
 \href{https://doi.org/10.1145/106972.106981}{doi:\nolinkurl{10.1145/106972.106981}}
 
@@ -531,6 +555,7 @@
 \newblock \showarticletitle{{MLIR}: Scaling Compiler Infrastructure for Domain
   Specific Computation}. In \bibinfo{booktitle}{\emph{Proceedings of the
   IEEE/ACM International Symposium on Code Generation and Optimization (CGO)}}.
+  \bibinfo{publisher}{IEEE}, \bibinfo{address}{Piscataway, NJ, USA},
   \bibinfo{pages}{2--14}.
 \newblock
 \href{https://doi.org/10.1109/CGO51591.2021.9370308}{doi:\nolinkurl{10.1109/CGO51591.2021.9370308}}
@@ -607,6 +632,7 @@
 \newblock \showarticletitle{Get Out of the Valley: Power-Efficient Address
   Mapping for {GPUs}}. In \bibinfo{booktitle}{\emph{Proceedings of the 45th
   Annual International Symposium on Computer Architecture (ISCA)}}.
+  \bibinfo{publisher}{IEEE}, \bibinfo{address}{Piscataway, NJ, USA},
   \bibinfo{pages}{166--179}.
 \newblock
 \href{https://doi.org/10.1109/ISCA.2018.00024}{doi:\nolinkurl{10.1109/ISCA.2018.00024}}
@@ -622,11 +648,11 @@
   \bibinfo{person}{Luo Mai}, \bibinfo{person}{Zhi Yang}, \bibinfo{person}{Wayne
   Luk}, {and} \bibinfo{person}{Hongxiang Fan}.}
   \bibinfo{year}{2026}\natexlab{}.
-\newblock \showarticletitle{{TileSight}: A First-Principles Tile-Centric
+\newblock \bibinfo{title}{{TileSight}: A First-Principles Tile-Centric
   Analytical {GPU} Performance Model from Cores to Clusters}.
-\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2607.22432}}
-  (\bibinfo{year}{2026}).
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2607.22432}.
 \newblock
+\showeprint[arxiv]{2607.22432}
 \href{https://doi.org/10.48550/arXiv.2607.22432}{doi:\nolinkurl{10.48550/arXiv.2607.22432}}
 
 
@@ -646,12 +672,12 @@
         {Mullin2026MachineShape}
 \bibfield{author}{\bibinfo{person}{Lenore~M. Mullin}.}
   \bibinfo{year}{2026}\natexlab{}.
-\newblock \showarticletitle{Machine Shape and Hierarchical Blocking: A
+\newblock \bibinfo{title}{Machine Shape and Hierarchical Blocking: A
   Mathematics of Arrays Formalization, with an Open Problem in Hierarchical
   Shape Occupancy}.
-\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2608.10119}}
-  (\bibinfo{year}{2026}).
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2608.10119}.
 \newblock
+\showeprint[arxiv]{2608.10119}
 \href{https://doi.org/10.48550/arXiv.2608.10119}{doi:\nolinkurl{10.48550/arXiv.2608.10119}}
 
 
@@ -666,6 +692,7 @@
 \newblock \showarticletitle{Timeloop: A Systematic Approach to {DNN}
   Accelerator Evaluation}. In \bibinfo{booktitle}{\emph{IEEE International
   Symposium on Performance Analysis of Systems and Software (ISPASS)}}.
+  \bibinfo{publisher}{IEEE}, \bibinfo{address}{Piscataway, NJ, USA},
   \bibinfo{pages}{304--315}.
 \newblock
 \href{https://doi.org/10.1109/ISPASS.2019.00042}{doi:\nolinkurl{10.1109/ISPASS.2019.00042}}
@@ -681,7 +708,8 @@
   Transformer-Based Generative Model Inference}. In
   \bibinfo{booktitle}{\emph{Proceedings of the 29th ACM International
   Conference on Architectural Support for Programming Languages and Operating
-  Systems (ASPLOS)}}. \bibinfo{pages}{103--119}.
+  Systems (ASPLOS)}}. \bibinfo{publisher}{Association for Computing Machinery},
+  \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{103--119}.
 \newblock
 \href{https://doi.org/10.1145/3620665.3640422}{doi:\nolinkurl{10.1145/3620665.3640422}}
 
@@ -705,7 +733,9 @@
   \bibinfo{year}{1991}\natexlab{}.
 \newblock \showarticletitle{Pseudo-Randomly Interleaved Memory}. In
   \bibinfo{booktitle}{\emph{Proceedings of the 18th Annual International
-  Symposium on Computer Architecture (ISCA)}}. \bibinfo{pages}{74--83}.
+  Symposium on Computer Architecture (ISCA)}}. \bibinfo{publisher}{Association
+  for Computing Machinery}, \bibinfo{address}{New York, NY, USA},
+  \bibinfo{pages}{74--83}.
 \newblock
 \href{https://doi.org/10.1145/115953.115961}{doi:\nolinkurl{10.1145/115953.115961}}
 
@@ -717,7 +747,8 @@
 \newblock \showarticletitle{Data Transformations for Eliminating Conflict
   Misses}. In \bibinfo{booktitle}{\emph{Proceedings of the ACM SIGPLAN
   Conference on Programming Language Design and Implementation (PLDI)}}.
-  \bibinfo{pages}{38--49}.
+  \bibinfo{publisher}{Association for Computing Machinery},
+  \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{38--49}.
 \newblock
 \href{https://doi.org/10.1145/277650.277661}{doi:\nolinkurl{10.1145/277650.277661}}
 
@@ -731,10 +762,10 @@
   \bibinfo{person}{Marius Cornea}, \bibinfo{person}{Eric Dellinger},
   \bibinfo{person}{Kristof Denolf}, {et~al\mbox{.}}}
   \bibinfo{year}{2023}\natexlab{}.
-\newblock \showarticletitle{Microscaling Data Formats for Deep Learning}.
-\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2310.10537}}
-  (\bibinfo{year}{2023}).
+\newblock \bibinfo{title}{Microscaling Data Formats for Deep Learning}.
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2310.10537}.
 \newblock
+\showeprint[arxiv]{2310.10537}
 \href{https://doi.org/10.48550/arXiv.2310.10537}{doi:\nolinkurl{10.48550/arXiv.2310.10537}}
 
 
@@ -742,11 +773,11 @@
         {Saab2026ExactMoE}
 \bibfield{author}{\bibinfo{person}{Amjad Saab}.}
   \bibinfo{year}{2026}\natexlab{}.
-\newblock \showarticletitle{Every Expert Counts: {ExactMoE} for
-  Memory-Efficient {W4A16} Inference}.
-\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2608.15383}}
-  (\bibinfo{year}{2026}).
+\newblock \bibinfo{title}{Every Expert Counts: {ExactMoE} for Memory-Efficient
+  {W4A16} Inference}.
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2608.15383}.
 \newblock
+\showeprint[arxiv]{2608.15383}
 \href{https://doi.org/10.48550/arXiv.2608.15383}{doi:\nolinkurl{10.48550/arXiv.2608.15383}}
 
 
@@ -769,7 +800,9 @@
   \bibinfo{year}{2024}\natexlab{}.
 \newblock \showarticletitle{{FlashAttention-3}: Fast and Accurate Attention
   with Asynchrony and Low-precision}. In \bibinfo{booktitle}{\emph{Advances in
-  Neural Information Processing Systems (NeurIPS)}}.
+  Neural Information Processing Systems (NeurIPS)}}, Vol.~\bibinfo{volume}{37}.
+  \bibinfo{publisher}{Curran Associates, Inc.}, \bibinfo{address}{Red Hook, NY,
+  USA}.
 \newblock
 \href{https://doi.org/10.48550/arXiv.2407.08608}{doi:\nolinkurl{10.48550/arXiv.2407.08608}}
 \newblock
@@ -780,11 +813,11 @@
         {Sharma2026RaMP}
 \bibfield{author}{\bibinfo{person}{Vyom Sharma} {and}
   \bibinfo{person}{Debajyoti Datta}.} \bibinfo{year}{2026}\natexlab{}.
-\newblock \showarticletitle{{RaMP}: Runtime-Aware Megakernel Polymorphism for
+\newblock \bibinfo{title}{{RaMP}: Runtime-Aware Megakernel Polymorphism for
   Mixture-of-Experts}.
-\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2604.26039}}
-  (\bibinfo{year}{2026}).
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2604.26039}.
 \newblock
+\showeprint[arxiv]{2604.26039}
 \href{https://doi.org/10.48550/arXiv.2604.26039}{doi:\nolinkurl{10.48550/arXiv.2604.26039}}
 
 
@@ -796,7 +829,8 @@
   \bibinfo{year}{2025}\natexlab{}.
 \newblock \showarticletitle{{ThunderKittens}: Simple, Fast, and Adorable {AI}
   Kernels}. In \bibinfo{booktitle}{\emph{International Conference on Learning
-  Representations (ICLR)}}.
+  Representations (ICLR)}}. \bibinfo{publisher}{OpenReview.net},
+  \bibinfo{address}{Singapore}.
 \newblock
 \href{https://doi.org/10.48550/arXiv.2410.20399}{doi:\nolinkurl{10.48550/arXiv.2410.20399}}
 \newblock
@@ -811,7 +845,8 @@
 \newblock \showarticletitle{To Copy or Not to Copy: A Compile-Time Technique
   for Assessing When Data Copying Should Be Used to Eliminate Cache Conflicts}.
   In \bibinfo{booktitle}{\emph{Proceedings of Supercomputing}}.
-  \bibinfo{pages}{410--419}.
+  \bibinfo{publisher}{Association for Computing Machinery},
+  \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{410--419}.
 \newblock
 \href{https://doi.org/10.1145/169627.169762}{doi:\nolinkurl{10.1145/169627.169762}}
 
@@ -841,9 +876,10 @@
 \newblock \showarticletitle{Triton: An Intermediate Language and Compiler for
   Tiled Neural Network Computations}. In \bibinfo{booktitle}{\emph{Proceedings
   of the 3rd ACM SIGPLAN International Workshop on Machine Learning and
-  Programming Languages (MAPL)}}.
+  Programming Languages (MAPL)}}. \bibinfo{publisher}{Association for Computing
+  Machinery}, \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{10--19}.
 \newblock
-\href{https://doi.org/10.1145/3315326.3318025}{doi:\nolinkurl{10.1145/3315326.3318025}}
+\href{https://doi.org/10.1145/3315508.3329973}{doi:\nolinkurl{10.1145/3315508.3329973}}
 
 
 \bibitem[Verdoolaege et~al\mbox{.}(2013)]%
@@ -867,7 +903,9 @@
   \bibinfo{person}{James~W. Demmel}.} \bibinfo{year}{2008}\natexlab{}.
 \newblock \showarticletitle{Benchmarking {GPUs} to Tune Dense Linear Algebra}.
   In \bibinfo{booktitle}{\emph{Proceedings of the ACM/IEEE Conference on
-  Supercomputing (SC)}}. \bibinfo{pages}{31:1--31:11}.
+  Supercomputing (SC)}}. \bibinfo{publisher}{Association for Computing
+  Machinery}, \bibinfo{address}{New York, NY, USA},
+  \bibinfo{pages}{31:1--31:11}.
 \newblock
 \href{https://doi.org/10.1145/1413370.1413402}{doi:\nolinkurl{10.1145/1413370.1413402}}
 
@@ -880,7 +918,8 @@
   Partitioning in High-Level Synthesis}. In
   \bibinfo{booktitle}{\emph{Proceedings of the ACM/SIGDA International
   Symposium on Field-Programmable Gate Arrays (FPGA)}}.
-  \bibinfo{pages}{199--208}.
+  \bibinfo{publisher}{Association for Computing Machinery},
+  \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{199--208}.
 \newblock
 \href{https://doi.org/10.1145/2554688.2554780}{doi:\nolinkurl{10.1145/2554688.2554780}}
 
@@ -892,11 +931,11 @@
   \bibinfo{person}{Ruixing Li}, \bibinfo{person}{Zhixiang Wei},
   \bibinfo{person}{James Yen}, {and} \bibinfo{person}{Zhengwei Qi}.}
   \bibinfo{year}{2025}\natexlab{}.
-\newblock \showarticletitle{{BuddyMoE}: Exploiting Expert Redundancy to
+\newblock \bibinfo{title}{{BuddyMoE}: Exploiting Expert Redundancy to
   Accelerate Memory-Constrained Mixture-of-Experts Inference}.
-\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2511.10054}}
-  (\bibinfo{year}{2025}).
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2511.10054}.
 \newblock
+\showeprint[arxiv]{2511.10054}
 \href{https://doi.org/10.48550/arXiv.2511.10054}{doi:\nolinkurl{10.48550/arXiv.2511.10054}}
 
 
@@ -906,6 +945,7 @@
   \bibinfo{person}{Jack~J. Dongarra}.} \bibinfo{year}{1998}\natexlab{}.
 \newblock \showarticletitle{Automatically Tuned Linear Algebra Software}. In
   \bibinfo{booktitle}{\emph{Proceedings of Supercomputing (SC)}}.
+  \bibinfo{publisher}{IEEE}, \bibinfo{address}{Piscataway, NJ, USA},
   \bibinfo{pages}{1--27}.
 \newblock
 \href{https://doi.org/10.1109/SC.1998.10004}{doi:\nolinkurl{10.1109/SC.1998.10004}}
@@ -918,7 +958,8 @@
 \newblock \showarticletitle{A Data Locality Optimizing Algorithm}. In
   \bibinfo{booktitle}{\emph{Proceedings of the ACM SIGPLAN Conference on
   Programming Language Design and Implementation (PLDI)}}.
-  \bibinfo{pages}{30--44}.
+  \bibinfo{publisher}{Association for Computing Machinery},
+  \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{30--44}.
 \newblock
 \href{https://doi.org/10.1145/113445.113449}{doi:\nolinkurl{10.1145/113445.113449}}
 
@@ -961,6 +1002,8 @@
 \newblock \showarticletitle{Hexcute: A Compiler Framework for Automating Layout
   Synthesis in {GPU} Programs}. In \bibinfo{booktitle}{\emph{Proceedings of the
   IEEE/ACM International Symposium on Code Generation and Optimization (CGO)}}.
+  \bibinfo{publisher}{IEEE}, \bibinfo{address}{Piscataway, NJ, USA},
+  \bibinfo{pages}{630--643}.
 \newblock
 \href{https://doi.org/10.1109/CGO68049.2026.11395194}{doi:\nolinkurl{10.1109/CGO68049.2026.11395194}}
 
@@ -973,7 +1016,8 @@
   Reduce Row-Buffer Conflicts and Exploit Data Locality}. In
   \bibinfo{booktitle}{\emph{Proceedings of the 33rd Annual ACM/IEEE
   International Symposium on Microarchitecture (MICRO)}}.
-  \bibinfo{pages}{32--41}.
+  \bibinfo{publisher}{Association for Computing Machinery},
+  \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{32--41}.
 \newblock
 \href{https://doi.org/10.1145/360128.360134}{doi:\nolinkurl{10.1145/360128.360134}}
 
@@ -990,7 +1034,8 @@
   Tensor Computation Using {$\mathbb{F}_2$}}. In
   \bibinfo{booktitle}{\emph{Proceedings of the 31st ACM International
   Conference on Architectural Support for Programming Languages and Operating
-  Systems, Volume 1 (ASPLOS)}}. \bibinfo{pages}{132--146}.
+  Systems, Volume 1 (ASPLOS)}}. \bibinfo{publisher}{Association for Computing
+  Machinery}, \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{132--146}.
 \newblock
 \href{https://doi.org/10.1145/3760250.3762221}{doi:\nolinkurl{10.1145/3760250.3762221}}
 
