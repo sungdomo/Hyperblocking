@@ -278,8 +278,8 @@ def make_fig1(data: dict) -> None:
     c.text_box(map_log(60.0, 1, 256, ax0, ax0 + aw), map_log(70.0, 1, 256, ay0, ay0 + ah), "6.0", size=7.2, rgb=CONTOUR_TEXT, pad_x=1.4, pad_y=0.9)
 
     c.rect(ax0, ay0, aw, ah, fill=None, stroke=BLACK, lw=0.9)
-    c.text(ax0 + aw / 2, 14, "Tile Eccentricity ({eps} = max/min)", size=9.0, align="center")
-    c.text(18, ay0 + ah / 2, "Inverse Working Set ({rho} = C / W)", size=9.0, align="center", angle=90)
+    c.text(ax0 + aw / 2, 14, "Tile Eccentricity ({eps})", size=9.0, align="center")
+    c.text(18, ay0 + ah / 2, "Inverse Working Set ({rho})", size=9.0, align="center", angle=90)
 
     lx, ly, lw_b, lh_b = ax0 + aw - 104, ay0 + ah - 68, 98, 62
     c.rect(lx, ly, lw_b, lh_b, fill=WHITE, stroke=SLATE_LIGHT, lw=0.6)
