@@ -207,7 +207,7 @@ def map_log(val: float, v0: float, v1: float, p0: float, p1: float) -> float:
 
 
 # =============================================================================
-# Figure 1: Analytical 1998 CCM* Surface + Analytical Cost Envelope J*
+# Figure 1: Analytical 1998 CCM* Surface + Analytical Cost Surface J*
 # =============================================================================
 
 def make_fig1(data: dict) -> None:
@@ -288,9 +288,9 @@ def make_fig1(data: dict) -> None:
     c.marker("plus", lx + 12, ly + 22, OI_ORANGE); c.text(lx + 22, ly + 19, "TSS (mean 1.30)", size=7.8)
     c.marker("fillcirc", lx + 12, ly + 9, OI_VERMILION); c.text(lx + 22, ly + 6, "HT-98 (fixed 1.25)", size=7.8)
 
-    # --- Panel (b): Analytical Cost Envelope J*(epsilon, kappa) ---
+    # --- Panel (b): Analytical Cost Surface J*(epsilon, kappa) ---
     bx0, by0, bw, bh = 415, 44, 275, 196
-    c.text(bx0 + bw / 2, 256, "(b) Analytical Cost Envelope J*({eps}, {kappa})", size=10.0, bold=True, align="center")
+    c.text(bx0 + bw / 2, 256, "(b) Analytical Cost Surface J*({eps}, {kappa})", size=10.0, bold=True, align="center")
 
     eps_ticks = [1, 2, 4, 8, 16, 32]
     kap_ticks = [1, 2, 4, 8]

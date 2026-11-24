@@ -156,7 +156,7 @@ Moon and Saavedra~\cite{MoonSaavedra1998} introduced hyperarray blocking on dire
 \textbf{Dimension} & \textbf{Classical 1998 Hyperblocking (Limitation)} & \textbf{Modernized Guarded Synthesizer (Ours)} \\
 \midrule
 Hardware target & Direct-mapped CPU L1 data cache & Banked SRAM/SMEM, HBM row buffers, and MLIR/CuTe/Triton backends \\
-Cost model & Analytical miss-ratio envelope & Diagnostic SRAM cost envelope ($\mathcal{J}^*$) and 3-anchor FP32 MoE crossover guard \\
+Cost model & Analytical miss-ratio surface ($CCM^*$) & Diagnostic SRAM cost surface ($\mathcal{J}^*$) and 3-anchor FP32 MoE crossover guard \\
 Index mapping & Rational column-subset inversion (drops elements) & Full integer column-HNF, compressed-box ($\vec{q}$-box) slack guards ($>25\%$), and deduplicated write-backs \\
 Conflict isolation & Whole-matrix copies with $25\%$--$50\%$ dummy padding & Disjoint-slice stage rotation ($R w_{\mathrm{slice}}{\le}B$), bounded panels, and $1\text{ KB}$ DRAM capsules \\
 Code generation & Manual loop transformations & Automated C++/CUDA kernel emission across six GPU workload families \\
@@ -235,7 +235,7 @@ Consider an $N \times N$ matrix multiplication $C[i,j] \mathrel{+}= A[i,k]\cdot 
 \label{eq:ccm_star}
 CCM^*(\varepsilon,\rho) \equiv \frac{CCM}{CCM_{\mathrm{ideal}}} = \frac{(\varepsilon+1)(\rho+1)}{4\sqrt{\varepsilon\rho}} \ge 1.
 \end{equation}
-\figsubref{fig:unified_contour}{(a)} plots \eqfullref{eq:ccm_star} across $C{=}1024, b{=}4, N{\in}[128,512]$. At unfavorable strides $N$, non-copying tile size selectors~\cite{Esseghir1993,LamRothbergWolf1991,ColemanMcKinley1995} shrink $(T_j,T_k)$ to avoid self-conflicts, collapsing the working set ($\rho \gg 1$) and driving $CCM^*$ up to $8.03$. By contrast, 1998 hyperblocking holds $CCM^* = 1.250$ across all $N$, at the cost of whole-matrix copying and $25\%$ dummy padding.
+\figsubref{fig:unified_contour}{(a)} plots the $CCM^*$ \emph{miss-ratio surface} (\eqfullref{eq:ccm_star}) across $C{=}1024, b{=}4, N{\in}[128,512]$. At unfavorable strides $N$, non-copying tile size selectors~\cite{Esseghir1993,LamRothbergWolf1991,ColemanMcKinley1995} shrink $(T_j,T_k)$ to avoid self-conflicts, collapsing the working set ($\rho \gg 1$) and driving $CCM^*$ up to $8.03$. By contrast, 1998 hyperblocking holds $CCM^* = 1.250$ across all $N$, at the cost of whole-matrix copying and $25\%$ dummy padding.
 
 Applying 1998 hyperblocking directly to modern accelerators breaks down in both its cost model and its transformations. On the modeling side, $CCM^*$ counts only CPU cache-line evictions and misses two key accelerator bottlenecks: same-cycle bank conflicts in multi-bank scratchpads (\sref{sec:sram_model}) and row-buffer conflicts across successive DRAM accesses (\sref{sec:dram_model}). On the transformation side, the original partial-column index inversion drops valid array elements under coupled loop strides (\sref{sec:hnf}, \appref{app:historical}), whole-matrix dummy padding wastes scarce on-chip SRAM (\sref{sec:zero_waste}), and unconditional static repacking slows down small or ragged MoE batches (\sref{sec:calib}). The rest of this section extends the model to banked scratchpads, DRAM row buffers, and guarded MoE dispatch.
 
@@ -243,21 +243,25 @@ Applying 1998 hyperblocking directly to modern accelerators breaks down in both 
 \label{sec:sram_model}
 
 \begin{definition}[Stateless Banked Scratchpad Contention]
-A stateless banked scratchpad $(B, w, S_{\mathrm{cap}})$ of capacity $S_{\mathrm{cap}}$ bytes is partitioned into $B$ SRAM banks of word width $w$ bytes with no tag store. When a concurrent beat issues $d$ bank-word requests and $D_b$ target bank $b$, hardware executes $W = \max_{0 \le b < B} D_b$ wavefronts against the conflict-free lower bound $W^* = \lceil d / B \rceil$, giving serialization factor $\kappa \equiv W / W^* \ge 1$.
+A stateless banked scratchpad $(B, w, S_{\mathrm{cap}})$ of capacity $S_{\mathrm{cap}}$ bytes is partitioned into $B$ SRAM banks of $w$-byte words with no tag store. Consider a concurrent beat issuing $d$ bank-word requests and let $D_b$ denote the requests directed at bank $b$. The hardware must execute $W = \max_{0 \le b < B} D_b$ wavefronts, whereas a conflict-free schedule would need only $W^* = \lceil d / B \rceil$. We define the serialization factor $\kappa \equiv W / W^* \ge 1$, which measures the slowdown from bank conflicts.
 \end{definition}
 
-When padding reserves a capacity fraction $\omega \in [0, 1)$, the effective inverse working-set fraction becomes $\rho_{\mathrm{eff}} = \rho/(1-\omega)$. For a tile $(T_m, T_n, T_k)$ with $S$ circular stages, normalized backing-memory traffic $\Phi(\varepsilon,\rho_{\mathrm{eff}}) \ge 1$ equals $\Phi_{\mathrm{area}} = (\varepsilon+1)\sqrt{\rho_{\mathrm{eff}}}/(2\sqrt{\varepsilon})$ under area bounds ($T_m T_n w \le S_{\mathrm{cap}}(1-\omega)/\rho$) and $\Phi_{\mathrm{perim}} = (\varepsilon+1)^2\rho_{\mathrm{eff}}/(4\varepsilon)$ under multi-stage perimeter bounds ($S T_k(T_m{+}T_n)w \le S_{\mathrm{cap}}(1-\omega)/\rho$). Normalizing $\alpha_{\mathrm{mem}} \equiv 1$ and writing $\eta_{\mathrm{copy}} \ge 0$ for amortized packing overhead yields the diagnostic cost surface:
+To link tile geometry to backing-memory traffic, consider a $(T_m, T_n, T_k)$ tiled GEMM streaming $T_m{\times}T_k$ and $T_k{\times}T_n$ operand slabs through a scratchpad of capacity $C = S_{\mathrm{cap}}/w$ words. Each $K$-panel step loads $T_k(T_m{+}T_n)$ words for $T_m T_n T_k$ multiply-adds, giving backing-memory traffic $M_{\mathrm{mem}} = T_m^{-1} + T_n^{-1} = (T_m{+}T_n)/(T_m T_n)$ words per multiply-add. Let tile eccentricity be $\varepsilon \equiv \max(T_m,T_n)/\min(T_m,T_n) \ge 1$. When padding reserves a capacity fraction $\omega \in [0, 1)$, usable capacity drops to $C(1-\omega)$, raising the inverse working-set fraction to $\rho_{\mathrm{eff}} = \rho/(1-\omega)$. Normalizing $M_{\mathrm{mem}}$ by its square full-capacity minimum ($\varepsilon{=}1, \rho_{\mathrm{eff}}{=}1$) yields the dimensionless backing-traffic ratio $\Phi(\varepsilon,\rho_{\mathrm{eff}}) \equiv M_{\mathrm{mem}}/M_{\mathrm{mem,ideal}} \ge 1$: under an area bound ($T_m T_n = C/\rho_{\mathrm{eff}}$, $M_{\mathrm{mem,ideal}} = 2/\sqrt{C}$), $\Phi_{\mathrm{area}} = (\varepsilon+1)\sqrt{\rho_{\mathrm{eff}}}/(2\sqrt{\varepsilon})$; under an $S$-stage perimeter bound ($S T_k(T_m{+}T_n) = C/\rho_{\mathrm{eff}}$, $M_{\mathrm{mem,ideal}} = 4 S T_k/C$), $\Phi_{\mathrm{perim}} = (\varepsilon+1)^2\rho_{\mathrm{eff}}/(4\varepsilon)$.
+
+Combining backing traffic, on-chip bank serialization $\kappa$, and amortized explicit repacking overhead $\eta_{\mathrm{copy}} \ge 0$ in a linear cost model $J = \alpha_{\mathrm{mem}}\Phi(\varepsilon,\rho_{\mathrm{eff}}) + \alpha_{\mathrm{sram}}\kappa + \eta_{\mathrm{copy}}$, normalizing by the conflict-free ideal baseline $J_{\mathrm{ideal}} = \alpha_{\mathrm{mem}} + \alpha_{\mathrm{sram}}$ ($\Phi{=}\kappa{=}1, \eta_{\mathrm{copy}}{=}0$), and fixing the scale $\alpha_{\mathrm{mem}} \equiv 1$ yields the \emph{diagnostic cost surface} (a normalized analytical cost function over tile geometry and contention, plotted as iso-cost contours in \figsubref{fig:unified_contour}{(b)}):
 \begin{equation}
 \label{eq:j_star}
 \mathcal{J}^*(\varepsilon,\rho_{\mathrm{eff}},\kappa,\eta_{\mathrm{copy}})
-= \frac{\Phi(\varepsilon,\rho_{\mathrm{eff}}) + \alpha_{\mathrm{sram}}\kappa + \eta_{\mathrm{copy}}}{1 + \alpha_{\mathrm{sram}}} \ge 1.
+\equiv \frac{J}{J_{\mathrm{ideal}}}
+= \frac{\Phi(\varepsilon,\rho_{\mathrm{eff}}) + \alpha_{\mathrm{sram}}\kappa + \eta_{\mathrm{copy}}}{1 + \alpha_{\mathrm{sram}}} \ge 1,
 \end{equation}
+where $\theta_{\mathrm{bank}} \equiv \alpha_{\mathrm{sram}}/(1 + \alpha_{\mathrm{sram}})$ is the conflict-sensitive cycle weight.
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig1_unified_contour.pdf}
-  \caption{Analytical diagnostic surfaces (not silicon measurements): \textbf{(a)} 1998 $CCM^*(\varepsilon,\rho)$ contours vs.\ tile eccentricity $\varepsilon$ ($C{=}1024, b{=}4, N{\in}[128,512]$). \textbf{(b)} Stateless-SRAM envelope $\mathcal{J}^*(\varepsilon,\kappa)$ ($\rho{=}1, \alpha_{\mathrm{sram}}{=}1$), placing unpadded power-of-two tiles at $\kappa{=}8$, aligned padding at $\kappa{=}4$, 1998 dummy hyperblocking at $1.09$, and conflict-free generalized layouts at $\mathcal{J}^*{=}1.00$.}
-  \Description{Two-panel plot showing (a) 1998 CCM* curves versus tile eccentricity and (b) the diagnostic stateless-SRAM cost envelope J* with Unpadded PoT at kappa=8, Aligned Pad at kappa=4, 1998 Dummy HT at kappa=1 with 25 percent waste and 0.03 copy cost, and Generalized HT at the normalization floor J*=1.00.}
+  \caption{Analytical diagnostic surfaces (not silicon measurements): \textbf{(a)} 1998 $CCM^*(\varepsilon,\rho)$ miss-ratio surface vs.\ tile eccentricity $\varepsilon$ ($C{=}1024, b{=}4, N{\in}[128,512]$). \textbf{(b)} Stateless-SRAM diagnostic cost surface $\mathcal{J}^*(\varepsilon,\kappa)$ ($\rho{=}1, \alpha_{\mathrm{sram}}{=}1$), placing unpadded power-of-two tiles at $\kappa{=}8$, aligned padding at $\kappa{=}4$, 1998 dummy hyperblocking at $1.09$, and conflict-free generalized layouts at $\mathcal{J}^*{=}1.00$.}
+  \Description{Two-panel plot showing (a) the 1998 CCM* miss-ratio surface versus tile eccentricity and (b) the diagnostic stateless-SRAM cost surface J* with Unpadded PoT at kappa=8, Aligned Pad at kappa=4, 1998 Dummy HT at kappa=1 with 25 percent waste and 0.03 copy cost, and Generalized HT at the normalization floor J*=1.00.}
   \label{fig:unified_contour}
 \end{figure}
 
@@ -812,7 +816,7 @@ Unlike manual skewing, prime-bank hardware, single-reference HLS integer linear 
 
 Polyhedral frameworks~\cite{WolfLam1991,Bondhugula2008PLUTO}, HNF/modulo contraction~\cite{LiPingali1993,LefebvreFeautrier1998,DarteSchreiberVillard2005}, polyhedral GPU/MLIR promotion~\cite{Baskaran2008GPGPU,Verdoolaege2013PPCG,Lattner2021MLIR}, and learned autotuners~\cite{Chen2018TVM} optimize whole loop nests or search schedules empirically. By contrast, \texttt{hb\_compiler.py} pairs guarded integer column-HNF (\propref{prop:hnf_qbox}) with analytical bank synthesis in \hbCompTotMs\text{ ms} (\sref{sec:compiler}): it filters out \hbHnfCorpusBypassed/\hbHnfCorpusTotal{} identity/sparse nests, shrinks explicit convolution buffers \hbSevenAMemShrinkDir$\times$--\hbSevenCShrinkDir$\times$, and explicitly leaves implicit-GEMM Tensor-Core schedules to cuDNN on A100/H100 (\tabref{tab:hnf_conv}).
 
-Unlike full spatial-dataflow models~\cite{Parashar2019Timeloop,Kwon2019MAESTRO}, $\mathcal{J}^*$ (\sref{sec:sram_model}) is strictly an interpretive envelope: it ranks held-out silicon layouts in exact order, while actual lowering is driven by \thmref{thm:gf2_synth}, \propref{prop:lmod}, and \eqfullref{eq:phase_rot}.
+Unlike full spatial-dataflow models~\cite{Parashar2019Timeloop,Kwon2019MAESTRO}, $\mathcal{J}^*$ (\sref{sec:sram_model}) is strictly an interpretive diagnostic cost surface: it ranks held-out silicon layouts in exact order, while actual lowering is driven by \thmref{thm:gf2_synth}, \propref{prop:lmod}, and \eqfullref{eq:phase_rot}.
 
 \subsection{GPU Shared-Memory Swizzling and Tensor-Core Schedules}
 \label{sec:related_gpu}
