@@ -16,6 +16,8 @@ FILES = [
     "hyperblocking_revisited.tex",
     "hyperblocking_revisited.bbl",
     "paper_macros.tex",
+    "figures/fig_arch_overview.pdf",
+    "figures/fig_layout_mechanisms.pdf",
     "figures/fig1_unified_contour.pdf",
     "figures/fig2_gpu_stages.pdf",
     "figures/fig3_hbm_pim_llm.pdf",

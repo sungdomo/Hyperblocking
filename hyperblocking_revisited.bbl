@@ -2,7 +2,7 @@
 %%% Do NOT edit. File created by BibTeX with style
 %%% ACM-Reference-Format-Journals [18-Jan-2012].
 
-\begin{thebibliography}{70}
+\begin{thebibliography}{54}
 
 %%% ====================================================================
 %%% NOTE TO THE USER: you can override these defaults by providing
@@ -83,18 +83,6 @@
 \href{https://doi.org/10.1145/263580.263662}{doi:\nolinkurl{10.1145/263580.263662}}
 
 
-\bibitem[Bondhugula(2020)]%
-        {Bondhugula2020MLIR}
-\bibfield{author}{\bibinfo{person}{Uday Bondhugula}.}
-  \bibinfo{year}{2020}\natexlab{}.
-\newblock \bibinfo{title}{High Performance Code Generation in {MLIR}: An Early
-  Case Study with {GEMM}}.
-\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2003.00532}.
-\newblock
-\showeprint[arxiv]{2003.00532}
-\href{https://doi.org/10.48550/arXiv.2003.00532}{doi:\nolinkurl{10.48550/arXiv.2003.00532}}
-
-
 \bibitem[Bondhugula et~al\mbox{.}(2008)]%
         {Bondhugula2008PLUTO}
 \bibfield{author}{\bibinfo{person}{Uday Bondhugula}, \bibinfo{person}{Albert
@@ -107,19 +95,6 @@
   \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{101--113}.
 \newblock
 \href{https://doi.org/10.1145/1375581.1375595}{doi:\nolinkurl{10.1145/1375581.1375595}}
-
-
-\bibitem[Bose et~al\mbox{.}(2026)]%
-        {Bose2026TMA}
-\bibfield{author}{\bibinfo{person}{Christin~David Bose},
-  \bibinfo{person}{Cesar~Avalos Baddouh}, \bibinfo{person}{Junrui Pan}, {and}
-  \bibinfo{person}{Timothy~G. Rogers}.} \bibinfo{year}{2026}\natexlab{}.
-\newblock \bibinfo{title}{When and Why to Use {TMA}: A Workload-Grounded
-  Characterization of Tensor Memory Acceleration on {NVIDIA} {Hopper} {GPUs}}.
-\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2610.34907}.
-\newblock
-\showeprint[arxiv]{2610.34907}
-\href{https://doi.org/10.48550/arXiv.2610.34907}{doi:\nolinkurl{10.48550/arXiv.2610.34907}}
 
 
 \bibitem[Budnik and Kuck(1971)]%
@@ -196,20 +171,6 @@
 \href{https://doi.org/10.1145/207110.207162}{doi:\nolinkurl{10.1145/207110.207162}}
 
 
-\bibitem[Cui et~al\mbox{.}(2026)]%
-        {Cui2026MoEOverlap}
-\bibfield{author}{\bibinfo{person}{Minyu Cui}, \bibinfo{person}{Anna
-  Wingkvist}, {and} \bibinfo{person}{Morgan Ericsson}.}
-  \bibinfo{year}{2026}\natexlab{}.
-\newblock \showarticletitle{Fine-grained Computation-Communication Overlap via
-  Tile-level Signaling and Scheduling for Mixture-of-Experts}. In
-  \bibinfo{booktitle}{\emph{Proceedings of the 55th International Conference on
-  Parallel Processing (ICPP)}}. \bibinfo{publisher}{Association for Computing
-  Machinery}, \bibinfo{address}{New York, NY, USA}.
-\newblock
-\href{https://doi.org/10.1145/3832810.3832907}{doi:\nolinkurl{10.1145/3832810.3832907}}
-
-
 \bibitem[Dai et~al\mbox{.}(2024)]%
         {Dai2024DeepSeekMoE}
 \bibfield{author}{\bibinfo{person}{Damai Dai}, \bibinfo{person}{Chengqi Deng},
@@ -256,7 +217,7 @@
 \newblock \bibinfo{journal}{\emph{IEEE Trans. Comput.}} \bibinfo{volume}{54},
   \bibinfo{number}{10} (\bibinfo{year}{2005}), \bibinfo{pages}{1242--1257}.
 \newblock
-\href{https://doi.org/10.1109/TC.2005.195}{doi:\nolinkurl{10.1109/TC.2005.195}}
+\href{https://doi.org/10.1109/TC.2005.167}{doi:\nolinkurl{10.1109/TC.2005.167}}
 
 
 \bibitem[Esseghir(1993)]%
@@ -316,20 +277,6 @@
 \shownote{arXiv:2211.15841}.
 
 
-\bibitem[Gareev et~al\mbox{.}(2018)]%
-        {Gareev2018PolyhedralGEMM}
-\bibfield{author}{\bibinfo{person}{Roman Gareev}, \bibinfo{person}{Tobias
-  Grosser}, {and} \bibinfo{person}{Michael Kruse}.}
-  \bibinfo{year}{2018}\natexlab{}.
-\newblock \showarticletitle{High-Performance Generalized Tensor Operations: A
-  Polyhedral Approach}.
-\newblock \bibinfo{journal}{\emph{ACM Transactions on Architecture and Code
-  Optimization}} \bibinfo{volume}{15}, \bibinfo{number}{3}
-  (\bibinfo{year}{2018}), \bibinfo{pages}{34:1--34:27}.
-\newblock
-\href{https://doi.org/10.1145/3235029}{doi:\nolinkurl{10.1145/3235029}}
-
-
 \bibitem[Gerganov(2023)]%
         {Gerganov2023LlamaCpp}
 \bibfield{author}{\bibinfo{person}{Georgi Gerganov}.}
@@ -351,18 +298,6 @@
 \href{https://doi.org/10.1145/1356052.1356053}{doi:\nolinkurl{10.1145/1356052.1356053}}
 
 
-\bibitem[Harper and Jump(1987)]%
-        {HarperJump1987}
-\bibfield{author}{\bibinfo{person}{David~T. Harper, III} {and}
-  \bibinfo{person}{J.~R. Jump}.} \bibinfo{year}{1987}\natexlab{}.
-\newblock \showarticletitle{Vector Access Performance in Parallel Memories
-  Using a Skewed Storage Scheme}.
-\newblock \bibinfo{journal}{\emph{IEEE Trans. Comput.}} \bibinfo{volume}{C-36},
-  \bibinfo{number}{12} (\bibinfo{year}{1987}), \bibinfo{pages}{1440--1449}.
-\newblock
-\href{https://doi.org/10.1109/TC.1987.5009496}{doi:\nolinkurl{10.1109/TC.1987.5009496}}
-
-
 \bibitem[Hill and Smith(1989)]%
         {HillSmith1989}
 \bibfield{author}{\bibinfo{person}{Mark~D. Hill} {and}
@@ -372,19 +307,6 @@
   \bibinfo{number}{12} (\bibinfo{year}{1989}), \bibinfo{pages}{1612--1630}.
 \newblock
 \href{https://doi.org/10.1109/12.40842}{doi:\nolinkurl{10.1109/12.40842}}
-
-
-\bibitem[Horga et~al\mbox{.}(2022)]%
-        {Horga2022BankConflicts}
-\bibfield{author}{\bibinfo{person}{Adrian Horga}, \bibinfo{person}{Ahmed
-  Rezine}, \bibinfo{person}{Sudipta Chattopadhyay}, \bibinfo{person}{Petru
-  Eles}, {and} \bibinfo{person}{Zebo Peng}.} \bibinfo{year}{2022}\natexlab{}.
-\newblock \showarticletitle{Symbolic identification of shared memory based bank
-  conflicts for {GPUs}}.
-\newblock \bibinfo{journal}{\emph{Journal of Systems Architecture}}
-  \bibinfo{volume}{127} (\bibinfo{year}{2022}), \bibinfo{pages}{102518}.
-\newblock
-\href{https://doi.org/10.1016/j.sysarc.2022.102518}{doi:\nolinkurl{10.1016/j.sysarc.2022.102518}}
 
 
 \bibitem[Hwang et~al\mbox{.}(2023)]%
@@ -420,19 +342,6 @@
 \href{https://doi.org/10.48550/arXiv.2401.04088}{doi:\nolinkurl{10.48550/arXiv.2401.04088}}
 
 
-\bibitem[Jung et~al\mbox{.}(2026)]%
-        {Jung2026RHPlus}
-\bibfield{author}{\bibinfo{person}{Yongchan Jung},
-  \bibinfo{person}{Shafayat~Mowla Anik}, \bibinfo{person}{Byeong~Kil Lee},
-  {and} \bibinfo{person}{Jeeho Ryoo}.} \bibinfo{year}{2026}\natexlab{}.
-\newblock \bibinfo{title}{{RH+}: Row-Hit-Optimized Scheduling for {PIM}-based
-  {LLM} Inference}.
-\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2606.05511}.
-\newblock
-\showeprint[arxiv]{2606.05511}
-\href{https://doi.org/10.48550/arXiv.2606.05511}{doi:\nolinkurl{10.48550/arXiv.2606.05511}}
-
-
 \bibitem[Kannan and Bachem(1979)]%
         {KannanBachem1979}
 \bibfield{author}{\bibinfo{person}{Ravindran Kannan} {and}
@@ -443,19 +352,6 @@
   \bibinfo{number}{4} (\bibinfo{year}{1979}), \bibinfo{pages}{499--507}.
 \newblock
 \href{https://doi.org/10.1137/0208040}{doi:\nolinkurl{10.1137/0208040}}
-
-
-\bibitem[Kim et~al\mbox{.}(2026)]%
-        {Kim2026PATTON}
-\bibfield{author}{\bibinfo{person}{Hangyeol Kim}, \bibinfo{person}{Sanghyun
-  Lee}, \bibinfo{person}{Teokkyu Suh}, {and} \bibinfo{person}{Joo-Young Kim}.}
-  \bibinfo{year}{2026}\natexlab{}.
-\newblock \bibinfo{title}{{PATTON}: Enabling Commodity {PIM} for Production
-  {LLM} Serving}.
-\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2609.11392}.
-\newblock
-\showeprint[arxiv]{2609.11392}
-\href{https://doi.org/10.48550/arXiv.2609.11392}{doi:\nolinkurl{10.48550/arXiv.2609.11392}}
 
 
 \bibitem[Kuck and Stokes(1982)]%
@@ -620,7 +516,7 @@
   \bibinfo{volume}{11}, \bibinfo{number}{4} (\bibinfo{year}{1993}),
   \bibinfo{pages}{353--375}.
 \newblock
-\href{https://doi.org/10.1145/161568.161599}{doi:\nolinkurl{10.1145/161568.161599}}
+\href{https://doi.org/10.1145/161541.159766}{doi:\nolinkurl{10.1145/161541.159766}}
 
 
 \bibitem[Liu et~al\mbox{.}(2018)]%
@@ -638,24 +534,6 @@
 \href{https://doi.org/10.1109/ISCA.2018.00024}{doi:\nolinkurl{10.1109/ISCA.2018.00024}}
 
 
-\bibitem[Mo et~al\mbox{.}(2026)]%
-        {Mo2026TileSight}
-\bibfield{author}{\bibinfo{person}{Zhiwen Mo}, \bibinfo{person}{Yu Cheng},
-  \bibinfo{person}{Lei Wang}, \bibinfo{person}{Zhengju Tang},
-  \bibinfo{person}{Lei Xu}, \bibinfo{person}{Guoyu Li}, \bibinfo{person}{Yuqi
-  Dong}, \bibinfo{person}{Lingxiao Ma}, \bibinfo{person}{Yuqing Xia},
-  \bibinfo{person}{Jilong Xue}, \bibinfo{person}{Fan Yang},
-  \bibinfo{person}{Luo Mai}, \bibinfo{person}{Zhi Yang}, \bibinfo{person}{Wayne
-  Luk}, {and} \bibinfo{person}{Hongxiang Fan}.}
-  \bibinfo{year}{2026}\natexlab{}.
-\newblock \bibinfo{title}{{TileSight}: A First-Principles Tile-Centric
-  Analytical {GPU} Performance Model from Cores to Clusters}.
-\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2607.22432}.
-\newblock
-\showeprint[arxiv]{2607.22432}
-\href{https://doi.org/10.48550/arXiv.2607.22432}{doi:\nolinkurl{10.48550/arXiv.2607.22432}}
-
-
 \bibitem[Moon and Saavedra(1998)]%
         {MoonSaavedra1998}
 \bibfield{author}{\bibinfo{person}{Sungdo Moon} {and}
@@ -666,19 +544,6 @@
   \bibinfo{institution}{Computer Science Department, University of Southern
   California}, \bibinfo{address}{Los Angeles, CA}.
 \newblock
-
-
-\bibitem[Mullin(2026)]%
-        {Mullin2026MachineShape}
-\bibfield{author}{\bibinfo{person}{Lenore~M. Mullin}.}
-  \bibinfo{year}{2026}\natexlab{}.
-\newblock \bibinfo{title}{Machine Shape and Hierarchical Blocking: A
-  Mathematics of Arrays Formalization, with an Open Problem in Hierarchical
-  Shape Occupancy}.
-\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2608.10119}.
-\newblock
-\showeprint[arxiv]{2608.10119}
-\href{https://doi.org/10.48550/arXiv.2608.10119}{doi:\nolinkurl{10.48550/arXiv.2608.10119}}
 
 
 \bibitem[Parashar et~al\mbox{.}(2019)]%
@@ -727,19 +592,6 @@
 \href{https://doi.org/10.1109/TPDS.2003.1214317}{doi:\nolinkurl{10.1109/TPDS.2003.1214317}}
 
 
-\bibitem[Rau(1991)]%
-        {Rau1991}
-\bibfield{author}{\bibinfo{person}{B.~Ramakrishna Rau}.}
-  \bibinfo{year}{1991}\natexlab{}.
-\newblock \showarticletitle{Pseudo-Randomly Interleaved Memory}. In
-  \bibinfo{booktitle}{\emph{Proceedings of the 18th Annual International
-  Symposium on Computer Architecture (ISCA)}}. \bibinfo{publisher}{Association
-  for Computing Machinery}, \bibinfo{address}{New York, NY, USA},
-  \bibinfo{pages}{74--83}.
-\newblock
-\href{https://doi.org/10.1145/115953.115961}{doi:\nolinkurl{10.1145/115953.115961}}
-
-
 \bibitem[Rivera and Tseng(1998)]%
         {RiveraTseng1998}
 \bibfield{author}{\bibinfo{person}{Gabriel Rivera} {and}
@@ -769,18 +621,6 @@
 \href{https://doi.org/10.48550/arXiv.2310.10537}{doi:\nolinkurl{10.48550/arXiv.2310.10537}}
 
 
-\bibitem[Saab(2026)]%
-        {Saab2026ExactMoE}
-\bibfield{author}{\bibinfo{person}{Amjad Saab}.}
-  \bibinfo{year}{2026}\natexlab{}.
-\newblock \bibinfo{title}{Every Expert Counts: {ExactMoE} for Memory-Efficient
-  {W4A16} Inference}.
-\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2608.15383}.
-\newblock
-\showeprint[arxiv]{2608.15383}
-\href{https://doi.org/10.48550/arXiv.2608.15383}{doi:\nolinkurl{10.48550/arXiv.2608.15383}}
-
-
 \bibitem[Schrijver(1986)]%
         {Schrijver1986}
 \bibfield{author}{\bibinfo{person}{Alexander Schrijver}.}
@@ -807,34 +647,6 @@
 \href{https://doi.org/10.48550/arXiv.2407.08608}{doi:\nolinkurl{10.48550/arXiv.2407.08608}}
 \newblock
 \shownote{arXiv:2407.08608}.
-
-
-\bibitem[Sharma and Datta(2026)]%
-        {Sharma2026RaMP}
-\bibfield{author}{\bibinfo{person}{Vyom Sharma} {and}
-  \bibinfo{person}{Debajyoti Datta}.} \bibinfo{year}{2026}\natexlab{}.
-\newblock \bibinfo{title}{{RaMP}: Runtime-Aware Megakernel Polymorphism for
-  Mixture-of-Experts}.
-\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2604.26039}.
-\newblock
-\showeprint[arxiv]{2604.26039}
-\href{https://doi.org/10.48550/arXiv.2604.26039}{doi:\nolinkurl{10.48550/arXiv.2604.26039}}
-
-
-\bibitem[Spector et~al\mbox{.}(2025)]%
-        {Spector2025ThunderKittens}
-\bibfield{author}{\bibinfo{person}{Benjamin~F. Spector},
-  \bibinfo{person}{Simran Arora}, \bibinfo{person}{Aaryan Singhal},
-  \bibinfo{person}{Daniel~Y. Fu}, {and} \bibinfo{person}{Christopher R\'{e}}.}
-  \bibinfo{year}{2025}\natexlab{}.
-\newblock \showarticletitle{{ThunderKittens}: Simple, Fast, and Adorable {AI}
-  Kernels}. In \bibinfo{booktitle}{\emph{International Conference on Learning
-  Representations (ICLR)}}. \bibinfo{publisher}{OpenReview.net},
-  \bibinfo{address}{Singapore}.
-\newblock
-\href{https://doi.org/10.48550/arXiv.2410.20399}{doi:\nolinkurl{10.48550/arXiv.2410.20399}}
-\newblock
-\shownote{arXiv:2410.20399}.
 
 
 \bibitem[Temam et~al\mbox{.}(1993)]%
@@ -924,21 +736,6 @@
 \href{https://doi.org/10.1145/2554688.2554780}{doi:\nolinkurl{10.1145/2554688.2554780}}
 
 
-\bibitem[Wang et~al\mbox{.}(2025)]%
-        {Wang2026BuddyMoE}
-\bibfield{author}{\bibinfo{person}{Yun Wang}, \bibinfo{person}{Lingyun Yang},
-  \bibinfo{person}{Senhao Yu}, \bibinfo{person}{Yixiao Wang},
-  \bibinfo{person}{Ruixing Li}, \bibinfo{person}{Zhixiang Wei},
-  \bibinfo{person}{James Yen}, {and} \bibinfo{person}{Zhengwei Qi}.}
-  \bibinfo{year}{2025}\natexlab{}.
-\newblock \bibinfo{title}{{BuddyMoE}: Exploiting Expert Redundancy to
-  Accelerate Memory-Constrained Mixture-of-Experts Inference}.
-\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2511.10054}.
-\newblock
-\showeprint[arxiv]{2511.10054}
-\href{https://doi.org/10.48550/arXiv.2511.10054}{doi:\nolinkurl{10.48550/arXiv.2511.10054}}
-
-
 \bibitem[Whaley and Dongarra(1998)]%
         {WhaleyDongarra1998ATLAS}
 \bibfield{author}{\bibinfo{person}{R.~Clint Whaley} {and}
@@ -962,22 +759,6 @@
   \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{30--44}.
 \newblock
 \href{https://doi.org/10.1145/113445.113449}{doi:\nolinkurl{10.1145/113445.113449}}
-
-
-\bibitem[Yuan et~al\mbox{.}(2026)]%
-        {Yuan2026TileMind}
-\bibfield{author}{\bibinfo{person}{Shihan Yuan}, \bibinfo{person}{Zuoyan
-  Zhang}, \bibinfo{person}{Guanghui Song}, \bibinfo{person}{Junhui Peng},
-  \bibinfo{person}{Feng Wang}, \bibinfo{person}{Zhuo Tang},
-  \bibinfo{person}{Kenli Li}, {and} \bibinfo{person}{Jie Zhao}.}
-  \bibinfo{year}{2026}\natexlab{}.
-\newblock \showarticletitle{A Decoupled Analytical Model for Tile Size
-  Selection in Affine Programs}.
-\newblock \bibinfo{journal}{\emph{ACM Transactions on Architecture and Code
-  Optimization}} \bibinfo{volume}{23}, \bibinfo{number}{2}
-  (\bibinfo{year}{2026}), \bibinfo{pages}{20:1--20:25}.
-\newblock
-\href{https://doi.org/10.1145/3806056}{doi:\nolinkurl{10.1145/3806056}}
 
 
 \bibitem[Zee and van~de Geijn(2015)]%
