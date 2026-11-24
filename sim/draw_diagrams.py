@@ -33,6 +33,7 @@ OI_VERMILION = (213 / 255, 94 / 255, 0 / 255)    # #D55E00
 OI_PURPLE = (204 / 255, 121 / 255, 167 / 255)    # #CC79A7
 AMBER_DARK = (166 / 255, 102 / 255, 0 / 255)     # high-contrast warm amber text
 PURPLE_DARK = (148 / 255, 62 / 255, 112 / 255)   # high-contrast purple text
+ACM_PURPLE = (114 / 255, 23 / 255, 122 / 255)    # matches acmart ACMPurple link color
 
 # Structural neutral tones
 BLACK = (0.120, 0.140, 0.170)
@@ -56,6 +57,8 @@ class DiagramCanvas:
         self.h = height
         self.stem = stem
         self._ops: List[Callable[[cairo.Context], None]] = []
+        self.links: List[Tuple[str, float, float, float, float]] = []
+        self._record_links = False
 
     def add(self, fn: Callable[[cairo.Context], None]) -> None:
         self._ops.append(fn)
@@ -214,12 +217,68 @@ class DiagramCanvas:
 
         self.add(_op)
 
-    def _draw_all(self, ctx: cairo.Context) -> None:
+    def rich_text(
+        self,
+        x: float,
+        y: float,
+        segments: Sequence[Tuple[str, Optional[Tuple[float, float, float]], Optional[str]]],
+        size: float = 8.0,
+        bold: bool = False,
+        mono: bool = False,
+        italic: bool = False,
+        color: Tuple[float, float, float] = BLACK,
+        align: str = "left",
+        valign: str = "baseline",
+    ) -> None:
+        def _op(ctx: cairo.Context) -> None:
+            ctx.save()
+            family = "DejaVu Sans Mono" if mono else "DejaVu Sans"
+            slant = cairo.FONT_SLANT_OBLIQUE if italic else cairo.FONT_SLANT_NORMAL
+            weight = cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL
+            ctx.select_font_face(family, slant, weight)
+            ctx.set_font_size(size)
+            full = "".join(t for t, _, _ in segments)
+            ext = ctx.text_extents(full)
+            tx = x
+            if align == "center":
+                tx = x - (ext.x_bearing + ext.width / 2.0)
+            elif align == "right":
+                tx = x - (ext.x_bearing + ext.width)
+            ty = y
+            if valign == "middle":
+                ty = y - (ext.y_bearing + ext.height / 2.0)
+            elif valign == "top":
+                ty = y - ext.y_bearing
+            elif valign == "bottom":
+                ty = y - (ext.y_bearing + ext.height)
+            cx = tx
+            for seg_text, seg_color, link_label in segments:
+                seg_ext = ctx.text_extents(seg_text)
+                ctx.set_source_rgb(*(seg_color if seg_color is not None else color))
+                ctx.move_to(cx, ty)
+                ctx.show_text(seg_text)
+                if self._record_links and link_label is not None:
+                    gx0 = cx + seg_ext.x_bearing - 1.0
+                    gw = seg_ext.width + 2.0
+                    gy_top = ty + seg_ext.y_bearing - 1.5
+                    gh = seg_ext.height + 3.0
+                    y_bot_tex = self.h - (gy_top + gh)
+                    self.links.append((link_label, gx0, y_bot_tex, gw, gh))
+                cx += seg_ext.x_advance
+            ctx.restore()
+
+        self.add(_op)
+
+    def _draw_all(self, ctx: cairo.Context, record_links: bool = False) -> None:
+        self._record_links = record_links
+        if record_links:
+            self.links = []
         ctx.set_source_rgb(*WHITE)
         ctx.rectangle(0, 0, self.w, self.h)
         ctx.fill()
         for fn in self._ops:
             fn(ctx)
+        self._record_links = False
 
     def save_all(self) -> None:
         FIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -228,21 +287,25 @@ class DiagramCanvas:
         png_path = FIG_DIR / f"{self.stem}.png"
 
         pdf_surf = cairo.PDFSurface(str(pdf_path), self.w, self.h)
-        self._draw_all(cairo.Context(pdf_surf))
+        self._draw_all(cairo.Context(pdf_surf), record_links=True)
         pdf_surf.finish()
 
         ps_surf = cairo.PSSurface(str(eps_path), self.w, self.h)
         ps_surf.set_eps(True)
-        self._draw_all(cairo.Context(ps_surf))
+        self._draw_all(cairo.Context(ps_surf), record_links=False)
         ps_surf.finish()
 
         scale = 250.0 / 72.0
         img_surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, int(round(self.w * scale)), int(round(self.h * scale)))
         ctx = cairo.Context(img_surf)
         ctx.scale(scale, scale)
-        self._draw_all(ctx)
+        self._draw_all(ctx, record_links=False)
         img_surf.write_to_png(str(png_path))
         print(f"Generated {self.stem}.{{pdf,eps,png}} ({self.w:.0f}x{self.h:.0f} pt)")
+        for label, lx, ly, lw, lh in self.links:
+            print(
+                f"  \\put({lx:.1f},{ly:.1f}){{\\hyperref[{label}]{{\\rule{{0pt}}{{{lh:.1f}\\unitlength}}\\hspace*{{{lw:.1f}\\unitlength}}}}}}"
+            )
 
 
 # =============================================================================
@@ -282,7 +345,21 @@ def make_arch_overview(data: dict) -> None:
     c.rect(col3_x, box_y0, col3_w, 20, fill=tint(OI_GREEN, 0.14), stroke=OI_GREEN, lw=0.8, r=4.0)
     c.text(col3_x + col3_w / 2, box_y0 + 10, "3. Emitted Artifacts", size=8.2, bold=True, color=OI_GREEN, align="center", valign="middle")
 
-    c.text(10, 12, "Unifies four partitioned-memory passes under formal compile-time & runtime guards (Sec. 1, Sec. 3.4)", size=8.0, bold=True, color=BLACK, valign="middle")
+    c.rich_text(
+        10,
+        12,
+        [
+            ("Unifies four partitioned-memory passes under formal compile-time & runtime guards (", BLACK, None),
+            ("Sec. 1", ACM_PURPLE, "sec:intro"),
+            (", ", BLACK, None),
+            ("Sec. 3.4", ACM_PURPLE, "sec:compiler"),
+            (")", BLACK, None),
+        ],
+        size=8.0,
+        bold=True,
+        color=BLACK,
+        valign="middle",
+    )
     c.text(710, 12, f"Compile time: {compile_ms:.1f} ms  |  Corpus: {n_act}+{n_grd}={n_tot} specs", size=7.5, color=GRAY_DARK, align="right", valign="middle")
 
     fe_cards = [
@@ -313,7 +390,11 @@ def make_arch_overview(data: dict) -> None:
     row_h = 44
     pass_rows = [
         (
-            "P1. Column-HNF Compaction (Sec. 3.1)",
+            [
+                ("P1. Column-HNF Compaction (", BLACK, None),
+                ("Sec. 3.1", ACM_PURPLE, "sec:hnf"),
+                (")", BLACK, None),
+            ],
             "HU = [Λ | 0], q = Qp → compact q-box",
             "Guard: Bypass if Λ=I",
             "or slack σ_Q > 25%",
@@ -322,7 +403,13 @@ def make_arch_overview(data: dict) -> None:
             AMBER_DARK,
         ),
         (
-            "P2. Bank Map & Stage Gate (Sec. 3.2-3.3)",
+            [
+                ("P2. Bank Map & Stage Gate (", BLACK, None),
+                ("Sec. 3.2", ACM_PURPLE, "sec:gf2"),
+                ("–", BLACK, None),
+                ("3.3", ACM_PURPLE, "sec:zero_waste"),
+                (")", BLACK, None),
+            ],
             "Pow-2: GF(2)/TMA  |  Odd-q: L_mod",
             "Gate: Stage rot. iff R·w_s ≤ B",
             "Else CROSS_STAGE_ROT_DISABLED",
@@ -331,7 +418,11 @@ def make_arch_overview(data: dict) -> None:
             PURPLE_DARK,
         ),
         (
-            "P3. 1 KB DRAM Capsules (Sec. 4.4)",
+            [
+                ("P3. 1 KB DRAM Capsules (", BLACK, None),
+                ("Sec. 4.4", ACM_PURPLE, "sec:hbm"),
+                (")", BLACK, None),
+            ],
             "56 grps W+Sc (98.4%) | Bank-Half KV",
             "Scope: Linear FIFO / PIM",
             "& GPU L1 co-locality (-12.2%)",
@@ -340,7 +431,11 @@ def make_arch_overview(data: dict) -> None:
             GRAY_DARK,
         ),
         (
-            "P4. Ragged MoE Dispatch (Sec. 4.5)",
+            [
+                ("P4. Ragged MoE Dispatch (", BLACK, None),
+                ("Sec. 4.5", ACM_PURPLE, "sec:npu"),
+                (")", BLACK, None),
+            ],
             "NON_AFFINE_INDEX → 3-anchor M_crit",
             "Guard: FP16 STATIC_UNP_64×64",
             "FP32 Band [⌈M/2⌉..2M] fused-swz",
@@ -352,7 +447,7 @@ def make_arch_overview(data: dict) -> None:
     ry = 51
     for p_title, p_sub, g_l1, g_l2, p_col, g_col, g_txt in pass_rows:
         c.rect(tx_x, ry, tx_w, row_h, fill=WHITE, stroke=p_col, lw=1.0, r=3.5, left_bar=p_col)
-        c.text(tx_x + 10, ry + 14, p_title, size=7.25, bold=True, color=BLACK, valign="middle")
+        c.rich_text(tx_x + 10, ry + 14, p_title, size=7.25, bold=True, color=BLACK, valign="middle")
         c.text(tx_x + 10, ry + 30, p_sub, size=6.45, color=GRAY_DARK, valign="middle")
 
         c.arrow(tx_x + tx_w + 1, ry + row_h / 2, gd_x - 2, ry + row_h / 2, color=p_col, lw=1.1, head_len=4.8, head_w=2.3)
@@ -444,7 +539,20 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
     # -------------------------------------------------------------------------
     ax, ay = pxs[0], pys[0]
     c.rect(ax, ay, pw, 20, fill=tint(OI_BLUE, 0.14), stroke=OI_BLUE, lw=0.8, r=4.0)
-    c.text(ax + pw / 2, ay + 10, "(a) Column-HNF q-Box Compaction (Exp 7a: H = [4, 6])", size=8.0, bold=True, color=OI_BLUE, align="center", valign="middle")
+    c.rich_text(
+        ax + pw / 2,
+        ay + 10,
+        [
+            ("(a) Column-HNF q-Box Compaction (", OI_BLUE, None),
+            ("Exp 7a", ACM_PURPLE, "exp:7a"),
+            (": H = [4, 6])", OI_BLUE, None),
+        ],
+        size=8.0,
+        bold=True,
+        color=OI_BLUE,
+        align="center",
+        valign="middle",
+    )
 
     bx, bw = ax + 14, pw - 28
     c.text(bx, ay + 30, "Direct Physical Buffer (272 rows, 34.0 MiB): odd rows unaccessed", size=6.85, bold=True, color=BLACK, valign="middle")
@@ -647,7 +755,22 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
     # -------------------------------------------------------------------------
     dx0, dy0 = pxs[1], pys[1]
     c.rect(dx0, dy0, pw, 20, fill=tint(OI_VERMILION, 0.14), stroke=OI_VERMILION, lw=0.8, r=4.0)
-    c.text(dx0 + pw / 2, dy0 + 10, "(d) Precision-Aware Guarded-Band MoE Dispatch (Sec. 2.4, Sec. 4.5)", size=8.0, bold=True, color=OI_VERMILION, align="center", valign="middle")
+    c.rich_text(
+        dx0 + pw / 2,
+        dy0 + 10,
+        [
+            ("(d) Precision-Aware Guarded-Band MoE Dispatch (", OI_VERMILION, None),
+            ("Sec. 2.4", ACM_PURPLE, "sec:calib"),
+            (", ", OI_VERMILION, None),
+            ("Sec. 4.5", ACM_PURPLE, "sec:npu"),
+            (")", OI_VERMILION, None),
+        ],
+        size=8.0,
+        bold=True,
+        color=OI_VERMILION,
+        align="center",
+        valign="middle",
+    )
 
     c.text(dx0 + 12, dy0 + 30, "FP32 Path (NON_AFFINE_INDEX → 3-anchor M_crit = 50 / 151 / 120 on T4 / A100 / H100):", size=6.35, bold=True, color=BLACK, valign="middle")
 

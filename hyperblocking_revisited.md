@@ -2,7 +2,7 @@
 
 **Sungdo Moon** (`sungdo.moon@cyberperseus.com`)  
 *PERSEUS, Co., Ltd.*  
-*Modernizing and extending USC Technical Report USC–CS–98–671 (1998) • Archival snapshot under `sim/` • Repository: [github.com/sungdomo/Hyperblocking](https://github.com/sungdomo/Hyperblocking) (private during review)*  
+*Modernizing and extending USC Technical Report USC–CS–98–671 (1998) • Archival snapshot under `sim/` • Repository: [github.com/sungdomo/Hyperblocking](https://github.com/sungdomo/Hyperblocking)*  
 November 2026
 
 ---
@@ -225,7 +225,7 @@ Table 3 links every mathematical formulation to its routine in `hb_compiler.py`,
 
 We evaluate across four distinct evidence tiers
 
- (Code and traces are packaged under `sim/`; [https://github.com/sungdomo/Hyperblocking](https://github.com/sungdomo/Hyperblocking) is currently private during review.)
+ (Code and traces are available under `sim/` at [https://github.com/sungdomo/Hyperblocking](https://github.com/sungdomo/Hyperblocking).)
 
 : (1) physical NVIDIA silicon (`T4 sm_75`, 40 SMs; `A100 sm_80`, 108 SMs; `H100 HBM3 sm_90a`, 132 SMs) vs. `CUTLASS 3.x` (including `GemmGrouped`), autotuned `Triton`, `FlashAttention-2`, `cuDNN`, official `IST-DASLab/marlin`, `torch._weight_int4pack_mm`, `cuBLAS`, `cuobjdump`, and `ncu`; (2) cycle-accurate 1- and 8-channel HBM2 replay in `DRAMsim3` [40]; (3) deterministic compiler and host invariant checks (`hb_compiler.py –self-test`, 13 `HOST_SELF_TEST` checks); and (4) analytical mixed-radix NPU `SBUF` and HBM-PIM models.
 
@@ -525,7 +525,7 @@ Table 13 isolates DRAM wave interleaving from capsule layout ($D{=}4096$ `INT4`,
 
 ## Appendix D: Artifact and Script-to-Table Reproducibility Map
 
-Table 14 maps quantitative tables and figures to scripts, JSON artifacts, and flags under `sim/` ([https://github.com/sungdomo/Hyperblocking](https://github.com/sungdomo/Hyperblocking) is private during review).
+Table 14 maps quantitative tables and figures to scripts, JSON artifacts, and flags under `sim/` at [https://github.com/sungdomo/Hyperblocking](https://github.com/sungdomo/Hyperblocking).
 
 **Table 14: Script-to-Table and Figure Reproducibility Map (`sim/`).**
 
