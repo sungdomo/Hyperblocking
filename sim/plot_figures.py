@@ -948,7 +948,7 @@ def make_fig4(data: dict, t4_data: dict, a100_data: dict, h100_data: dict) -> No
 
     pols_b = [
         ("Per-GPU\nConst", cm6["per_gpu_const"], OI_ORANGE),
-        ("Eq. 4\nScaled", cm6["eq4_wave_scaled"], OI_BLUE),
+        ("Wave-\nScaled", cm6["eq4_wave_scaled"], OI_BLUE),
         ("Band\n(0-Probe)", cm6["zero_probe_band_vs_2arm"], OI_PURPLE),
         ("Band\n(1-Shot)", cm6["band_1shot_amort100_vs_2arm"], OI_GREEN),
     ]

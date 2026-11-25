@@ -291,7 +291,7 @@ We combine three additive cost terms---backing-memory traffic $\alpha_{\mathrm{m
 &= (1 - \theta_{\mathrm{bank}})\Phi(\varepsilon,\rho_{\mathrm{eff}}) + \theta_{\mathrm{bank}}\kappa + (1 - \theta_{\mathrm{bank}})\eta_{\mathrm{copy}} \ge 1,
 \end{aligned}
 \end{equation}
-where $\theta_{\mathrm{bank}} \equiv \alpha_{\mathrm{sram}}/(1 + \alpha_{\mathrm{sram}})$ is the conflict-sensitive cycle fraction, expressing \eqfullref{eq:j_star} as an Amdahl-style weighted slowdown. Because \eqfullref{eq:j_star} omits XOR address-arithmetic cost, all conflict-free layouts tie at $\mathcal{J}^*{=}1.00$; we therefore treat $\mathcal{J}^*$ strictly as an analytical diagnostic surface (\figsubref{fig:unified_contour}{(b)}, calibrated against GPU staging probes in \sref{sec:gpu}), while \texttt{hb\_\allowbreak compiler.py} drives synthesis via exact algebraic rank and stage-separation conditions (\sref{sec:gf2}--\ref{sec:zero_waste}).
+where $\theta_{\mathrm{bank}} \equiv \alpha_{\mathrm{sram}}/(1 + \alpha_{\mathrm{sram}})$ is the conflict-sensitive cycle fraction, expressing \eqfullref{eq:j_star} as an Amdahl-style weighted slowdown. Because \eqfullref{eq:j_star} omits address-generation cost, all conflict-free layouts tie at $\mathcal{J}^*{=}1.00$; $\mathcal{J}^*$ therefore serves strictly as a diagnostic surface (\figsubref{fig:unified_contour}{(b)}) rather than a synthesis objective (\sref{sec:gf2}--\ref{sec:zero_waste}).
 
 \begin{figure}[t]
   \centering
@@ -304,32 +304,24 @@ where $\theta_{\mathrm{bank}} \equiv \alpha_{\mathrm{sram}}/(1 + \alpha_{\mathrm
 \subsection{Stateful DRAM Row Buffers}
 \label{sec:dram_model}
 
-Each DRAM bank holds a single open row buffer of $R_{\mathrm{row}}$ bytes ($1024\text{ B}$ on 64-bit JEDEC HBM2 pseudo-channels and FIMDRAM; $2048\text{ B}$ on legacy 128-bit HBM2) whose state persists across commands. Contention therefore depends on temporal command order and controller scheduling---out-of-order FR-FCFS vs.\ in-order FIFO---rather than intra-cycle $\kappa$. When coupled streams such as weights and group scales occupy separate row-aligned regions, alternating reads either reopen rows (miss rate $m_{\mathrm{row}}$) or waste row-alignment slack $\omega_{\mathrm{row}}$. Under a linear DRAM row target with container width $R_{\mathrm{row}}$, our capsule pass (\sref{sec:hbm}) packs paired streams into shared $R_{\mathrm{row}}$-byte records, evaluated in DRAMsim3 across hypothetical $16\text{ B}$, standard $32\text{ B}$ pseudo-channel, and legacy $64\text{ B}$ HBM2 timings.
+Each DRAM bank holds a single open row buffer of $R_{\mathrm{row}}$ bytes (e.g., $1\text{ KB}$--$2\text{ KB}$ on HBM2) whose state persists across commands. Unlike stateless SRAM banks (\sref{sec:sram_model}), contention therefore depends on temporal command order and controller scheduling---out-of-order FR-FCFS vs.\ in-order FIFO---rather than intra-cycle $\kappa$. When coupled streams such as quantized weights and per-group scales occupy separate row-aligned regions, alternating reads either repeatedly reopen rows or waste row-alignment capacity. Packing paired streams into shared $R_{\mathrm{row}}$-byte records (capsules) eliminates cross-stream row reopening at the cost of only per-record alignment slack (\sref{sec:hbm}).
 
 \subsection{Ragged MoE Cutoff and Uncertainty-Band Guards}
 \label{sec:calib}
 
-For ragged MoE dispatch over $M_e$ routed tokens, \texttt{hb\_\allowbreak compiler.py} selects per expert between direct execution on an unpacked $16{\times}64$ tile ($T_{\mathrm{unp}}(M_e)$) and token gathering into a conflict-free swizzled $64{\times}64$ tile ($T_{\mathrm{hb}}(M_e)$). Approximating the latency gap linearly as $\Delta T(M_e) \equiv T_{\mathrm{hb}}(M_e) - T_{\mathrm{unp}}(M_e) \approx c_0 - s\,M_e$ predicts that packing wins ($\Delta T(M_e) < 0$) when
+For ragged MoE dispatch over $M_e$ routed tokens, the selector compares direct execution on an unpacked $16{\times}64$ tile ($T_{\mathrm{unp}}(M_e)$) against token gathering into a conflict-free swizzled $64{\times}64$ tile ($T_{\mathrm{hb}}(M_e)$). Approximating the latency gap linearly as $\Delta T(M_e) \equiv T_{\mathrm{hb}}(M_e) - T_{\mathrm{unp}}(M_e) \approx c_0 - s\,M_e$ predicts that packing wins ($\Delta T(M_e) < 0$) when
 \begin{equation}
 \label{eq:m_crit}
 M_e \ge \hat{M}_{\mathrm{crit}} \equiv \left\lfloor \frac{c_0}{s} \right\rfloor + 1 \qquad (\hat{M}_{\mathrm{crit}} = +\infty \text{ if } s \le 0).
 \end{equation}
-We fit $(c_0, s)$ by ordinary least squares (OLS) at three anchors ($M_e \in \{16, 64, 256\}$) on a single calibration shape ($E{=}8, K{=}1024, N{=}512$). This yields a per-GPU empirical cutoff $\hat{M}_{\mathrm{crit}}^{\mathrm{train}}$ (\hbMoETrainMT{} T4, \hbMoETrainMA{} A100, \hbMoETrainMH{} H100 in FP32; clamped to $8$ on A100/H100 FP16 Tensor Cores). Although mean FP32 regret across $180$ unseen shapes is \hbMoEConstReg\%{} (\hbMoEConstFrac{} = \hbMoEConstAcc\%{}), binary switching suffers heavy crossover spikes (\hbMoEConstPNineFive\%{} p95, \hbMoEConstPNineNine\%{} p99, \hbMoEConstMaxReg\%{} max).
+We estimate $(c_0, s)$ by ordinary least squares (OLS) at three token-count anchors ($M_e \in \{16, 64, 256\}$) on a single calibration shape ($E{=}8, K{=}1024, N{=}512$), yielding a per-GPU empirical cutoff $\hat{M}_{\mathrm{crit}}^{\mathrm{train}}$.
 
-\paragraph{Compiler-Emitted Safeguards.}
-To curb crossover tail spikes and eliminate FP16 clamping artifacts, \texttt{hb\_\allowbreak compiler.py} emits two precision-specific guards:
+\paragraph{Precision-Specific Guards.}
+Sharp binary switching at $\hat{M}_{\mathrm{crit}}^{\mathrm{train}}$ is sensitive to crossover shifts across unseen shapes, while FP16 Tensor Cores incur lower unpacked-tile overhead than FP32 SIMT. We therefore pair \eqfullref{eq:m_crit} with two precision-specific guards:
 \begin{itemize}
-  \item \textbf{FP16 Tensor Cores (\textup{\texttt{STATIC\_UNPACKED\_64x64\_TILE}}):} Because pack-free $64{\times}64$ execution matches or beats explicit packing down to $M_e{=}8$ (\sref{sec:npu}), the compiler bypasses \eqfullref{eq:m_crit} on FP16 instead of relying on an $M{=}8$ clamp.
-  \item \textbf{FP32 Guarded Band (\textup{\texttt{GUARDED\_\allowbreak BAND\_\allowbreak M\_\allowbreak CRIT}}):} Inside the band $M_e \in [\lceil \hat{M}_{\mathrm{crit}}^{\mathrm{train}}/2 \rceil,$ $2\hat{M}_{\mathrm{crit}}^{\mathrm{train}}]$, the selector dispatches a pack-free fused-swizzle $64{\times}64$ kernel with loop-hoisted token gathers (with optional one-shot timing cache). Below $\lceil \hat{M}_{\mathrm{crit}}/2 \rceil$ it runs $16{\times}64$, and above $2\hat{M}_{\mathrm{crit}}$ it runs packed $64{\times}64$ (\sref{sec:npu}, \tabref{tab:calib_profiles}).
+  \item \textbf{FP16 Tensor Cores (\textnormal{\texttt{STATIC\_UNPACKED\_64x64\_TILE}}):} Bypasses \eqfullref{eq:m_crit} in favor of pack-free $64{\times}64$ tiles rather than clamping the cutoff at small $M_e$.
+  \item \textbf{FP32 Guarded Band (\textnormal{\texttt{GUARDED\_\allowbreak BAND\_\allowbreak M\_\allowbreak CRIT}}):} Inside the uncertainty band $M_e \in [\lceil \hat{M}_{\mathrm{crit}}^{\mathrm{train}}/2 \rceil,$ $2\hat{M}_{\mathrm{crit}}^{\mathrm{train}}]$, dispatches a pack-free fused-swizzle $64{\times}64$ kernel with loop-hoisted token gathers (with an optional one-shot timing cache); runs $16{\times}64$ below $\lceil \hat{M}_{\mathrm{crit}}^{\mathrm{train}}/2 \rceil$ and packed $64{\times}64$ above $2\hat{M}_{\mathrm{crit}}^{\mathrm{train}}$.
 \end{itemize}
-
-\paragraph{Wave-Underfill Scaling (Negative Ablation).}
-Adjusting $\hat{M}_{\mathrm{crit}}^{\mathrm{train}}$ by SM-wave underfill $u(E,N) = \max\bigl(1,\, N_{\mathrm{SM}} / (E\lceil N/64 \rceil)\bigr)$,
-\begin{equation}
-\label{eq:sm_wave_transfer}
-\hat{M}_{\mathrm{crit}}(E', N') = \max\!\left(8,\; \mathrm{round}\!\left(\hat{M}_{\mathrm{crit}}^{\mathrm{train}} \cdot \frac{u(E', N')}{u(E_{\mathrm{train}}, N_{\mathrm{train}})}\right)\right),
-\end{equation}
-collapses on full-wave LLMs ($u(E',N'){\in}[1.00, 1.03]$) to division by $u_{\mathrm{train}}$. Because A100 exhibits a secondary wave inflection at $M_e{\in}\{64,128\}$, this scaling raises FP32 mean regret to \hbMoEEqFourReg\%, p99 to \hbMoEEqFourPNineNine\%, and max regret to \hbMoEEqFourMaxReg\%{} (while over-predicting underfilled \expref{4} shapes). We therefore retain $\hat{M}_{\mathrm{crit}}^{\mathrm{train}}$ plus the uncertainty band as primary.
 
 % =============================================================================
 \section{Layout Synthesis and Compiler}
@@ -724,6 +716,14 @@ Define 2-tile regret $r = (T_{\mathrm{chosen}} - T_{\mathrm{oracle}}^{(2)}) / T_
   \item \textbf{One-shot band caching ($100\times$ amortized):} Resolves T4's overshoot (\hbRevThreeMoeOneShotMaxT\%{} T4 max) and cuts regret to \textbf{\hbRevThreeOneShotTwoMeanReg\%{}} mean, \textbf{\hbRevThreeOneShotTwoPNineFive\%{}} p95, and \textbf{\hbRevThreeOneShotTwoPNineNine\%{}} p99 (\hbRevThreeOneShotTwoSignedDelta\%{} signed delta; steady-state \hbRevThreeOneShotSteadyTwoPNineFive\%{} p95). A \hbRevThreeOneShotTwoMaxReg\%{} max remains at A100 \texttt{DeepSeek} $M_e{=}64$ ($10.16\%$ A100 \texttt{Qwen} $M_e{=}64$) because $M_e{=}64$ sits below A100's unanchored band floor $\lceil\hbRevThreeMoeTrainMA/2\rceil{=}\hbRevThreeMoeBandLoA$.
   \item \textbf{Tile-anchored counterfactual ($\min(\lceil\hat{M}_{\mathrm{crit}}/2\rceil, 64)$ floor):} Anchoring the offline lower bound to $64$ covers A100 $M_e{=}64$ and cuts 1-shot regret across all \hbRevThreeMoeN{} points to \textbf{\hbRevThreeTileAncOneShotMeanReg\%{}} mean, \textbf{\hbRevThreeTileAncOneShotPNineFive\%{}} p95, \textbf{\hbRevThreeTileAncOneShotPNineNine\%{}} p99, and \textbf{\hbRevThreeTileAncOneShotMaxReg\%{}} max (\hbRevThreeTileAncSteadyMaxReg\%{} steady max).
 \end{itemize}
+
+\paragraph{Wave-Underfill Scaling (Negative Ablation).}
+Adjusting $\hat{M}_{\mathrm{crit}}^{\mathrm{train}}$ by SM-wave underfill $u(E,N) = \max\bigl(1,\, N_{\mathrm{SM}} / (E\lceil N/64 \rceil)\bigr)$,
+\begin{equation}
+\label{eq:sm_wave_transfer}
+\hat{M}_{\mathrm{crit}}(E', N') = \max\!\left(8,\; \mathrm{round}\!\left(\hat{M}_{\mathrm{crit}}^{\mathrm{train}} \cdot \frac{u(E', N')}{u(E_{\mathrm{train}}, N_{\mathrm{train}})}\right)\right),
+\end{equation}
+collapses on full-wave LLMs ($u(E',N'){\in}[1.00, 1.03]$) to division by $u_{\mathrm{train}}$. Because A100 exhibits a secondary wave inflection at $M_e{\in}\{64,128\}$, \eqfullref{eq:sm_wave_transfer} raises initial $180$-point FP32 mean regret to \hbMoEEqFourReg\%, p99 to \hbMoEEqFourPNineNine\%, and max regret to \hbMoEEqFourMaxReg\%{} (\tabref{tab:calib_profiles}, while over-predicting underfilled \expref{4} shapes). We therefore retain the unscaled per-GPU constant $\hat{M}_{\mathrm{crit}}^{\mathrm{train}}$ plus the uncertainty band as primary.
 
 \begin{table}[t]
 \centering
