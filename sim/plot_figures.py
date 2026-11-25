@@ -216,7 +216,7 @@ def make_fig1(data: dict) -> None:
 
     # --- Panel (a): 1998 CCM*(eps, rho) on log-log [1, 256] x [1, 256] ---
     ax0, ay0, aw, ah = 54, 44, 275, 196
-    c.text(ax0 + aw / 2, 256, "(a) Analytical 1998 CCM* Surface (N = 128..512)", size=10.0, bold=True, align="center")
+    c.text(ax0 + aw / 2, 256, "(a) Miss-Ratio Surface CCM*({eps}, {rho}) (N = 128..512)", size=10.0, bold=True, align="center")
 
     ticks = [1, 2, 4, 8, 16, 32, 64, 128, 256]
     for tv in ticks:
@@ -290,7 +290,7 @@ def make_fig1(data: dict) -> None:
 
     # --- Panel (b): Analytical Cost Surface J*(epsilon, kappa) ---
     bx0, by0, bw, bh = 415, 44, 275, 196
-    c.text(bx0 + bw / 2, 256, "(b) Analytical Cost Surface J*({eps}, {kappa})", size=10.0, bold=True, align="center")
+    c.text(bx0 + bw / 2, 256, "(b) Diagnostic Cost Surface J*({eps}, {kappa})", size=10.0, bold=True, align="center")
 
     eps_ticks = [1, 2, 4, 8, 16, 32]
     kap_ticks = [1, 2, 4, 8]
@@ -321,7 +321,7 @@ def make_fig1(data: dict) -> None:
     style_map = {
         "Unpadded PoT": ("fillsq", GRAY_DARK, (8, -11), "Unpadded PoT (J*=4.50; GPU: 3.54)"),
         "Aligned Pad (ld=132)": ("fillsq", OI_ORANGE, (8, -2), "Aligned Pad (J*=2.51, 3.0% waste)"),
-        "1998 Dummy HT": ("tri", OI_PURPLE, (52, 24), "1998 Dummy HT (J*=1.09, 25% waste)"),
+        "1998 Dummy HT": ("tri", OI_PURPLE, (52, 24), "Dummy-Padded HT (J*=1.09, 25% waste)"),
         "Goto/BLIS Panel": ("circ", OI_GREEN, (36, 3), "Goto/BLIS Panel (J*=1.03)"),
         "Gen. Hyperblocking": ("fillcirc", OI_VERMILION, (16, 12), "Gen. HT (J*=1.00, 0% waste)"),
     }
@@ -347,7 +347,7 @@ def make_fig1(data: dict) -> None:
 
     c.rect(bx0, by0, bw, bh, fill=None, stroke=BLACK, lw=0.9)
     c.text(bx0 + bw / 2, 14, "Tile Eccentricity ({eps})", size=9.0, align="center")
-    c.text(377, by0 + bh / 2, "Bank / Row Serialization ({kappa})", size=9.0, align="center", angle=90)
+    c.text(377, by0 + bh / 2, "Bank Serialization ({kappa})", size=9.0, align="center", angle=90)
 
     c.save_and_convert("fig1_unified_contour")
 
