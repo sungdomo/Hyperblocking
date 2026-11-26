@@ -1,8 +1,10 @@
-# Note: *.pdf, *.eps, *.png, and *.json are tracked deliverables
-# (original.pdf, hyperblocking_revisited.pdf, figures/*, sim/results_summary.json)
-# and are intentionally NOT ignored.
+# Note: figure artifacts, archival PDFs, and JSON outputs remain tracked
+# (hyperblocking.pdf, figures/*, sim/results_summary.json), while local
+# build deliverables (hyperblocking_revisited.pdf, arxiv_submission.tar.gz) are ignored.
 
 # LaTeX auxiliary and build files
+hyperblocking_revisited.pdf
+arxiv_submission.tar.gz
 *.aux
 *.log
 *.out

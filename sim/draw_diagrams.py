@@ -322,8 +322,10 @@ def make_arch_overview(data: dict) -> None:
     assert (n_tot, n_act, n_grd) == (60, 42, 18)
 
     r3_h = p6["gpus"]["h100"]
-    n_kernels = len(r3_h["sass_emitted_kernels"])
-    assert n_kernels == 16
+    n_kernels = sum(
+        1 for k in r3_h["sass_emitted_kernels"] if "moe" not in k.lower() and "varlen" not in k.lower()
+    )
+    assert n_kernels == 10
     compile_ms = p5["compiler_pass_timings_ms"]["total_all_tiers_ms"]
 
     c = DiagramCanvas(720, 268, "fig_arch_overview")
@@ -349,7 +351,7 @@ def make_arch_overview(data: dict) -> None:
         10,
         12,
         [
-            ("Unifies four partitioned-memory passes under formal compile-time & runtime guards (", BLACK, None),
+            ("Unifies three partitioned-memory passes under formal compile-time guards (", BLACK, None),
             ("Sec. 1", ACM_PURPLE, "sec:intro"),
             (", ", BLACK, None),
             ("Sec. 3.4", ACM_PURPLE, "sec:compiler"),
@@ -364,7 +366,7 @@ def make_arch_overview(data: dict) -> None:
 
     fe_cards = [
         ("CUTLASS / CuTe", "SMEM tags, TMA boxes, stages", OI_BLUE),
-        ("Triton @triton.jit AST", "tl.dot, indirect gathers, W4A16", OI_SKY),
+        ("Triton @triton.jit AST", "tl.dot, W4A16, SMEM bank specs", OI_SKY),
         ("MLIR affine / nvgpu", "Loop bounds, H matrix, stages", OI_PURPLE),
     ]
     fe_y = 52
@@ -387,7 +389,7 @@ def make_arch_overview(data: dict) -> None:
     tx_w = 186
     gd_x = col2_x + 214
     gd_w = 136
-    row_h = 44
+    row_h = 56
     pass_rows = [
         (
             [
@@ -430,32 +432,19 @@ def make_arch_overview(data: dict) -> None:
             GRAY_DARK,
             GRAY_DARK,
         ),
-        (
-            [
-                ("P4. Ragged MoE Dispatch (", BLACK, None),
-                ("Sec. 4.5", ACM_PURPLE, "sec:npu"),
-                (")", BLACK, None),
-            ],
-            "NON_AFFINE_INDEX → 3-anchor M_crit",
-            "Guard: FP16 STATIC_UNP_64×64",
-            "FP32 Band [⌈M/2⌉..2M] fused-swz",
-            OI_VERMILION,
-            OI_VERMILION,
-            OI_VERMILION,
-        ),
     ]
-    ry = 51
+    ry = 55
     for p_title, p_sub, g_l1, g_l2, p_col, g_col, g_txt in pass_rows:
         c.rect(tx_x, ry, tx_w, row_h, fill=WHITE, stroke=p_col, lw=1.0, r=3.5, left_bar=p_col)
-        c.rich_text(tx_x + 10, ry + 14, p_title, size=7.25, bold=True, color=BLACK, valign="middle")
-        c.text(tx_x + 10, ry + 30, p_sub, size=6.45, color=GRAY_DARK, valign="middle")
+        c.rich_text(tx_x + 10, ry + 19, p_title, size=7.25, bold=True, color=BLACK, valign="middle")
+        c.text(tx_x + 10, ry + 38, p_sub, size=6.45, color=GRAY_DARK, valign="middle")
 
         c.arrow(tx_x + tx_w + 1, ry + row_h / 2, gd_x - 2, ry + row_h / 2, color=p_col, lw=1.1, head_len=4.8, head_w=2.3)
 
         c.rect(gd_x, ry + 2, gd_w, row_h - 4, fill=tint(g_col, 0.11), stroke=g_col, lw=0.85, dash=(2.5, 1.5), r=3.5)
-        c.text(gd_x + gd_w / 2, ry + 14.5, g_l1, size=6.6, bold=True, color=g_txt, align="center", valign="middle")
-        c.text(gd_x + gd_w / 2, ry + 29, g_l2, size=6.2, color=BLACK, align="center", valign="middle")
-        ry += 51
+        c.text(gd_x + gd_w / 2, ry + 20, g_l1, size=6.6, bold=True, color=g_txt, align="center", valign="middle")
+        c.text(gd_x + gd_w / 2, ry + 37, g_l2, size=6.2, color=BLACK, align="center", valign="middle")
+        ry += 66
 
     for ay in (86, 146, 206):
         c.arrow(col2_x + col2_w, ay, col3_x - 2, ay, color=OI_GREEN, lw=1.15)
@@ -515,14 +504,6 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
         - pch1k["fifo"]["Natural 1KB Row-BDL"]["useful_pct_of_16gbps_peak"]
     )
     assert round(miss_red, 1) == 38.4
-    tce = data["pillar0_calibration_sensitivity"]["tc_exp6c_moe_summary"]
-    wins_a = tce["a100"]["wins_64x64_vs_unpacked_64x64"]
-    wins_h = tce["h100"]["wins_64x64_vs_unpacked_64x64"]
-    assert (wins_a, wins_h) == (0, 8)
-    comb_moe = data["pillar6_rev3_unified"]["combined_moe_fp32_tail_safeguard"]
-    p95_c = comb_moe["per_gpu_const"]["p95_regret_pct"]
-    p95_z = comb_moe["zero_probe_band_vs_2arm"]["p95_regret_pct"]
-    p95_s = comb_moe["band_1shot_amort100_vs_2arm"]["p95_regret_pct"]
 
     c = DiagramCanvas(720, 448, "fig_layout_mechanisms")
 
@@ -530,9 +511,8 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
     pxs = [10, 364]
     pys = [8, 228]
 
-    for px in pxs:
-        for py in pys:
-            c.rect(px, py, pw, ph, fill=PANEL_BG, stroke=SLATE_LIGHT, lw=0.9, r=4.5)
+    for px, py in [(pxs[0], pys[0]), (pxs[1], pys[0]), (187, pys[1])]:
+        c.rect(px, py, pw, ph, fill=PANEL_BG, stroke=SLATE_LIGHT, lw=0.9, r=4.5)
 
     # -------------------------------------------------------------------------
     # Panel (a): Column-HNF q-Box Compaction (Exp 7a: H = [4, 6])
@@ -706,7 +686,7 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
     # -------------------------------------------------------------------------
     # Panel (c): Coupled 1 KB DRAM Row Capsule vs. Separate Arrays
     # -------------------------------------------------------------------------
-    cx0, cy0 = pxs[0], pys[1]
+    cx0, cy0 = 187, pys[1]
     c.rect(cx0, cy0, pw, 20, fill=tint(OI_SKY, 0.18), stroke=OI_BLUE, lw=0.8, r=4.0)
     c.text(cx0 + pw / 2, cy0 + 10, "(c) Coupled 1 KB DRAM Row Capsule vs. Separate Arrays", size=8.0, bold=True, color=OI_BLUE, align="center", valign="middle")
 
@@ -749,72 +729,6 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
     c.rect(cx0 + 14, cy0 + 168, pw - 28, 34, fill=tint(OI_GREEN, 0.11), stroke=OI_GREEN, lw=0.85, r=3.0)
     c.text(cx0 + pw / 2, cy0 + 179, f"JEDEC 32B PC FIFO: -{miss_red:.1f}% misses (+{gain_u:.2f} pp useful BW) | FR-FCFS converges", size=6.0, bold=True, color=OI_GREEN, align="center", valign="middle")
     c.text(cx0 + pw / 2, cy0 + 193, "GPU W4A16: -12.23% L1 load sectors (cacheline co-loc.) | KV 8+8 half: 90.5% under rochr", size=5.8, color=BLACK, align="center", valign="middle")
-
-    # -------------------------------------------------------------------------
-    # Panel (d): Precision-Aware Guarded-Band MoE Dispatch
-    # -------------------------------------------------------------------------
-    dx0, dy0 = pxs[1], pys[1]
-    c.rect(dx0, dy0, pw, 20, fill=tint(OI_VERMILION, 0.14), stroke=OI_VERMILION, lw=0.8, r=4.0)
-    c.rich_text(
-        dx0 + pw / 2,
-        dy0 + 10,
-        [
-            ("(d) Precision-Aware Guarded-Band MoE Dispatch (", OI_VERMILION, None),
-            ("Sec. 2.4", ACM_PURPLE, "sec:calib"),
-            (", ", OI_VERMILION, None),
-            ("Sec. 4.5", ACM_PURPLE, "sec:npu"),
-            (")", OI_VERMILION, None),
-        ],
-        size=8.0,
-        bold=True,
-        color=OI_VERMILION,
-        align="center",
-        valign="middle",
-    )
-
-    c.text(dx0 + 12, dy0 + 30, "FP32 Path (NON_AFFINE_INDEX → 3-anchor M_crit = 50 / 151 / 120 on T4 / A100 / H100):", size=6.35, bold=True, color=BLACK, valign="middle")
-
-    rx0, ry0, rw0, rh0 = dx0 + 12, dy0 + 46, pw - 24, 54
-    w1 = rw0 * 0.255
-    w2 = rw0 * 0.490
-    w3 = rw0 - w1 - w2
-
-    c.rect(rx0, ry0, w1, rh0, fill=tint(OI_ORANGE, 0.16), stroke=OI_ORANGE, lw=0.9, r=3.0)
-    c.text(rx0 + w1 / 2, ry0 + 12.5, "Always-Unpacked", size=6.5, bold=True, color=OI_VERMILION, align="center", valign="middle")
-    c.text(rx0 + w1 / 2, ry0 + 24.5, "16 × 64 Tile", size=6.5, bold=True, color=BLACK, align="center", valign="middle")
-    c.text(rx0 + w1 / 2, ry0 + 37, "Avoids underfill", size=5.7, color=GRAY_DARK, align="center", valign="middle")
-    c.text(rx0 + w1 / 2, ry0 + 46, "& 6 us pack cost", size=5.7, color=GRAY_DARK, align="center", valign="middle")
-
-    bx_mid = rx0 + w1
-    c.rect(bx_mid, ry0 - 3, w2, rh0 + 6, fill=tint(OI_GREEN, 0.16), stroke=OI_GREEN, lw=1.25, r=3.5)
-    c.text(bx_mid + w2 / 2, ry0 + 10.5, "GUARDED_BAND_M_CRIT", size=6.3, mono=True, bold=True, color=OI_GREEN, align="center", valign="middle")
-    c.text(bx_mid + w2 / 2, ry0 + 23.5, "Pack-Free Fused-Swizzle 64×64", size=6.35, bold=True, color=BLACK, align="center", valign="middle")
-    c.text(bx_mid + w2 / 2, ry0 + 36, "Loop-hoisted token gather", size=5.8, color=GRAY_DARK, align="center", valign="middle")
-    c.text(bx_mid + w2 / 2, ry0 + 47.5, f"p95: {p95_c:.2f}% → {p95_z:.2f}% (0-prb) / {p95_s:.2f}% (1-sh)", size=5.6, bold=True, color=OI_GREEN, align="center", valign="middle")
-
-    bx_hi = bx_mid + w2
-    c.rect(bx_hi, ry0, w3, rh0, fill=tint(OI_BLUE, 0.16), stroke=OI_BLUE, lw=0.9, r=3.0)
-    c.text(bx_hi + w3 / 2, ry0 + 12.5, "Always-HB", size=6.5, bold=True, color=OI_BLUE, align="center", valign="middle")
-    c.text(bx_hi + w3 / 2, ry0 + 24.5, "Packed Swz. 64×64", size=6.3, bold=True, color=BLACK, align="center", valign="middle")
-    c.text(bx_hi + w3 / 2, ry0 + 37, "0/0 ncu conflicts", size=5.7, color=GRAY_DARK, align="center", valign="middle")
-    c.text(bx_hi + w3 / 2, ry0 + 46, "Wins large M_e", size=5.7, color=GRAY_DARK, align="center", valign="middle")
-
-    axis_y = ry0 + rh0 + 13
-    c.arrow(rx0, axis_y, rx0 + rw0, axis_y, color=BLACK, lw=0.95, head_len=5.0, head_w=2.2)
-    t1_x = rx0 + w1
-    t2_x = bx_mid + w2
-    for tx, tlbl in [(t1_x, "⌈M_crit / 2⌉"), (bx_mid + w2 * 0.42, "M_crit"), (t2_x, "2 × M_crit")]:
-        dash = (2.0, 1.5) if tlbl == "M_crit" else ()
-        c.line(tx, ry0 + rh0 + 3, tx, axis_y + 3, stroke=GRAY_DARK, lw=0.8, dash=dash)
-        c.text(tx, axis_y + 11, tlbl, size=6.1, bold=(tlbl != "M_crit"), color=BLACK, align="center", valign="middle")
-    c.text(rx0, axis_y + 11, "M_e = 1", size=5.9, color=GRAY_DARK, valign="middle")
-    c.text(rx0 + rw0, axis_y + 11, "Tokens M_e →", size=5.9, color=GRAY_DARK, align="right", valign="middle")
-
-    c.line(dx0 + 10, dy0 + 139, dx0 + pw - 10, dy0 + 139, stroke=SLATE_LIGHT, lw=0.7, dash=(2.0, 2.0))
-    c.text(dx0 + 12, dy0 + 150, "FP16 Tensor Core Path (bypasses M_e threshold & M=8 clamp artifacts):", size=6.5, bold=True, color=BLACK, valign="middle")
-    c.rect(dx0 + 12, dy0 + 160, pw - 24, 41, fill=tint(OI_PURPLE, 0.14), stroke=OI_PURPLE, lw=1.0, r=3.5)
-    c.text(dx0 + pw / 2, dy0 + 174, "STATIC_UNPACKED_64x64_TILE  (all M_e ≥ 8)", size=7.0, mono=True, bold=True, color=PURPLE_DARK, align="center", valign="middle")
-    c.text(dx0 + pw / 2, dy0 + 190, f"64×64 tile sizing drives speedup; packed HB wins only {wins_a}/24 A100 & {wins_h}/24 H100 (0.92×/0.96×)", size=5.8, color=BLACK, align="center", valign="middle")
 
     c.save_all()
 

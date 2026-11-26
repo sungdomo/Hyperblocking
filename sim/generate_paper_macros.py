@@ -681,6 +681,7 @@ def main() -> None:
             for mname in [
                 f"hbRevThreeSku{gtag}", f"hbRevThreeSmClk{gtag}", f"hbRevThreeMemClk{gtag}", f"hbRevThreePwr{gtag}",
                 f"hbRevThreeCodeKB{gtag}", f"hbRevThreeKernelCnt{gtag}",
+                f"hbRevThreeAffCodeKB{gtag}", f"hbRevThreeAffCodeB{gtag}", f"hbRevThreeAffKernelCnt{gtag}",
                 f"hbEmSimtTwoK{gtag}", f"hbTmSimtTwoK{gtag}", f"hbEmSimtTwoKRatio{gtag}",
                 f"hbEmSimtFourK{gtag}", f"hbEmSimtFourKRatio{gtag}",
                 f"hbEmConvSevenA{gtag}", f"hbTmConvSevenA{gtag}", f"hbEmConvSevenARatio{gtag}", f"hbRevThreeCudnnSevenA{gtag}",
@@ -702,6 +703,15 @@ def main() -> None:
         add(f"hbRevThreePwr{gtag}", f"{mid_t.get('power.draw', 0):.0f}")
         add(f"hbRevThreeCodeKB{gtag}", f"{gv['sass_emitted_total_code_bytes'] / 1024.0:.1f}")
         add(f"hbRevThreeKernelCnt{gtag}", len(gv["sass_emitted_kernels"]))
+        aff_ks = {
+            k: v
+            for k, v in gv["sass_emitted_kernels"].items()
+            if "moe" not in k.lower() and "varlen" not in k.lower()
+        }
+        aff_bytes = sum(v.get("sass_code_bytes", 0) for v in aff_ks.values())
+        add(f"hbRevThreeAffCodeKB{gtag}", f"{aff_bytes / 1024.0:.1f}")
+        add(f"hbRevThreeAffCodeB{gtag}", f"{aff_bytes:,}".replace(",", "{,}"))
+        add(f"hbRevThreeAffKernelCnt{gtag}", len(aff_ks))
 
         simt_by_n = {r["N"]: r for r in gv["simt_gemm"]}
         add(f"hbEmSimtTwoK{gtag}", f"{simt_by_n[2048]['emitted_gf2_tflops']:.2f}")

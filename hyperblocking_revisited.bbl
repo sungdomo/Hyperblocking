@@ -2,7 +2,7 @@
 %%% Do NOT edit. File created by BibTeX with style
 %%% ACM-Reference-Format-Journals [18-Jan-2012].
 
-\begin{thebibliography}{54}
+\begin{thebibliography}{49}
 
 %%% ====================================================================
 %%% NOTE TO THE USER: you can override these defaults by providing
@@ -171,29 +171,6 @@
 \href{https://doi.org/10.1145/207110.207162}{doi:\nolinkurl{10.1145/207110.207162}}
 
 
-\bibitem[Dai et~al\mbox{.}(2024)]%
-        {Dai2024DeepSeekMoE}
-\bibfield{author}{\bibinfo{person}{Damai Dai}, \bibinfo{person}{Chengqi Deng},
-  \bibinfo{person}{Chenggang Zhao}, \bibinfo{person}{R.~X. Xu},
-  \bibinfo{person}{Huazuo Gao}, \bibinfo{person}{Deli Chen},
-  \bibinfo{person}{Jiashi Li}, \bibinfo{person}{Wangding Zeng},
-  \bibinfo{person}{Xingkai Yu}, \bibinfo{person}{Y. Wu},
-  \bibinfo{person}{Zhenda Xie}, \bibinfo{person}{Y.~K. Li},
-  \bibinfo{person}{Panpan Huang}, \bibinfo{person}{Fuli Luo},
-  \bibinfo{person}{Chong Ruan}, {and} \bibinfo{person}{Zhifang Sui}.}
-  \bibinfo{year}{2024}\natexlab{}.
-\newblock \showarticletitle{{DeepSeekMoE}: Towards Ultimate Expert
-  Specialization in Mixture-of-Experts Language Models}. In
-  \bibinfo{booktitle}{\emph{Proceedings of the 62nd Annual Meeting of the
-  Association for Computational Linguistics (ACL)}}.
-  \bibinfo{publisher}{Association for Computational Linguistics},
-  \bibinfo{address}{Bangkok, Thailand}, \bibinfo{pages}{1280--1297}.
-\newblock
-\href{https://doi.org/10.18653/v1/2024.acl-long.70}{doi:\nolinkurl{10.18653/v1/2024.acl-long.70}}
-\newblock
-\shownote{arXiv:2401.06066}.
-
-
 \bibitem[Dao(2024)]%
         {Dao2024FlashAttention2}
 \bibfield{author}{\bibinfo{person}{Tri Dao}.} \bibinfo{year}{2024}\natexlab{}.
@@ -261,22 +238,6 @@
 \href{https://doi.org/10.1145/3710848.3710871}{doi:\nolinkurl{10.1145/3710848.3710871}}
 
 
-\bibitem[Gale et~al\mbox{.}(2023)]%
-        {Gale2023MegaBlocks}
-\bibfield{author}{\bibinfo{person}{Trevor Gale}, \bibinfo{person}{Deepak
-  Narayanan}, \bibinfo{person}{Cliff Young}, {and} \bibinfo{person}{Matei
-  Zaharia}.} \bibinfo{year}{2023}\natexlab{}.
-\newblock \showarticletitle{{MegaBlocks}: Efficient Sparse Training with
-  Mixture-of-Experts}. In \bibinfo{booktitle}{\emph{Proceedings of Machine
-  Learning and Systems (MLSys)}}, Vol.~\bibinfo{volume}{5}.
-  \bibinfo{publisher}{MLSys}, \bibinfo{address}{Miami, FL, USA},
-  \bibinfo{pages}{288--304}.
-\newblock
-\href{https://doi.org/10.48550/arXiv.2211.15841}{doi:\nolinkurl{10.48550/arXiv.2211.15841}}
-\newblock
-\shownote{arXiv:2211.15841}.
-
-
 \bibitem[Gerganov(2023)]%
         {Gerganov2023LlamaCpp}
 \bibfield{author}{\bibinfo{person}{Georgi Gerganov}.}
@@ -307,39 +268,6 @@
   \bibinfo{number}{12} (\bibinfo{year}{1989}), \bibinfo{pages}{1612--1630}.
 \newblock
 \href{https://doi.org/10.1109/12.40842}{doi:\nolinkurl{10.1109/12.40842}}
-
-
-\bibitem[Hwang et~al\mbox{.}(2023)]%
-        {Hwang2023Tutel}
-\bibfield{author}{\bibinfo{person}{Changho Hwang}, \bibinfo{person}{Wei Cui},
-  \bibinfo{person}{Yifan Xiong}, \bibinfo{person}{Ziyue Yang},
-  \bibinfo{person}{Ze Liu}, \bibinfo{person}{Han Hu}, \bibinfo{person}{Zilong
-  Wang}, \bibinfo{person}{Rafael Salas}, \bibinfo{person}{Jithin Jose},
-  \bibinfo{person}{Prabhat Ram}, \bibinfo{person}{Joe Chau},
-  \bibinfo{person}{Peng Cheng}, \bibinfo{person}{Fan Yang},
-  \bibinfo{person}{Mao Yang}, {and} \bibinfo{person}{Yongqiang Xiong}.}
-  \bibinfo{year}{2023}\natexlab{}.
-\newblock \showarticletitle{Tutel: Adaptive Mixture-of-Experts at Scale}. In
-  \bibinfo{booktitle}{\emph{Proceedings of Machine Learning and Systems
-  (MLSys)}}, Vol.~\bibinfo{volume}{5}. \bibinfo{publisher}{MLSys},
-  \bibinfo{address}{Miami, FL, USA}, \bibinfo{pages}{269--287}.
-\newblock
-\href{https://doi.org/10.48550/arXiv.2206.03382}{doi:\nolinkurl{10.48550/arXiv.2206.03382}}
-
-
-\bibitem[Jiang et~al\mbox{.}(2024)]%
-        {Jiang2024Mixtral}
-\bibfield{author}{\bibinfo{person}{Albert~Q. Jiang}, \bibinfo{person}{Alexandre
-  Sablayrolles}, \bibinfo{person}{Antoine Roux}, \bibinfo{person}{Arthur
-  Mensch}, \bibinfo{person}{Blanche Savary}, \bibinfo{person}{Chris Bamford},
-  \bibinfo{person}{Devendra~Singh Chaplot}, \bibinfo{person}{Diego de~las
-  Casas}, \bibinfo{person}{Emma~Bou Hanna}, \bibinfo{person}{Florian Bressand},
-  {et~al\mbox{.}}} \bibinfo{year}{2024}\natexlab{}.
-\newblock \bibinfo{title}{Mixtral of Experts}.
-\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2401.04088}.
-\newblock
-\showeprint[arxiv]{2401.04088}
-\href{https://doi.org/10.48550/arXiv.2401.04088}{doi:\nolinkurl{10.48550/arXiv.2401.04088}}
 
 
 \bibitem[Kannan and Bachem(1979)]%
@@ -647,20 +575,6 @@
 \href{https://doi.org/10.48550/arXiv.2407.08608}{doi:\nolinkurl{10.48550/arXiv.2407.08608}}
 \newblock
 \shownote{arXiv:2407.08608}.
-
-
-\bibitem[Temam et~al\mbox{.}(1993)]%
-        {TemamGranstonJalby1993}
-\bibfield{author}{\bibinfo{person}{Olivier Temam}, \bibinfo{person}{Elana~D.
-  Granston}, {and} \bibinfo{person}{William Jalby}.}
-  \bibinfo{year}{1993}\natexlab{}.
-\newblock \showarticletitle{To Copy or Not to Copy: A Compile-Time Technique
-  for Assessing When Data Copying Should Be Used to Eliminate Cache Conflicts}.
-  In \bibinfo{booktitle}{\emph{Proceedings of Supercomputing}}.
-  \bibinfo{publisher}{Association for Computing Machinery},
-  \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{410--419}.
-\newblock
-\href{https://doi.org/10.1145/169627.169762}{doi:\nolinkurl{10.1145/169627.169762}}
 
 
 \bibitem[Thakkar et~al\mbox{.}(2023)]%

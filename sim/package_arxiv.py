@@ -21,7 +21,6 @@ FILES = [
     "figures/fig1_unified_contour.pdf",
     "figures/fig2_gpu_stages.pdf",
     "figures/fig3_hbm_pim_llm.pdf",
-    "figures/fig4_npu_moe_ragged.pdf",
 ]
 
 
