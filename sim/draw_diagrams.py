@@ -2,7 +2,7 @@
 """
 Publication-grade vector architectural & layout-mechanism diagrams for Hyperblocking Revisited.
 Generates lossless PDF, EPS, and 250-DPI PNG files in figures/:
-  1. figures/fig_arch_overview.{pdf,eps,png}      -- Macro pipeline of hb_compiler.py (frontends -> passes+guards -> artifacts)
+  1. figures/fig_arch_overview.{pdf,eps,png}      -- Macro pipeline of HBSynth (sim/hb_compiler.py) (frontends -> passes+guards -> artifacts)
   2. figures/fig_layout_mechanisms.{pdf,eps,png}  -- 4-panel visual walkthrough of Column-HNF, GF(2)+StageRot, 1KB DRAM Capsule, MoE Band
 
 All quantitative labels are verified against sim/results_summary.json and sim/dramsim3_results.json.
@@ -327,6 +327,8 @@ def make_arch_overview(data: dict) -> None:
     )
     assert n_kernels == 10
     compile_ms = p5["compiler_pass_timings_ms"]["total_all_tiers_ms"]
+    mr_grid_tot = data["pillar1_mixed_radix_npu"]["exhaustive_432_sweep"]["grid_dimensions"]["total"]
+    assert mr_grid_tot == 432
 
     c = DiagramCanvas(720, 268, "fig_arch_overview")
 
@@ -341,7 +343,7 @@ def make_arch_overview(data: dict) -> None:
 
     c.rect(col2_x, box_y0, col2_w, box_h, fill=PANEL_BG, stroke=OI_BLUE, lw=1.05, r=5.0)
     c.rect(col2_x, box_y0, col2_w, 20, fill=OI_BLUE, stroke=OI_BLUE, lw=0.8, r=4.0)
-    c.text(col2_x + col2_w / 2, box_y0 + 10, "2. Declarative Synthesizer (hb_compiler.py): Transforms + Guards", size=8.2, bold=True, color=WHITE, align="center", valign="middle")
+    c.text(col2_x + col2_w / 2, box_y0 + 10, "2. Declarative Synthesizer (HBSynth): Transforms + Guards", size=8.2, bold=True, color=WHITE, align="center", valign="middle")
 
     c.rect(col3_x, box_y0, col3_w, box_h, fill=PANEL_BG, stroke=SLATE_LIGHT, lw=0.9, r=5.0)
     c.rect(col3_x, box_y0, col3_w, 20, fill=tint(OI_GREEN, 0.14), stroke=OI_GREEN, lw=0.8, r=4.0)
@@ -354,7 +356,7 @@ def make_arch_overview(data: dict) -> None:
             ("Unifies three partitioned-memory passes under formal compile-time guards (", BLACK, None),
             ("Sec. 1", ACM_PURPLE, "sec:intro"),
             (", ", BLACK, None),
-            ("Sec. 3.4", ACM_PURPLE, "sec:compiler"),
+            ("Sec. 3.5", ACM_PURPLE, "sec:compiler"),
             (")", BLACK, None),
         ],
         size=8.0,
@@ -422,7 +424,7 @@ def make_arch_overview(data: dict) -> None:
         (
             [
                 ("P3. 1 KB DRAM Capsules (", BLACK, None),
-                ("Sec. 4.4", ACM_PURPLE, "sec:hbm"),
+                ("Sec. 3.4", ACM_PURPLE, "sec:capsule_synth"),
                 (")", BLACK, None),
             ],
             "56 grps W+Sc (98.4%) | Bank-Half KV",
@@ -462,7 +464,7 @@ def make_arch_overview(data: dict) -> None:
         (
             "DRAMsim3 & L_mod Plans",
             "16B / 32B PC / 64B HBM2",
-            "540-grid odd-bank NPU SBUF",
+            f"{mr_grid_tot}-grid odd-bank NPU SBUF",
             OI_BLUE,
             OI_BLUE,
             120,

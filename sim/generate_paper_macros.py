@@ -594,6 +594,14 @@ def main() -> None:
     add("hbCorpusNonSinglePct", f"{c60['needs_non_single_functor_pct']:.1f}")
     add("hbCorpusBeyondTritonCnt", c60["beyond_triton_f2_count"])
     add("hbCorpusBeyondTritonPct", f"{c60['beyond_triton_f2_pct']:.1f}")
+    c60_manifest = _load_json("corpus_60_manifest.json")
+    beyond_triton_act_cnt = sum(
+        1
+        for entry in c60_manifest["entries"]
+        if entry["needs_beyond_triton_f2"] and entry["outcome_class"] == "active_transform"
+    )
+    assert beyond_triton_act_cnt == c60["beyond_triton_f2_count"] - c60["fallback_or_runtime_gate_count"] == 22
+    add("hbCorpusBeyondTritonActCnt", beyond_triton_act_cnt)
     add("hbCorpusFallbackCnt", c60["fallback_or_runtime_gate_count"])
     ct60 = c60["compile_time_ms"]
     add("hbCorpusMedMs", f"{ct60['p50']:.2f}")
