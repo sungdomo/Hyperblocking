@@ -3,7 +3,7 @@
 Publication-grade vector architectural & layout-mechanism diagrams for Hyperblocking Revisited.
 Generates lossless PDF, EPS, and 250-DPI PNG files in figures/:
   1. figures/fig_arch_overview.{pdf,eps,png}      -- Macro pipeline of HBSynth (sim/hb_compiler.py) (frontends -> passes+guards -> artifacts)
-  2. figures/fig_layout_mechanisms.{pdf,eps,png}  -- 4-panel visual walkthrough of Column-HNF, GF(2)+StageRot, 1KB DRAM Capsule, MoE Band
+  2. figures/fig_layout_mechanisms.{pdf,eps,png}  -- 3-panel visual walkthrough of Column-Style HNF, GF(2)+StageRot, 1KB DRAM Capsule
 
 All quantitative labels are verified against sim/results_summary.json and sim/dramsim3_results.json.
 Uses BMP Unicode glyphs supported by DejaVu Sans across PDF and EPS surfaces.
@@ -395,7 +395,7 @@ def make_arch_overview(data: dict) -> None:
     pass_rows = [
         (
             [
-                ("P1. Column-HNF Compaction (", BLACK, None),
+                ("P1. Column-Style HNF Compaction (", BLACK, None),
                 ("Sec. 3.1", ACM_PURPLE, "sec:hnf"),
                 (")", BLACK, None),
             ],
@@ -517,7 +517,7 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
         c.rect(px, py, pw, ph, fill=PANEL_BG, stroke=SLATE_LIGHT, lw=0.9, r=4.5)
 
     # -------------------------------------------------------------------------
-    # Panel (a): Column-HNF q-Box Compaction (Exp 7a: H = [4, 6])
+    # Panel (a): Column-Style HNF q-Box Compaction (Exp 7a: H = [4, 6])
     # -------------------------------------------------------------------------
     ax, ay = pxs[0], pys[0]
     c.rect(ax, ay, pw, 20, fill=tint(OI_BLUE, 0.14), stroke=OI_BLUE, lw=0.8, r=4.0)
@@ -525,7 +525,7 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
         ax + pw / 2,
         ay + 10,
         [
-            ("(a) Column-HNF q-Box Compaction (", OI_BLUE, None),
+            ("(a) Column-Style HNF q-Box Compaction (", OI_BLUE, None),
             ("Exp 7a", ACM_PURPLE, "exp:7a"),
             (": H = [4, 6])", OI_BLUE, None),
         ],
