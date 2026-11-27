@@ -9,7 +9,6 @@ arxiv_submission.tar.gz
 *.log
 *.out
 *.bbl
-!hyperblocking_revisited.bbl
 *.blg
 *.toc
 *.lof
