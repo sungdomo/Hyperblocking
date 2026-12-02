@@ -21,6 +21,11 @@
 
 \makeatletter
 \let\@ACM@checkaffil\relax
+\ifanonymous\else
+  \def\@parfont{\bfseries}
+  \def\@acmplainheadfont{\bfseries}
+  \def\@acmplainnotefont{\bfseries}
+\fi
 \AtBeginDocument{%
   \g@addto@macro\ps@firstpagestyle{\fancyfoot[RO,LE]{\footnotesize \if@ACM@anonymous Manuscript submitted to \@journalNameShort\else Preprint, \@acmPubDate\fi.}}%
   \g@addto@macro\ps@standardpagestyle{\fancyfoot[RO,LE]{\footnotesize \if@ACM@anonymous Manuscript submitted to \@journalNameShort\else Preprint, \@acmPubDate\fi.}}%
@@ -508,7 +513,7 @@ In the isolated single-warp staging probe (\expref{1A}, no global memory traffic
 \paragraph{Automated Coverage Across 36 Specs and Standalone Emitted SIMT Throughput.}
 Across our \hbSuiteTot-spec automation suite ($12$ SIMT, $12$ TC/TMA, $12$ mixed-radix), HBSynth eliminates conflicts in \hbSuiteHB/\hbSuiteTot{} specs (\hbSuiteMeanMs\text{ ms}/spec). Unpadded passes \hbSuiteUnp/\hbSuiteTot{}, our 1- and 2-functor CuTe models pass \hbSuiteSingleCuTe/\hbSuiteTot{} and \hbSuiteCompCuTe/\hbSuiteTot{}, and our analytical Triton-style $\mathbb{F}_2$ basis model passes \hbSuiteTriton/\hbSuiteTot{} (\hbSuiteTritonSimt/12 SIMT, \hbSuiteTritonTma/12 TC/TMA failing three non-power-of-two $96\text{ B}$/$192\text{ B}$ boxes, and \hbSuiteTritonMr/12 mixed-radix; upstream Triton Linear Layouts and Hexcute binaries are unexecuted here, while \sref{sec:eval_setup} extends planning to \hbCorpusAcc/\hbCorpusTotal{} real specs). Executing emitted \texttt{hb\_\allowbreak gen\_\allowbreak fp32\_\allowbreak simt\_\allowbreak gemm\_\allowbreak 128x128\_\allowbreak kernel} clears all \texttt{ncu} SMEM load conflicts on T4, A100, and H100 (\tabref{tab:gpu_results}). It tracks hoisted templates within \hbEmSimtTwoKRatioA$\times$--\hbEmSimtTwoKRatioH$\times$ at $N{=}2048$ and \hbEmSimtFourKRatioT$\times$--\hbEmSimtFourKRatioH$\times$ at $N{=}4096$ (\hbEmSimtFourKT / \hbEmSimtFourKA / \hbEmSimtFourKH\text{ TF}) at $0.0$ numerical difference.
 
-\paragraph{Static \textup{\texttt{LOP3}} vs.\ End-to-End Throughput Across All 672 $\mathbb{F}_2$ Solutions.}\label{exp:2}
+\paragraph{Static \textup{\texttt{LOP3}} vs.\ Throughput Across All 672 $\mathbb{F}_2$ Maps.}\label{exp:2}
 Over split bits $\{5,9,10,11\}$, \thmref{thm:gf2_synth} admits $672$ conflict-free $3{\times}4$ matrices across $\mathrm{nnz}(F) \in [4..10]$, all verified at $0/0$ \texttt{ncu} store/load conflicts on T4, A100, and H100 (\tabref{tab:gpu_results}). Conversely, Odd-Pad (\texttt{ld=129}) scalarizes loads and drops H100 GEMM from \hbExpTwoUnpH{} to \hbExpTwoOddH\text{ TF} (T4 \hbExpTwoUnpT$\to$\hbExpTwoOddT\text{ TF}). Crucially, \figsubref{fig:gpu_stages}{(b)--(c)} shows that minimizing static \texttt{LOP3} count does not speed up end-to-end SIMT GEMM:
 \begin{itemize}
   \item \emph{Unhoisted baseline:} Min-nnz ($\mathrm{nnz}{=}4$) uses \hbLopMinF{} \texttt{LOP3} versus \hbLopMedF{} for Median ($\mathrm{nnz}{=}7$) and Dense ($\mathrm{nnz}{=}10$), yet trails by $7\%$--$9\%$ on H100 (\hbSecFourMinTwoK/\hbSecFourMinFourK\text{ TF} vs.\ \hbSecFourMedTwoK/\hbSecFourMedFourK\text{ TF}) due to instruction scheduling on the unhoisted XOR tree.
