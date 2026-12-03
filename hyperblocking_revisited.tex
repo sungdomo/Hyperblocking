@@ -21,11 +21,6 @@
 
 \makeatletter
 \let\@ACM@checkaffil\relax
-\ifanonymous\else
-  \def\@parfont{\bfseries}
-  \def\@acmplainheadfont{\bfseries}
-  \def\@acmplainnotefont{\bfseries}
-\fi
 \AtBeginDocument{%
   \g@addto@macro\ps@firstpagestyle{\fancyfoot[RO,LE]{\footnotesize \if@ACM@anonymous Manuscript submitted to \@journalNameShort\else Preprint, \@acmPubDate\fi.}}%
   \g@addto@macro\ps@standardpagestyle{\fancyfoot[RO,LE]{\footnotesize \if@ACM@anonymous Manuscript submitted to \@journalNameShort\else Preprint, \@acmPubDate\fi.}}%
