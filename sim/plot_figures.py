@@ -268,7 +268,7 @@ def make_fig1(data: dict) -> None:
 
     hx = map_log(1.05, 1, 256, ax0, ax0 + aw)
     hy_98 = map_log(4.0, 1, 256, ay0, ay0 + ah)
-    c.text_box(hx + 8, hy_98 - 2, "HT-98 (1.25)", size=7.8, bold=True, rgb=OI_VERMILION, pad_x=1.4, pad_y=0.9)
+    c.text_box(hx + 8, hy_98 - 2, "HB-98 (1.25)", size=7.8, bold=True, rgb=OI_VERMILION, pad_x=1.4, pad_y=0.9)
     c.marker("fillcirc", hx + 2, hy_98, OI_VERMILION)
     c.clip_end()
 
@@ -286,7 +286,7 @@ def make_fig1(data: dict) -> None:
     c.marker("sq", lx + 12, ly + 50, GRAY_DARK); c.text(lx + 22, ly + 47, "ESS (mean 5.47)", size=7.8)
     c.marker("circ", lx + 12, ly + 36, OI_BLUE); c.text(lx + 22, ly + 33, "LRW (mean 1.40)", size=7.8)
     c.marker("plus", lx + 12, ly + 22, OI_ORANGE); c.text(lx + 22, ly + 19, "TSS (mean 1.30)", size=7.8)
-    c.marker("fillcirc", lx + 12, ly + 9, OI_VERMILION); c.text(lx + 22, ly + 6, "HT-98 (fixed 1.25)", size=7.8)
+    c.marker("fillcirc", lx + 12, ly + 9, OI_VERMILION); c.text(lx + 22, ly + 6, "HB-98 (fixed 1.25)", size=7.8)
 
     # --- Panel (b): Analytical Cost Surface J*(epsilon, kappa) ---
     bx0, by0, bw, bh = 415, 44, 275, 196
@@ -319,11 +319,11 @@ def make_fig1(data: dict) -> None:
 
     ops = p0["unified_operating_points"]
     style_map = {
-        "Unpadded PoT": ("fillsq", GRAY_DARK, (8, -11), "Unpadded PoT (J*=4.50; GPU: 3.54)"),
+        "Unpadded PoT": ("fillsq", GRAY_DARK, (8, -11), "Unpadded PoT (J*=4.50; GPU: 3.42-3.59x)"),
         "Aligned Pad (ld=132)": ("fillsq", OI_ORANGE, (8, -2), "Aligned Pad (J*=2.51, 3.0% waste)"),
-        "1998 Dummy HT": ("tri", OI_PURPLE, (52, 24), "Dummy-Padded HT (J*=1.09, 25% waste)"),
+        "1998 Dummy HT": ("tri", OI_PURPLE, (52, 24), "Dummy-Padded HB (J*=1.09, 25% waste)"),
         "Goto/BLIS Panel": ("circ", OI_GREEN, (36, 3), "Goto/BLIS Panel (J*=1.03)"),
-        "Gen. Hyperblocking": ("fillcirc", OI_VERMILION, (16, 12), "Gen. HT (J*=1.00, 0% waste)"),
+        "Gen. Hyperblocking": ("fillcirc", OI_VERMILION, (16, 12), "Gen. HB (J*=1.00, 0% waste)"),
     }
     for op in ops:
         mk, col, (dx, dy), lbl = style_map[op["name"]]
@@ -473,8 +473,8 @@ def make_fig2(data: dict, h100_data: dict) -> None:
     c.text(381, by0 + bh / 2, "Static SASS LOP3 Ops", size=8.6, align="center", angle=90)
     lx_b, ly_b = bx0 + 5, by0 + bh - 26
     c.rect(lx_b, ly_b, 206, 22, fill=WHITE, stroke=SLATE_LIGHT, lw=0.6)
-    c.rect(lx_b + 5, ly_b + 12, 8, 6, fill=OI_BLUE, stroke=BAR_EDGE, lw=0.4); c.text(lx_b + 16, ly_b + 12, "Hoisted Param (gf2_param)", size=6.5)
-    c.rect(lx_b + 110, ly_b + 12, 8, 6, fill=OI_ORANGE, stroke=BAR_EDGE, lw=0.4); c.text(lx_b + 121, ly_b + 12, "Unhoisted sec4", size=6.5)
+    c.rect(lx_b + 5, ly_b + 12, 8, 6, fill=OI_BLUE, stroke=BAR_EDGE, lw=0.4); c.text(lx_b + 16, ly_b + 12, "Hoisted (param.)", size=6.5)
+    c.rect(lx_b + 98, ly_b + 12, 8, 6, fill=OI_ORANGE, stroke=BAR_EDGE, lw=0.4); c.text(lx_b + 109, ly_b + 12, "Unhoisted", size=6.5)
     c.text(lx_b + 5, ly_b + 2.5, "Triton LDS.128 / CuTe<3,2,7> fails LDS.32 (64 ncu ld conf.)", size=5.9, rgb=OI_VERMILION)
 
     # --- Panel (c): H100 E2E FP32 GEMM vs. nnz(F) across ALL 672 Solutions ---
@@ -542,7 +542,7 @@ def make_fig2(data: dict, h100_data: dict) -> None:
     c.polyline(pts_sec4_px, lw=1.5, rgb=OI_VERMILION, dash="2 1.5")
     for px, py in pts_sec4_px:
         c.marker("sq", px, py, OI_VERMILION)
-    c.text(pts_sec4_px[1][0] + 5, pts_sec4_px[1][1] - 6, "Min-nnz sec4 (20.3 TF)", size=6.0, bold=True, rgb=OI_VERMILION)
+    c.text(pts_sec4_px[1][0] + 5, pts_sec4_px[1][1] - 6, "Min-nnz unhoisted (20.3 TF)", size=6.0, bold=True, rgb=OI_VERMILION)
     c.clip_end()
 
     c.rect(cx0, cy0, cw_p, ch_p, fill=None, stroke=BLACK, lw=0.9)
@@ -551,9 +551,9 @@ def make_fig2(data: dict, h100_data: dict) -> None:
 
     lx_c, ly_c = cx0 + 5, cy0 + ch_p - 43
     c.rect(lx_c, ly_c, 180, 39, fill=WHITE, stroke=SLATE_LIGHT, lw=0.6)
-    c.marker("fillcirc", lx_c + 10, ly_c + 31, OI_BLUE); c.text(lx_c + 18, ly_c + 28, "All 672 Packed (34.3-34.5 TF, <0.5%)", size=6.1, bold=True, rgb=OI_BLUE)
+    c.marker("fillcirc", lx_c + 10, ly_c + 31, OI_BLUE); c.text(lx_c + 18, ly_c + 28, "All 672 Packed (34.3-34.5 TF, 0.52%)", size=6.1, bold=True, rgb=OI_BLUE)
     c.marker("tri", lx_c + 10, ly_c + 20, OI_GREEN); c.text(lx_c + 18, ly_c + 17, "Hoisted Templated N=4096 (30.0-33.3 TF)", size=6.1)
-    c.marker("sq", lx_c + 10, ly_c + 9, OI_VERMILION); c.text(lx_c + 18, ly_c + 6, "Unhoisted sec4 N=2048 (20.3-22.3 TF)", size=6.1, rgb=OI_VERMILION)
+    c.marker("sq", lx_c + 10, ly_c + 9, OI_VERMILION); c.text(lx_c + 18, ly_c + 6, "Unhoisted N=2048 (20.3-22.3 TF)", size=6.1, rgb=OI_VERMILION)
 
     # --- Panel (d): Measured Hopper FP16 GEMM (Single-Session Fixed-SKU rev3 when present) ---
     dx0, dy0, dw, dh = 418, 42, 278, 144
@@ -682,11 +682,11 @@ def make_fig3(dram_data: dict) -> None:
         ("1DBDL", gm1["Single-Array BDL"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Single-Array BDL"]["fifo"]["pct_of_16gbps_peak"], False),
         ("WavBDL", gm1["Wave-Striped BDL"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Wave-Striped BDL"]["fifo"]["pct_of_16gbps_peak"], False),
         ("Nat1KB", gm1["Natural 1KB Row-BDL"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Natural 1KB Row-BDL"]["fifo"]["pct_of_16gbps_peak"], False),
-        ("HT-G", gm1["Coupled Hyperblocking"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Coupled Hyperblocking"]["fifo"]["pct_of_16gbps_peak"], True),
+        ("HB-Cap", gm1["Coupled Hyperblocking"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Coupled Hyperblocking"]["fifo"]["pct_of_16gbps_peak"], True),
         ("Contig", kv1["Contiguous Strided KV"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Contiguous Strided KV"]["fifo"]["pct_of_16gbps_peak"], False),
         ("4KBClr", kv1["Bank-Colored 4KB PagedAttn"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Bank-Colored 4KB PagedAttn"]["fifo"]["pct_of_16gbps_peak"], False),
         ("1KBXOR", kv1["Bank-XOR 1KB Sub-Paged KV"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Bank-XOR 1KB Sub-Paged KV"]["fifo"]["pct_of_16gbps_peak"], False),
-        ("HT-KV", kv1["Bank-Partitioned KV Hyperblocking"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Bank-Partitioned KV Hyperblocking"]["fifo"]["pct_of_16gbps_peak"], True),
+        ("HB-KV", kv1["Bank-Partitioned KV Hyperblocking"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Bank-Partitioned KV Hyperblocking"]["fifo"]["pct_of_16gbps_peak"], True),
     ]
     sep_x = ax0 + aw * (5.0 / 9.0)
     c.line(sep_x, ay0, sep_x, ay0 + ah, lw=0.8, rgb=SLATE_LIGHT, dash="3 2")
@@ -727,11 +727,11 @@ def make_fig3(dram_data: dict) -> None:
         ("1DBDL", gm8["Single-Array BDL"]["frfcfs_8ch"]["pct_of_peak"], gm8["Single-Array BDL"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
         ("WavBDL", gm8["Wave-Striped BDL"]["frfcfs_8ch"]["pct_of_peak"], gm8["Wave-Striped BDL"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
         ("Nat1KB", gm8["Natural 1KB Row-BDL"]["frfcfs_8ch"]["pct_of_peak"], gm8["Natural 1KB Row-BDL"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
-        ("HT-G", gm8["Coupled Hyperblocking"]["frfcfs_8ch"]["pct_of_peak"], gm8["Coupled Hyperblocking"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], True),
+        ("HB-Cap", gm8["Coupled Hyperblocking"]["frfcfs_8ch"]["pct_of_peak"], gm8["Coupled Hyperblocking"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], True),
         ("Contig", kv8["Contiguous Strided KV"]["frfcfs_8ch"]["pct_of_peak"], kv8["Contiguous Strided KV"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
         ("4KBClr", kv8["Bank-Colored 4KB PagedAttn"]["frfcfs_8ch"]["pct_of_peak"], kv8["Bank-Colored 4KB PagedAttn"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
         ("1KBXOR", kv8["Bank-XOR 1KB Sub-Paged KV"]["frfcfs_8ch"]["pct_of_peak"], kv8["Bank-XOR 1KB Sub-Paged KV"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
-        ("HT-KV", kv8["Bank-Partitioned KV Hyperblocking"]["frfcfs_8ch"]["pct_of_peak"], kv8["Bank-Partitioned KV Hyperblocking"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], True),
+        ("HB-KV", kv8["Bank-Partitioned KV Hyperblocking"]["frfcfs_8ch"]["pct_of_peak"], kv8["Bank-Partitioned KV Hyperblocking"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], True),
     ]
     sep_x2 = bx0 + bw * (5.0 / 9.0)
     c.line(sep_x2, by0, sep_x2, by0 + bh, lw=0.8, rgb=SLATE_LIGHT, dash="3 2")
@@ -806,9 +806,9 @@ def make_fig3(dram_data: dict) -> None:
     lx_c, ly_c = cx0 + 6, cy0 + ch_p - 21
     c.rect(lx_c, ly_c, 284, 16, fill=WHITE, stroke=SLATE_LIGHT, lw=0.5)
     c.rect(lx_c + 4, ly_c + 5, 7, 6, fill=OI_SKY, stroke=BAR_EDGE, lw=0.4); c.text(lx_c + 13, ly_c + 5, "Nat-1KB FIFO", size=6.0)
-    c.rect(lx_c + 72, ly_c + 5, 7, 6, fill=OI_VERMILION, stroke=BAR_EDGE, lw=0.4); c.text(lx_c + 81, ly_c + 5, "HT-Cap FIFO", size=6.0, bold=True, rgb=OI_VERMILION)
+    c.rect(lx_c + 72, ly_c + 5, 7, 6, fill=OI_VERMILION, stroke=BAR_EDGE, lw=0.4); c.text(lx_c + 81, ly_c + 5, "HB-Cap FIFO", size=6.0, bold=True, rgb=OI_VERMILION)
     c.rect(lx_c + 142, ly_c + 5, 7, 6, fill=GRAY_MID, stroke=BAR_EDGE, lw=0.4); c.text(lx_c + 151, ly_c + 5, "Nat FR-FCFS", size=6.0)
-    c.rect(lx_c + 214, ly_c + 5, 7, 6, fill=OI_BLUE, stroke=BAR_EDGE, lw=0.4); c.text(lx_c + 223, ly_c + 5, "HT FR-FCFS", size=6.0)
+    c.rect(lx_c + 214, ly_c + 5, 7, 6, fill=OI_BLUE, stroke=BAR_EDGE, lw=0.4); c.text(lx_c + 223, ly_c + 5, "HB FR-FCFS", size=6.0)
 
     # --- Panel (d): FIFO Row-Buffer Miss Rate Across Burst Configs ---
     dx0, dy0, dw, dh = 418, 42, 278, 144
@@ -861,9 +861,9 @@ def make_fig3(dram_data: dict) -> None:
     lx_d, ly_d = dx0 + 4, dy0 + dh - 21
     c.rect(lx_d, ly_d, 270, 16, fill=WHITE, stroke=SLATE_LIGHT, lw=0.5)
     c.rect(lx_d + 4, ly_d + 5, 7, 6, fill=OI_SKY, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 13, ly_d + 5, "Nat-1KB", size=6.0)
-    c.rect(lx_d + 58, ly_d + 5, 7, 6, fill=OI_ORANGE, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 67, ly_d + 5, "Row-Alg", size=6.0)
-    c.rect(lx_d + 114, ly_d + 5, 7, 6, fill=OI_GREEN, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 123, ly_d + 5, "Wav-BDL", size=6.0)
-    c.rect(lx_d + 174, ly_d + 5, 7, 6, fill=OI_VERMILION, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 183, ly_d + 5, "Coupled HT (-38% to -44%)", size=6.0, bold=True, rgb=OI_VERMILION)
+    c.rect(lx_d + 54, ly_d + 5, 7, 6, fill=OI_ORANGE, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 63, ly_d + 5, "Row-Aln", size=6.0)
+    c.rect(lx_d + 108, ly_d + 5, 7, 6, fill=OI_GREEN, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 117, ly_d + 5, "Wav-BDL", size=6.0)
+    c.rect(lx_d + 164, ly_d + 5, 7, 6, fill=OI_VERMILION, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 173, ly_d + 5, "Coupled Cap. (-32% to -44%)", size=6.0, bold=True, rgb=OI_VERMILION)
 
     c.save_and_convert("fig3_hbm_pim_llm")
 

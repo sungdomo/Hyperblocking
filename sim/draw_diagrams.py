@@ -189,6 +189,7 @@ class DiagramCanvas:
         color: Tuple[float, float, float] = BLACK,
         align: str = "left",
         valign: str = "baseline",
+        max_width: Optional[float] = None,
     ) -> None:
         def _op(ctx: cairo.Context) -> None:
             ctx.save()
@@ -198,6 +199,8 @@ class DiagramCanvas:
             ctx.select_font_face(family, slant, weight)
             ctx.set_font_size(size)
             ext = ctx.text_extents(s)
+            if max_width is not None and ext.width > max_width:
+                raise ValueError(f"Text {s!r} width {ext.width:.1f}pt exceeds max_width {max_width:.1f}pt")
             tx = x
             if align == "center":
                 tx = x - (ext.x_bearing + ext.width / 2.0)
@@ -229,6 +232,7 @@ class DiagramCanvas:
         color: Tuple[float, float, float] = BLACK,
         align: str = "left",
         valign: str = "baseline",
+        max_width: Optional[float] = None,
     ) -> None:
         def _op(ctx: cairo.Context) -> None:
             ctx.save()
@@ -239,6 +243,8 @@ class DiagramCanvas:
             ctx.set_font_size(size)
             full = "".join(t for t, _, _ in segments)
             ext = ctx.text_extents(full)
+            if max_width is not None and ext.width > max_width:
+                raise ValueError(f"Rich text {full!r} width {ext.width:.1f}pt exceeds max_width {max_width:.1f}pt")
             tx = x
             if align == "center":
                 tx = x - (ext.x_bearing + ext.width / 2.0)
@@ -265,6 +271,121 @@ class DiagramCanvas:
                     y_bot_tex = self.h - (gy_top + gh)
                     self.links.append((link_label, gx0, y_bot_tex, gw, gh))
                 cx += seg_ext.x_advance
+            ctx.restore()
+
+        self.add(_op)
+
+    @staticmethod
+    def _parse_math_runs(expr: str) -> List[Tuple[str, bool, float, float]]:
+        """Parse mixed prose and `$...$` math spans into `(text, italic, scale, dy_frac)` runs."""
+        def _is_math_italic_char(ch: str) -> bool:
+            return (ch.isascii() and ch.isalpha()) or ("α" <= ch <= "ω")
+
+        runs: List[Tuple[str, bool, float, float]] = []
+        parts = expr.split("$")
+        for idx, part in enumerate(parts):
+            if not part:
+                continue
+            if idx % 2 == 0:
+                runs.append((part, False, 1.0, 0.0))
+                continue
+            i = 0
+            n = len(part)
+            while i < n:
+                ch = part[i]
+                if ch in ("_", "^"):
+                    is_sub = ch == "_"
+                    i += 1
+                    if i < n and part[i] == "{":
+                        end = part.find("}", i + 1)
+                        if end == -1:
+                            content = part[i + 1 :]
+                            i = n
+                        else:
+                            content = part[i + 1 : end]
+                            i = end + 1
+                    elif i < n:
+                        content = part[i]
+                        i += 1
+                    else:
+                        content = ""
+                    if content:
+                        sub_italic = len(content) == 1 and _is_math_italic_char(content)
+                        runs.append((content, sub_italic, 0.72, 0.25 if is_sub else -0.36))
+                else:
+                    it = _is_math_italic_char(ch)
+                    j = i + 1
+                    while j < n and part[j] not in ("_", "^") and _is_math_italic_char(part[j]) == it:
+                        j += 1
+                    runs.append((part[i:j], it, 1.0, 0.0))
+                    i = j
+        return runs
+
+    def math_text(
+        self,
+        x: float,
+        y: float,
+        expr: str,
+        size: float = 8.0,
+        bold: bool = False,
+        color: Tuple[float, float, float] = BLACK,
+        align: str = "left",
+        valign: str = "middle",
+        max_width: Optional[float] = None,
+    ) -> None:
+        runs = self._parse_math_runs(expr)
+
+        def _op(ctx: cairo.Context) -> None:
+            ctx.save()
+            weight = cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL
+            ctx.select_font_face("DejaVu Sans", cairo.FONT_SLANT_NORMAL, weight)
+            ctx.set_font_size(size)
+            cap_ext = ctx.text_extents("H")
+
+            total_adv = 0.0
+            first_xb = 0.0
+            for idx_r, (txt, it, sc, _) in enumerate(runs):
+                sz = size * sc
+                ctx.select_font_face("DejaVu Sans", cairo.FONT_SLANT_NORMAL, weight)
+                if it:
+                    ctx.set_font_matrix(cairo.Matrix(sz, 0, -0.21 * sz, sz, 0, 0))
+                else:
+                    ctx.set_font_size(sz)
+                ext = ctx.text_extents(txt)
+                if idx_r == 0:
+                    first_xb = ext.x_bearing
+                total_adv += ext.x_advance
+
+            if max_width is not None and total_adv > max_width:
+                raise ValueError(f"Math text {expr!r} width {total_adv:.1f}pt exceeds max_width {max_width:.1f}pt")
+
+            tx = x
+            if align == "center":
+                tx = x - (first_xb + total_adv / 2.0)
+            elif align == "right":
+                tx = x - total_adv
+
+            ty = y
+            if valign == "middle":
+                ty = y - (cap_ext.y_bearing + cap_ext.height / 2.0)
+            elif valign == "top":
+                ty = y - cap_ext.y_bearing
+            elif valign == "bottom":
+                ty = y - (cap_ext.y_bearing + cap_ext.height)
+
+            cx = tx
+            ctx.set_source_rgb(*color)
+            for txt, it, sc, dy_frac in runs:
+                sz = size * sc
+                ctx.select_font_face("DejaVu Sans", cairo.FONT_SLANT_NORMAL, weight)
+                if it:
+                    ctx.set_font_matrix(cairo.Matrix(sz, 0, -0.21 * sz, sz, 0, 0))
+                else:
+                    ctx.set_font_size(sz)
+                ext = ctx.text_extents(txt)
+                ctx.move_to(cx, ty + dy_frac * size)
+                ctx.show_text(txt)
+                cx += ext.x_advance
             ctx.restore()
 
         self.add(_op)
@@ -330,28 +451,28 @@ def make_arch_overview(data: dict) -> None:
     mr_grid_tot = data["pillar1_mixed_radix_npu"]["exhaustive_432_sweep"]["grid_dimensions"]["total"]
     assert mr_grid_tot == 432
 
-    c = DiagramCanvas(720, 268, "fig_arch_overview")
+    c = DiagramCanvas(720, 224, "fig_arch_overview")
 
-    col1_x, col1_w = 10, 148
-    col2_x, col2_w = 180, 360
-    col3_x, col3_w = 562, 148
-    box_y0, box_h = 24, 232
+    col1_x, col1_w = 6, 148
+    col2_x, col2_w = 168, 384
+    col3_x, col3_w = 566, 148
+    box_y0, box_h = 22, 196
 
     c.rect(col1_x, box_y0, col1_w, box_h, fill=PANEL_BG, stroke=SLATE_LIGHT, lw=0.9, r=5.0)
-    c.rect(col1_x, box_y0, col1_w, 20, fill=tint(OI_BLUE, 0.14), stroke=OI_BLUE, lw=0.8, r=4.0)
-    c.text(col1_x + col1_w / 2, box_y0 + 10, "1. Frontends & Targets", size=8.2, bold=True, color=OI_BLUE, align="center", valign="middle")
+    c.rect(col1_x, box_y0, col1_w, 19, fill=tint(OI_BLUE, 0.14), stroke=OI_BLUE, lw=0.8, r=4.0)
+    c.text(col1_x + col1_w / 2, box_y0 + 9.5, "1. Frontends & Targets", size=8.4, bold=True, color=OI_BLUE, align="center", valign="middle", max_width=col1_w - 8)
 
     c.rect(col2_x, box_y0, col2_w, box_h, fill=PANEL_BG, stroke=OI_BLUE, lw=1.05, r=5.0)
-    c.rect(col2_x, box_y0, col2_w, 20, fill=OI_BLUE, stroke=OI_BLUE, lw=0.8, r=4.0)
-    c.text(col2_x + col2_w / 2, box_y0 + 10, "2. Declarative Synthesizer (HBSynth): Transforms + Guards", size=8.2, bold=True, color=WHITE, align="center", valign="middle")
+    c.rect(col2_x, box_y0, col2_w, 19, fill=OI_BLUE, stroke=OI_BLUE, lw=0.8, r=4.0)
+    c.text(col2_x + col2_w / 2, box_y0 + 9.5, "2. Declarative Synthesizer (HBSynth): Transforms + Guards", size=8.4, bold=True, color=WHITE, align="center", valign="middle", max_width=col2_w - 12)
 
     c.rect(col3_x, box_y0, col3_w, box_h, fill=PANEL_BG, stroke=SLATE_LIGHT, lw=0.9, r=5.0)
-    c.rect(col3_x, box_y0, col3_w, 20, fill=tint(OI_GREEN, 0.14), stroke=OI_GREEN, lw=0.8, r=4.0)
-    c.text(col3_x + col3_w / 2, box_y0 + 10, "3. Emitted Artifacts", size=8.2, bold=True, color=OI_GREEN, align="center", valign="middle")
+    c.rect(col3_x, box_y0, col3_w, 19, fill=tint(OI_GREEN, 0.14), stroke=OI_GREEN, lw=0.8, r=4.0)
+    c.text(col3_x + col3_w / 2, box_y0 + 9.5, "3. Emitted Artifacts", size=8.4, bold=True, color=OI_GREEN, align="center", valign="middle", max_width=col3_w - 8)
 
     c.rich_text(
-        10,
-        12,
+        6,
+        11,
         [
             ("Unifies three partitioned-memory passes under formal compile-time guards (", BLACK, None),
             ("Sec. 1", ACM_PURPLE, "sec:intro"),
@@ -359,39 +480,39 @@ def make_arch_overview(data: dict) -> None:
             ("Sec. 3.4", ACM_PURPLE, "sec:compiler"),
             (")", BLACK, None),
         ],
-        size=8.0,
+        size=8.3,
         bold=True,
         color=BLACK,
         valign="middle",
     )
-    c.text(710, 12, f"Compile time: {compile_ms:.1f} ms  |  Corpus: {n_act}+{n_grd}={n_tot} specs", size=7.5, color=GRAY_DARK, align="right", valign="middle")
+    c.text(714, 11, f"Compile time: {compile_ms:.1f} ms  |  Corpus: {n_act}+{n_grd}={n_tot} specs", size=7.7, color=GRAY_DARK, align="right", valign="middle")
 
     fe_cards = [
         ("CUTLASS / CuTe", "SMEM tags, TMA boxes, stages", OI_BLUE),
         ("Triton @triton.jit AST", "tl.dot, W4A16, SMEM bank specs", OI_SKY),
-        ("MLIR affine / nvgpu", "Loop bounds, H matrix, stages", OI_PURPLE),
+        ("MLIR affine / nvgpu", "Loop bounds, $H$ matrix, stages", OI_PURPLE),
     ]
-    fe_y = 52
+    fe_y = 48
     for title, sub, col in fe_cards:
-        c.rect(col1_x + 8, fe_y, col1_w - 16, 40, fill=WHITE, stroke=col, lw=0.9, r=3.5)
-        c.text(col1_x + col1_w / 2, fe_y + 13.5, title, size=7.7, bold=True, color=BLACK, align="center", valign="middle")
-        c.text(col1_x + col1_w / 2, fe_y + 27.5, sub, size=6.6, color=GRAY_DARK, align="center", valign="middle")
-        fe_y += 46
+        c.rect(col1_x + 6, fe_y, col1_w - 12, 34, fill=WHITE, stroke=col, lw=0.9, r=3.5)
+        c.text(col1_x + col1_w / 2, fe_y + 11.5, title, size=8.0, bold=True, color=BLACK, align="center", valign="middle", max_width=col1_w - 18)
+        c.math_text(col1_x + col1_w / 2, fe_y + 24.5, sub, size=7.0, color=GRAY_DARK, align="center", valign="middle", max_width=col1_w - 18)
+        fe_y += 40
 
-    tgt_y = 196
-    c.rect(col1_x + 8, tgt_y, col1_w - 16, 52, fill=tint(OI_ORANGE, 0.10), stroke=OI_ORANGE, lw=0.9, dash=(3.0, 2.0), r=3.5)
-    c.text(col1_x + col1_w / 2, tgt_y + 12, "Target Arch Spec", size=7.7, bold=True, color=OI_VERMILION, align="center", valign="middle")
-    c.text(col1_x + col1_w / 2, tgt_y + 25.5, "B banks (2^b vs odd-q), V align", size=6.4, color=BLACK, align="center", valign="middle")
-    c.text(col1_x + col1_w / 2, tgt_y + 38.5, "R_row (1 KB / 2 KB), GPU / NPU", size=6.4, color=BLACK, align="center", valign="middle")
+    tgt_y = 169
+    c.rect(col1_x + 6, tgt_y, col1_w - 12, 42, fill=tint(OI_ORANGE, 0.10), stroke=OI_ORANGE, lw=0.9, dash=(3.0, 2.0), r=3.5)
+    c.text(col1_x + col1_w / 2, tgt_y + 9.5, "Target Arch Spec", size=8.0, bold=True, color=OI_VERMILION, align="center", valign="middle", max_width=col1_w - 18)
+    c.math_text(col1_x + col1_w / 2, tgt_y + 21.5, "$B$ banks ($2^{β}$ vs odd-$B$), $V$ align", size=6.9, color=BLACK, align="center", valign="middle", max_width=col1_w - 18)
+    c.math_text(col1_x + col1_w / 2, tgt_y + 33.0, "$R_{row}$ (1 KB / 2 KB), GPU / NPU", size=6.9, color=BLACK, align="center", valign="middle", max_width=col1_w - 18)
 
-    for ay in (72, 118, 164, 222):
+    for ay in (65, 105, 145, 190):
         c.arrow(col1_x + col1_w, ay, col2_x - 2, ay, color=OI_BLUE, lw=1.15)
 
-    tx_x = col2_x + 10
-    tx_w = 186
-    gd_x = col2_x + 214
-    gd_w = 136
-    row_h = 56
+    tx_x = col2_x + 7
+    tx_w = 216
+    gd_x = col2_x + 236
+    gd_w = 141
+    row_h = 48
     pass_rows = [
         (
             [
@@ -399,9 +520,10 @@ def make_arch_overview(data: dict) -> None:
                 ("Sec. 3.1", ACM_PURPLE, "sec:hnf"),
                 (")", BLACK, None),
             ],
-            "HU = [Λ | 0], q = Qp → compact q-box",
-            "Guard: Bypass if Λ=I",
-            "or slack σ_Q > 25%",
+            "$HU = [Λ | 0], q = Qp$ → compact $q$-box",
+            "Guard: Bypass if $Λ = I$",
+            "or slack $σ_{Q}$ > 25%",
+            6.6,
             OI_BLUE,
             OI_ORANGE,
             AMBER_DARK,
@@ -412,9 +534,10 @@ def make_arch_overview(data: dict) -> None:
                 ("Sec. 3.2", ACM_PURPLE, "sec:gf2"),
                 (")", BLACK, None),
             ],
-            "Pow-2: GF(2)/TMA  |  Odd-q: L_mod",
-            "Gate: Stage rot. iff R·w_s ≤ B",
+            "Pow-2: GF(2)/TMA  |  Odd-$B$: $ℒ_{mod}$",
+            "Gate: Stage rot. iff $R·w_{s} ≤ B$",
             "Else CROSS_STAGE_ROT_DISABLED",
+            6.35,
             OI_GREEN,
             OI_PURPLE,
             PURPLE_DARK,
@@ -427,26 +550,27 @@ def make_arch_overview(data: dict) -> None:
             ],
             "56 grps W+Sc (98.4%) | Bank-Half KV",
             "Scope: Linear FIFO / PIM",
-            "& GPU L1 co-locality (-12.2%)",
+            "& GPU L1 co-locality (−12.2%)",
+            6.6,
             OI_SKY,
             GRAY_DARK,
             GRAY_DARK,
         ),
     ]
-    ry = 55
-    for p_title, p_sub, g_l1, g_l2, p_col, g_col, g_txt in pass_rows:
+    ry = 48.0
+    for p_title, p_sub, g_l1, g_l2, g_l2_sz, p_col, g_col, g_txt in pass_rows:
         c.rect(tx_x, ry, tx_w, row_h, fill=WHITE, stroke=p_col, lw=1.0, r=3.5, left_bar=p_col)
-        c.rich_text(tx_x + 10, ry + 19, p_title, size=7.25, bold=True, color=BLACK, valign="middle")
-        c.text(tx_x + 10, ry + 38, p_sub, size=6.45, color=GRAY_DARK, valign="middle")
+        c.rich_text(tx_x + 9, ry + 16.5, p_title, size=7.7, bold=True, color=BLACK, valign="middle", max_width=tx_w - 15)
+        c.math_text(tx_x + 9, ry + 33.5, p_sub, size=7.1, color=GRAY_DARK, valign="middle", max_width=tx_w - 15)
 
         c.arrow(tx_x + tx_w + 1, ry + row_h / 2, gd_x - 2, ry + row_h / 2, color=p_col, lw=1.1, head_len=4.8, head_w=2.3)
 
-        c.rect(gd_x, ry + 2, gd_w, row_h - 4, fill=tint(g_col, 0.11), stroke=g_col, lw=0.85, dash=(2.5, 1.5), r=3.5)
-        c.text(gd_x + gd_w / 2, ry + 20, g_l1, size=6.6, bold=True, color=g_txt, align="center", valign="middle")
-        c.text(gd_x + gd_w / 2, ry + 37, g_l2, size=6.2, color=BLACK, align="center", valign="middle")
-        ry += 66
+        c.rect(gd_x, ry + 1.5, gd_w, row_h - 3, fill=tint(g_col, 0.11), stroke=g_col, lw=0.85, dash=(2.5, 1.5), r=3.5)
+        c.math_text(gd_x + gd_w / 2, ry + 16.5, g_l1, size=7.0, bold=True, color=g_txt, align="center", valign="middle", max_width=gd_w - 8)
+        c.math_text(gd_x + gd_w / 2, ry + 32.5, g_l2, size=g_l2_sz, color=BLACK, align="center", valign="middle", max_width=gd_w - 8)
+        ry += 57.5
 
-    for ay in (86, 146, 206):
+    for ay in (72.0, 129.5, 187.0):
         c.arrow(col2_x + col2_w, ay, col3_x - 2, ay, color=OI_GREEN, lw=1.15)
 
     out_cards = [
@@ -456,17 +580,17 @@ def make_arch_overview(data: dict) -> None:
             "T4 / A100 / H100 silicon (0/0 ncu)",
             OI_GREEN,
             OI_GREEN,
-            52,
-            60,
+            48,
+            49,
         ),
         (
-            "DRAMsim3 & L_mod Plans",
+            "DRAMsim3 & $ℒ_{mod}$ Plans",
             "16B / 32B PC / 64B HBM2",
-            f"{mr_grid_tot}-grid odd-bank NPU SBUF",
+            f"{mr_grid_tot}-grid odd-bank NPU SRAM",
             OI_BLUE,
             OI_BLUE,
-            120,
-            58,
+            105,
+            49,
         ),
         (
             f"{n_tot}/{n_tot} Corpus Plans",
@@ -474,16 +598,16 @@ def make_arch_overview(data: dict) -> None:
             "60-spec manifest verified offline",
             OI_ORANGE,
             AMBER_DARK,
-            186,
-            62,
+            162,
+            49,
         ),
     ]
     for title, l2, l3, col, tcol, cy, ch in out_cards:
-        c.rect(col3_x + 8, cy, col3_w - 16, ch, fill=WHITE, stroke=col, lw=1.0, r=3.5)
-        c.rect(col3_x + 8, cy, col3_w - 16, 18, fill=tint(col, 0.14), stroke=col, lw=0.7, r=3.0)
-        c.text(col3_x + col3_w / 2, cy + 9, title, size=7.6, bold=True, color=tcol, align="center", valign="middle")
-        c.text(col3_x + col3_w / 2, cy + 30.5, l2, size=6.55, bold=True, color=BLACK, align="center", valign="middle")
-        c.text(col3_x + col3_w / 2, cy + 44.5, l3, size=6.15, color=GRAY_DARK, align="center", valign="middle")
+        c.rect(col3_x + 6, cy, col3_w - 12, ch, fill=WHITE, stroke=col, lw=1.0, r=3.5)
+        c.rect(col3_x + 6, cy, col3_w - 12, 16.5, fill=tint(col, 0.14), stroke=col, lw=0.7, r=3.0)
+        c.math_text(col3_x + col3_w / 2, cy + 8.5, title, size=7.8, bold=True, color=tcol, align="center", valign="middle", max_width=col3_w - 18)
+        c.text(col3_x + col3_w / 2, cy + 26.5, l2, size=6.9, bold=True, color=BLACK, align="center", valign="middle", max_width=col3_w - 18)
+        c.text(col3_x + col3_w / 2, cy + 39.5, l3, size=6.5, color=GRAY_DARK, align="center", valign="middle", max_width=col3_w - 18)
 
     c.save_all()
 
@@ -552,9 +676,9 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
     c.text(bx + im_w / 2, ay + 79, "Duplicated overlapping windows (1.88× larger than q-box)", size=6.0, bold=True, color=OI_VERMILION, align="center", valign="middle")
 
     c.arrow(ax + 44, ay + 89, ax + 44, ay + 114, color=OI_GREEN, lw=1.4)
-    c.text(ax + 53, ay + 101.5, "HU = [Λ | 0]  →  Λ = [2],  Q = [2, 3]  (q = 2p₀ + 3p₁)", size=6.85, bold=True, color=OI_GREEN, valign="middle")
+    c.math_text(ax + 53, ay + 101.5, "$HU = [Λ | 0]$  →  $Λ = [2],  Q = [2, 3]$  ($q = 2p_{0} + 3p_{1}$)", size=6.85, bold=True, color=OI_GREEN, valign="middle", max_width=pw - 60)
 
-    c.text(bx, ay + 123, "Compact q-Box H_blk[q] (136 rows, 17.0 MiB: 2.00× < Direct, 1.88× < Im2Col):", size=6.6, bold=True, color=OI_GREEN, valign="middle")
+    c.math_text(bx, ay + 123, "Compact $q$-Box $H_{blk}[q]$ (136 rows, 17.0 MiB: 2.00× < Direct, 1.88× < Im2Col):", size=6.6, bold=True, color=OI_GREEN, valign="middle", max_width=bw + 4)
     qb_w = bw * 0.50
     n_q = 18
     qsw = qb_w / n_q
@@ -564,17 +688,17 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
         strk = OI_VERMILION if is_hole else OI_GREEN
         c.rect(bx + i * qsw + 0.4, ay + 131, qsw - 0.8, 17, fill=fill, stroke=strk, lw=0.65, r=1.0)
     c.text(bx + qb_w + 8, ay + 135, "134/136 active rows", size=6.65, bold=True, color=OI_GREEN, valign="middle")
-    c.text(bx + qb_w + 8, ay + 145, "2 Frobenius end holes (q=1,134)", size=6.2, color=OI_VERMILION, valign="middle")
+    c.math_text(bx + qb_w + 8, ay + 145, "2 Frobenius end holes ($q = 1, 134$)", size=6.2, color=OI_VERMILION, valign="middle", max_width=bw - qb_w - 10)
 
     c.rect(bx, ay + 158, bw * 0.48, 44, fill=tint(OI_GREEN, 0.11), stroke=OI_GREEN, lw=0.85, r=3.0)
-    c.text(bx + bw * 0.24, ay + 170, "PASS: N₀ ≥ q₁ & N₁ ≥ q₀", size=6.6, bold=True, color=OI_GREEN, align="center", valign="middle")
-    c.text(bx + bw * 0.24, ay + 183, "Slack σ_Q = 1.47% ≤ 25%", size=6.2, color=BLACK, align="center", valign="middle")
+    c.math_text(bx + bw * 0.24, ay + 170, "PASS: $N_{0} ≥ q_{1}$ & $N_{1} ≥ q_{0}$", size=6.6, bold=True, color=OI_GREEN, align="center", valign="middle", max_width=bw * 0.45)
+    c.math_text(bx + bw * 0.24, ay + 183, "Slack $σ_{Q} = 1.47$% ≤ 25%", size=6.2, color=BLACK, align="center", valign="middle", max_width=bw * 0.45)
     c.text(bx + bw * 0.24, ay + 194, "(0% interior stride holes)", size=5.9, color=GRAY_DARK, align="center", valign="middle")
 
     bx2 = bx + bw * 0.52
     c.rect(bx2, ay + 158, bw * 0.48, 44, fill=tint(OI_VERMILION, 0.11), stroke=OI_VERMILION, lw=0.85, dash=(2.5, 1.5), r=3.0)
-    c.text(bx2 + bw * 0.24, ay + 170, "BYPASS: N₁ < q₀ or Λ=I", size=6.6, bold=True, color=OI_VERMILION, align="center", valign="middle")
-    c.text(bx2 + bw * 0.24, ay + 183, "Periodic interior holes (σ_Q > 25%)", size=6.05, color=BLACK, align="center", valign="middle")
+    c.math_text(bx2 + bw * 0.24, ay + 170, "BYPASS: $N_{1} < q_{0}$ or $Λ = I$", size=6.6, bold=True, color=OI_VERMILION, align="center", valign="middle", max_width=bw * 0.45)
+    c.math_text(bx2 + bw * 0.24, ay + 183, "Periodic interior holes ($σ_{Q} > 25$%)", size=6.05, color=BLACK, align="center", valign="middle", max_width=bw * 0.45)
     c.text(bx2 + bw * 0.24, ay + 194, "HNF_QBOX_SLACK_EXCEEDED", size=5.75, mono=True, bold=True, color=OI_VERMILION, align="center", valign="middle")
 
     # -------------------------------------------------------------------------
@@ -584,7 +708,7 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
     c.rect(bx0, by0, pw, 20, fill=tint(OI_GREEN, 0.14), stroke=OI_GREEN, lw=0.8, r=4.0)
     c.text(bx0 + pw / 2, by0 + 10, "(b) Joint GF(2) Split-Bit Swizzle & Circular Stage Rotation", size=8.0, bold=True, color=OI_GREEN, align="center", valign="middle")
 
-    c.text(bx0 + 10, by0 + 29, "Bank grp g = ((m>>2)&7) ⊕ ((k>>2)&7) ⊕ ((m>>5)&1)  [m₅=0 left, m₅=1 right]:", size=6.35, color=BLACK, valign="middle")
+    c.math_text(bx0 + 10, by0 + 29, "Bank grp $g$ = ((m>>2)&7) ⊕ ((k>>2)&7) ⊕ ((m>>5)&1)  [$m_{5}=0$ left, $m_{5}=1$ right]:", size=6.35, color=BLACK, valign="middle", max_width=pw - 18)
 
     m_cols = [0, 8, 16, 24, 32, 40, 48, 56]
     k_rows = [0, 4, 8, 12]
@@ -598,22 +722,22 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
         return base ^ ((k >> 2) & 7) ^ ((m >> 5) & 1)
 
     grid_specs = [
-        ("Unpadded", "κ_st=8× | κ_fr,S=2×", "unp", bx0 + 22, OI_VERMILION),
-        ("CuTe <3,2,7>", "κ_st=1× | κ_fr,S=2×", "cute", bx0 + 130, AMBER_DARK),
-        ("MinGF2 (bits 5,9..11)", "κ_st=1× | κ_fr,S=1×", "min", bx0 + 238, OI_GREEN),
+        ("Unpadded", "$κ_{st}=8$× | $κ_{fr,S}=2$×", "unp", bx0 + 22, OI_VERMILION),
+        ("CuTe <3,2,7>", "$κ_{st}=1$× | $κ_{fr,S}=2$×", "cute", bx0 + 130, AMBER_DARK),
+        ("MinGF2 (bits 5,9..11)", "$κ_{st}=1$× | $κ_{fr,S}=1$×", "min", bx0 + 238, OI_GREEN),
     ]
     cell_w, cell_h = 11.8, 12.6
     # Row k index header on far left
     for ri, k in enumerate(k_rows):
         cy_lbl = by0 + 65 + (ri + 0.5) * cell_h
-        c.text(bx0 + 19, cy_lbl, f"k={k}" if ri == 0 else str(k), size=5.3, color=GRAY_DARK, align="right", valign="middle")
+        c.math_text(bx0 + 19, cy_lbl, f"$k={k}$" if ri == 0 else str(k), size=5.3, color=GRAY_DARK, align="right", valign="middle")
 
     for title, status, mode, gx, scol in grid_specs:
         c.text(gx + 4 * cell_w, by0 + 41, title, size=6.55, bold=True, color=BLACK, align="center", valign="middle")
-        c.text(gx + 4 * cell_w, by0 + 50, status, size=6.0, bold=True, color=scol, align="center", valign="middle")
+        c.math_text(gx + 4 * cell_w, by0 + 50, status, size=6.0, bold=True, color=scol, align="center", valign="middle")
         gy = by0 + 57
-        c.text(gx + 2 * cell_w, gy + 3, "m₅=0", size=5.1, color=GRAY_DARK, align="center", valign="middle")
-        c.text(gx + 6 * cell_w, gy + 3, "m₅=1", size=5.1, color=GRAY_DARK, align="center", valign="middle")
+        c.math_text(gx + 2 * cell_w, gy + 3, "$m_{5}=0$", size=5.1, color=GRAY_DARK, align="center", valign="middle")
+        c.math_text(gx + 6 * cell_w, gy + 3, "$m_{5}=1$", size=5.1, color=GRAY_DARK, align="center", valign="middle")
         gy_grid = gy + 8
         for ri, k in enumerate(k_rows):
             for ci, m in enumerate(m_cols):
@@ -650,10 +774,10 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
                 c.text(cx + cell_w / 2, cy + cell_h / 2, str(g), size=5.9, bold=(ri == 0 or ci == 0), color=tcol, align="center", valign="middle")
         c.line(gx + 4 * cell_w, gy_grid - 1, gx + 4 * cell_w, gy_grid + 4 * cell_h + 1, stroke=GRAY_DARK, lw=0.75, dash=(1.5, 1.0))
 
-    c.text(bx0 + 10, by0 + 126.5, "Row k=0: LDS.32 load (m=0,8..56).  Col 0: transposed store (k=0,4,8,12).", size=6.0, color=GRAY_DARK, valign="middle")
+    c.math_text(bx0 + 10, by0 + 126.5, "Row $k=0$: LDS.32 load ($m=0,8..56$).  Col $0$: transposed store ($k=0,4,8,12$).", size=6.0, color=GRAY_DARK, valign="middle", max_width=pw - 20)
 
     c.line(bx0 + 10, by0 + 137, bx0 + pw - 10, by0 + 137, stroke=SLATE_LIGHT, lw=0.7, dash=(2.0, 2.0))
-    c.text(bx0 + 10, by0 + 148, "Circular Stage Rotation (Exp 1C): δ₀ = 12 (mod 32)  |  R·w_s = 3×8 = 24 ≤ 32", size=6.6, bold=True, color=BLACK, valign="middle")
+    c.math_text(bx0 + 10, by0 + 148, "Circular Stage Rotation (Exp 1C): $δ_{s} = 12$ (mod 32)  |  $R·w_{s} = 3×8 = 24 ≤ 32$", size=6.6, bold=True, color=BLACK, valign="middle", max_width=pw - 20)
 
     bar_x = bx0 + 10
     bar_y = by0 + 159
@@ -724,11 +848,11 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
     c.rect(cap_x + w_w + s_w, cap_y, sl_w, cap_h, fill=tint(GRAY_MID, 0.30), stroke=GRAY_DARK, lw=0.8, r=1.0)
 
     c.arrow(cap_x + w_w + s_w + sl_w / 2, cap_y + cap_h + 9, cap_x + w_w + s_w + sl_w / 2, cap_y + cap_h + 1, color=GRAY_DARK, lw=0.9, head_len=3.8, head_w=1.9)
-    c.text(cap_x + cap_w - 8, cap_y + cap_h + 9, "16 B align slack (1.56%)", size=5.85, color=GRAY_DARK, align="right", valign="middle")
+    c.text(cap_x + cap_w - 8, cap_y + cap_h + 9, "16 B align slack (1.56% of row)", size=5.85, color=GRAY_DARK, align="right", valign="middle")
 
     c.rect(cx0 + 14, cy0 + 168, pw - 28, 34, fill=tint(OI_GREEN, 0.11), stroke=OI_GREEN, lw=0.85, r=3.0)
-    c.text(cx0 + pw / 2, cy0 + 179, f"JEDEC 32B PC FIFO: -{miss_red:.1f}% misses (+{gain_u:.2f} pp useful BW) | FR-FCFS converges", size=6.0, bold=True, color=OI_GREEN, align="center", valign="middle")
-    c.text(cx0 + pw / 2, cy0 + 193, "GPU W4A16: -12.23% L1 load sectors (cacheline co-loc.) | KV 8+8 half: 90.5% under rochr", size=5.8, color=BLACK, align="center", valign="middle")
+    c.text(cx0 + pw / 2, cy0 + 179, f"JEDEC 32B PC FIFO: −{miss_red:.1f}% misses (+{gain_u:.2f} pp useful BW) | FR-FCFS converges", size=6.0, bold=True, color=OI_GREEN, align="center", valign="middle", max_width=pw - 36)
+    c.text(cx0 + pw / 2, cy0 + 193, "GPU W4A16: −12.23% L1 load sectors (cacheline co-loc.) | KV 8+8 half: 90.5% under rochr", size=5.8, color=BLACK, align="center", valign="middle", max_width=pw - 36)
 
     c.save_all()
 
