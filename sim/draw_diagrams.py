@@ -356,7 +356,7 @@ def make_arch_overview(data: dict) -> None:
             ("Unifies three partitioned-memory passes under formal compile-time guards (", BLACK, None),
             ("Sec. 1", ACM_PURPLE, "sec:intro"),
             (", ", BLACK, None),
-            ("Sec. 3.5", ACM_PURPLE, "sec:compiler"),
+            ("Sec. 3.4", ACM_PURPLE, "sec:compiler"),
             (")", BLACK, None),
         ],
         size=8.0,
@@ -410,8 +410,6 @@ def make_arch_overview(data: dict) -> None:
             [
                 ("P2. Bank Map & Stage Gate (", BLACK, None),
                 ("Sec. 3.2", ACM_PURPLE, "sec:gf2"),
-                ("–", BLACK, None),
-                ("3.3", ACM_PURPLE, "sec:zero_waste"),
                 (")", BLACK, None),
             ],
             "Pow-2: GF(2)/TMA  |  Odd-q: L_mod",
@@ -424,7 +422,7 @@ def make_arch_overview(data: dict) -> None:
         (
             [
                 ("P3. 1 KB DRAM Capsules (", BLACK, None),
-                ("Sec. 3.4", ACM_PURPLE, "sec:capsule_synth"),
+                ("Sec. 3.3", ACM_PURPLE, "sec:capsule_synth"),
                 (")", BLACK, None),
             ],
             "56 grps W+Sc (98.4%) | Bank-Half KV",

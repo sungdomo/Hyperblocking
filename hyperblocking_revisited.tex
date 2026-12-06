@@ -143,7 +143,7 @@ Loop tiling improves data locality by staging sub-tensors in fast local memory s
 Accelerator memory hierarchies depart from this CPU design in two ways that reopen conflict-driven serialization. First, GPUs and neural processing units (NPUs) expose software-managed memories---such as 32-bank GPU shared memory (SMEM) and multi-bank NPU scratchpads---without tag associativity, so deterministic bank mapping can serialize even contiguous tiles. Second, single-row DRAM buffers act as one-entry direct-mapped caches whose state persists across commands, coupling data layout to controller scheduling (out-of-order first-ready first-come-first-served, FR-FCFS, vs.\ in-order first-in first-out, FIFO; \sref{sec:hbm}). Across both stateless scratchpads and stateful DRAM banks, contention causes serialization without capacity misses: packing a tile into a contiguous buffer no longer guarantees conflict-free execution.
 
 \paragraph{Revisiting and Critiquing Classical Hyperblocking.}
-Moon and Saavedra~\cite{MoonSaavedra1998} introduced hyperblocking on direct-mapped CPU caches to decouple tile shape from cache-set aliasing. Its core principle---decoupling logical iteration order from physical partition mapping---translates directly to uncached accelerator scratchpads and DRAM row buffers. However, revisiting the original formulation exposes three structural defects on modern workloads: (a)~partial-column rational inversion drops valid elements under coupled loop indices (\sref{sec:hnf}, \appref{app:historical}); (b)~eager whole-matrix copying with $25\%$--$50\%$ dummy padding wastes scarce SRAM and DRAM capacity (\sref{sec:zero_waste}); and (c)~linear intra-tile offsets leave deterministic SRAM-bank and stateful DRAM-row serialization unresolved. \tabref{tab:retrospective} contrasts this classical baseline with our modernized formulation.
+Moon and Saavedra~\cite{MoonSaavedra1998} introduced hyperblocking on direct-mapped CPU caches to decouple tile shape from cache-set aliasing. Its core principle---decoupling logical iteration order from physical partition mapping---translates directly to uncached accelerator scratchpads and DRAM row buffers. However, revisiting the original formulation exposes three structural defects on modern workloads: (a)~partial-column rational inversion drops valid elements under coupled loop indices (\sref{sec:hnf}, \appref{app:historical}); (b)~eager whole-matrix copying with $25\%$--$50\%$ dummy padding wastes scarce SRAM and DRAM capacity (\sref{sec:gf2}); and (c)~linear intra-tile offsets leave deterministic SRAM-bank and stateful DRAM-row serialization unresolved. \tabref{tab:retrospective} contrasts this classical baseline with our modernized formulation.
 
 \begin{table}[t]
 \centering
@@ -176,7 +176,7 @@ To determine where repaired hyperblocking pays off---and where point fixes or al
 Rather than applying repacking indiscriminately, we recast hyperblocking as a declarative synthesizer, HBSynth (\figref{fig:arch_overview}), that pairs each repaired transformation with a formal compile-time guard deciding when \emph{not} to hyperblock. Specifically, this retrospective makes four contributions:
 \begin{itemize}
   \item \emph{Critique and guarded column-style HNF compaction (\sref{sec:ccm_bg}, \sref{sec:hnf}, \appref{app:historical}):} Formal diagnosis of where classical $CCM^*$ and hyperblocking break on accelerators, four archival errata, and exact Frobenius-coin and separability bounds (\propref{prop:hnf_qbox}) driving integer HNF compaction with static identity, sparse ($>25\%$ slack), and non-affine guards.
-  \item \emph{Zero-waste scratchpad bank synthesis (\sref{sec:gf2}--\ref{sec:zero_waste}):} Necessary and sufficient $\mathbb{F}_2$ coset-rank conditions (\thmref{thm:gf2_synth}) emitting XOR swizzles or Hopper TMA descriptors on power-of-two banks, coprime modular rotation on composite banks (\propref{prop:lmod}), and a pigeonhole stage-offset gate removing dummy padding.
+  \item \emph{Zero-waste scratchpad bank synthesis (\sref{sec:gf2}):} Necessary and sufficient $\mathbb{F}_2$ coset-rank conditions (\thmref{thm:gf2_synth}) emitting XOR swizzles or Hopper TMA descriptors on power-of-two banks, coprime modular rotation on composite banks (\propref{prop:lmod}), and a pigeonhole stage-offset gate removing dummy padding.
   \item \emph{Row-coupled DRAM capsules (\sref{sec:dram_model}, \sref{sec:capsule_synth}, \sref{sec:hbm}):} Stateful row-buffer modeling, $1\text{ KB}$ weight--scale capsules ($<2\%$ slack) preserving in-order FIFO row locality (and GPU L1 co-locality), and $8{+}8$ bank-half KV partitioning evaluated across modeled DRAM controllers and GPU L1 sector probes.
   \item \emph{Multi-frontend testbed and empirical boundaries (\sref{sec:compiler}--\ref{sec:limits}):} CUTLASS/CuTe, Triton, and MLIR frontends inside HBSynth lowering our planning corpus to standalone CUDA kernels, establishing concrete payoff boundaries against matched templates, DRAMsim3, and vendor libraries.
 \end{itemize}
@@ -188,11 +188,10 @@ Rather than applying repacking indiscriminately, we recast hyperblocking as a de
   \begin{picture}(720,268)
     \put(0,0){\includegraphics[width=\textwidth]{figures/fig_arch_overview.pdf}}
     \put(358.6,252.2){\hyperref[sec:intro]{\rule{0pt}{9.1\unitlength}\hspace*{28.2\unitlength}}}
-    \put(391.8,252.2){\hyperref[sec:compiler]{\rule{0pt}{9.1\unitlength}\hspace*{36.8\unitlength}}}
+    \put(391.8,252.2){\hyperref[sec:compiler]{\rule{0pt}{9.1\unitlength}\hspace*{37.0\unitlength}}}
     \put(345.9,190.4){\hyperref[sec:hnf]{\rule{0pt}{8.5\unitlength}\hspace*{33.5\unitlength}}}
     \put(318.0,124.4){\hyperref[sec:gf2]{\rule{0pt}{8.5\unitlength}\hspace*{33.4\unitlength}}}
-    \put(354.2,124.4){\hyperref[sec:zero_waste]{\rule{0pt}{8.5\unitlength}\hspace*{13.8\unitlength}}}
-    \put(305.8,58.4){\hyperref[sec:capsule_synth]{\rule{0pt}{8.5\unitlength}\hspace*{33.7\unitlength}}}
+    \put(305.8,58.4){\hyperref[sec:capsule_synth]{\rule{0pt}{8.5\unitlength}\hspace*{33.5\unitlength}}}
   \end{picture}%
 \endgroup
   \caption{End-to-end lowering pipeline of HBSynth (\sref{sec:compiler}). Three frontends and target hardware specs feed three partitioned-memory synthesis passes paired with explicit compile-time guards, emitting \hbRevThreeAffKernelCntH{} standalone affine and capsule CUDA kernels, DRAMsim3 and mixed-radix $\mathcal{L}_{\mathrm{mod}}$ traces, and \hbCorpusAcc/\hbCorpusTotal{} lowered corpus plans in \hbCompTotMs\text{ ms}.}
@@ -237,7 +236,7 @@ Because $CCM^*$ is symmetric in $\varepsilon$ and $\rho$ and independent of cach
 Applying classical hyperblocking directly to modern accelerators fails in both its cost model and its transformations:
 \begin{itemize}
   \item \emph{Cost-model gaps:} $CCM^*$ counts only CPU cache-line evictions and misses two key accelerator bottlenecks---same-cycle bank conflicts in multi-bank scratchpads (\sref{sec:sram_model}) and row-buffer conflicts across successive DRAM accesses (\sref{sec:dram_model}).
-  \item \emph{Transformation gaps:} Partial-column index inversion drops valid array elements under coupled loop strides (\sref{sec:hnf}, \appref{app:historical}), and whole-matrix dummy padding wastes scarce on-chip SRAM (\sref{sec:zero_waste}).
+  \item \emph{Transformation gaps:} Partial-column index inversion drops valid array elements under coupled loop strides (\sref{sec:hnf}, \appref{app:historical}), and whole-matrix dummy padding wastes scarce on-chip SRAM (\sref{sec:gf2}).
 \end{itemize}
 The rest of this section extends the model to banked scratchpads and DRAM row buffers.
 
@@ -282,7 +281,7 @@ We combine three additive cost terms---backing-memory traffic $\alpha_{\mathrm{m
 &= (1 - \theta_{\mathrm{bank}})\Phi(\varepsilon,\rho_{\mathrm{eff}}) + \theta_{\mathrm{bank}}\kappa + (1 - \theta_{\mathrm{bank}})\eta_{\mathrm{copy}} \ge 1,
 \end{aligned}
 \end{equation}
-where $\theta_{\mathrm{bank}} \equiv \alpha_{\mathrm{sram}}/(1 + \alpha_{\mathrm{sram}})$ is the conflict-sensitive cycle fraction, expressing \eqfullref{eq:j_star} as an Amdahl-style weighted slowdown. Because \eqfullref{eq:j_star} omits address-generation cost, all conflict-free layouts tie at $\mathcal{J}^*{=}1.00$; $\mathcal{J}^*$ therefore serves strictly as a diagnostic surface (\figsubref{fig:unified_contour}{(b)}) rather than a synthesis objective (\sref{sec:gf2}--\ref{sec:zero_waste}).
+where $\theta_{\mathrm{bank}} \equiv \alpha_{\mathrm{sram}}/(1 + \alpha_{\mathrm{sram}})$ is the conflict-sensitive cycle fraction, expressing \eqfullref{eq:j_star} as an Amdahl-style weighted slowdown. Because \eqfullref{eq:j_star} omits address-generation cost, all conflict-free layouts tie at $\mathcal{J}^*{=}1.00$; $\mathcal{J}^*$ therefore serves strictly as a diagnostic surface (\figsubref{fig:unified_contour}{(b)}) rather than a synthesis objective (\sref{sec:gf2}).
 
 \begin{figure}[t]
   \centering
@@ -309,7 +308,7 @@ updating $\mathrm{row}_b(t{+}1) = k$ (where $t_{\mathrm{RP}}$, $t_{\mathrm{RCD}}
 \section{Layout Synthesis and Compiler}
 \label{sec:theory}
 
-Guided by the contention models of \secref{sec:model}, we recast hyperblocking as a declarative synthesizer (HBSynth) pairing each layout transformation with a compile-time applicability guard. We develop guarded column-style HNF compaction (\sref{sec:hnf}), joint $\mathbb{F}_2$ and modular $\mathcal{L}_{\mathrm{mod}}$ bank synthesis (\sref{sec:gf2}), zero-waste circular stage rotation (\sref{sec:zero_waste}), and row-coupled DRAM capsules (\sref{sec:capsule_synth}), before summarizing the CUTLASS/CuTe, Triton, and MLIR frontends that lower specifications to standalone CUDA kernels (\sref{sec:compiler}).
+Guided by the contention models of \secref{sec:model}, we recast hyperblocking as a declarative synthesizer (HBSynth) pairing each layout transformation with a compile-time applicability guard. We develop guarded column-style HNF compaction (\sref{sec:hnf}), joint $\mathbb{F}_2$/$\mathcal{L}_{\mathrm{mod}}$ bank synthesis with zero-waste circular stage rotation (\sref{sec:gf2}), and row-coupled DRAM capsules (\sref{sec:capsule_synth}), before summarizing the CUTLASS/CuTe, Triton, and MLIR frontends that lower specifications to standalone CUDA kernels (\sref{sec:compiler}).
 
 \subsection{Column-Style HNF Index Compaction}
 \label{sec:hnf}
@@ -335,10 +334,10 @@ Let $\mathcal{D} = \prod_{i=0}^{d-1}[0, N_i)$ be an integer box.
 \end{proof}
 Using \propref{prop:hnf_qbox}, HBSynth applies two compile-time HNF guards. First, \texttt{HNF\_\allowbreak IDENTITY\_\allowbreak NO\_\allowbreak COMPACTION} bypasses repacking when $\Lambda{=}I_m$ ($r{=}m$, e.g., $H{=}[2,1] \implies \Lambda{=}[1]$) or whenever $\mathcal{B}_Q$ offers no footprint reduction over the direct span, where repacking would only add copy overhead. Second, \texttt{HNF\_\allowbreak QBOX\_\allowbreak SLACK\_\allowbreak EXCEEDED} rejects $\vec{q}$-box allocation when $\sigma_Q > 25\%$, catching periodic interior stride holes and coupled skewed zonotopes. Between these guards, rank-deficient contractions such as dilated strided convolutions ($H{=}[4,6] \implies Q{=}[2,3]$, \figsubref{fig:layout_mechanisms}{(a)}) and row-separable 2D Atrous Spatial Pyramid Pooling (ASPP, $\Lambda{=}\mathrm{diag}(2,2)$) compact cleanly without interior slack (evaluated in \sref{sec:hnf_case}).
 
-\subsection{Binary-Field and Modular Bank Synthesis}
+\subsection{Scratchpad Bank and Stage-Phase Synthesis}
 \label{sec:gf2}
 
-Once a tile is staged in banked SRAM, HBSynth eliminates intra-cycle bank conflicts without padding using two hardware-matched passes: generalized bitwise XOR swizzling over $\mathbb{F}_2 = \{0,1\}$ for power-of-two bank counts (e.g., 32-bank GPU SMEM), and integer modular rotation ($\mathcal{L}_{\mathrm{mod}}$) for non-power-of-two bank counts (e.g., 24-bank NPU scratchpads).
+Once a tile is staged in banked SRAM, HBSynth eliminates intra-cycle bank conflicts without padding across three parts: generalized bitwise XOR swizzling over $\mathbb{F}_2 = \{0,1\}$ for power-of-two bank counts (e.g., 32-bank GPU SMEM), integer modular rotation ($\mathcal{L}_{\mathrm{mod}}$) for non-power-of-two bank counts (e.g., 24-bank NPU scratchpads), and circular bank-phase rotation across concurrent pipeline stages.
 
 \paragraph{Power-of-Two Banks: Generalized XOR Swizzling.}
 Consider a scratchpad with $B = 2^\beta$ banks and $V = 2^v$-word aligned vector accesses, partitioning each word address $a$ into three bit fields: low bits $[0..v-1]$ (word offset inside a vector), middle \emph{bank-group} bits $[v..\beta-1]$ (selecting which $V$-bank group the vector hits), and higher \emph{source} bits $\ge \beta$ (e.g., row or tile indices). For example, on 32-bank GPU SMEM with $16\text{ B}$ ($4$-word) accesses ($\beta{=}5, v{=}2$), bits $[0..1]$ stay fixed to preserve alignment, bits $[2..4]$ index the $8$ bank groups, and higher bits ($\ge 5$) distinguish rows that would otherwise alias onto the same bank group. Selecting $n_s$ higher source bits into a binary vector $s(a) \in \mathbb{F}_2^{n_s}$ and applying any $(\beta-v) \times n_s$ binary matrix $F$ defines a zero-padding ($\omega{=}0$) XOR swizzle:
@@ -371,7 +370,7 @@ When a scratchpad has a composite bank count with an odd factor $q > 1$ (e.g., $
 \label{prop:lmod}
 Let a scratchpad expose $B = V m_B$ banks ($V = 2^v \mid B$, bank-group count $m_B = B/V$) hosting $R$ concurrent stage tiles of $\mathrm{rows}$ rows and leading stride $\mathrm{ld}$ ($V \mid \mathrm{ld}$). Suppose intra-wave column loads span $m_B$ consecutive rows (serialization $\kappa_{\mathrm{in}}$) and each stage slice touches $w_{\mathrm{slice}}$ consecutive banks ($V \mid w_{\mathrm{slice}}$, $R w_{\mathrm{slice}} \le B$; cross-stage serialization $\kappa_{\mathrm{cr}}$). Choosing minimal $V$-aligned offsets $\delta_{\mathrm{row}}, \delta_{\mathrm{stage}}$ ($V \mid \delta_{\mathrm{row}}, \delta_{\mathrm{stage}}$) for row $r \in [0,\mathrm{rows})$, aligned column $c \in [0,\mathrm{ld})$ ($V{\mid}c$), and stage $s \in [0,R)$ yields conflict-free accesses ($\kappa_{\mathrm{in}} = \kappa_{\mathrm{cr}} = 1$) in two modes:
 \begin{itemize}
-  \item \textup{Zero-waste barrel mode ($B \mid \mathrm{ld}$):} Wrap each row circularly inside itself via $\mathcal{L}_{\mathrm{mod}}(r,c;s) = s(\mathrm{rows}\cdot\mathrm{ld}) + r\,\mathrm{ld} + \bigl((c + r\delta_{\mathrm{row}} + s\delta_{\mathrm{stage}})\bmod \mathrm{ld}\bigr)$ with $\gcd(\delta_{\mathrm{row}}/V,\, m_B) = 1$ and circularly disjoint stage bank windows (\sref{sec:zero_waste}), incurring $\omega = 0\%$ capacity waste.
+  \item \textup{Zero-waste barrel mode ($B \mid \mathrm{ld}$):} Wrap each row circularly inside itself via $\mathcal{L}_{\mathrm{mod}}(r,c;s) = s(\mathrm{rows}\cdot\mathrm{ld}) + r\,\mathrm{ld} + \bigl((c + r\delta_{\mathrm{row}} + s\delta_{\mathrm{stage}})\bmod \mathrm{ld}\bigr)$ with $\gcd(\delta_{\mathrm{row}}/V,\, m_B) = 1$ and circularly disjoint stage bank windows (\eqfullref{eq:phase_rot}), incurring $\omega = 0\%$ capacity waste.
   \item \textup{Linear stride skew ($B \nmid \mathrm{ld}$):} Pad each row to $\mathrm{ld}' = \mathrm{ld} + \delta_{\mathrm{row}}$ via $\mathcal{L}_{\mathrm{mod}}(r,c;s) = s(\mathrm{rows}\,\mathrm{ld}' + \delta_{\mathrm{stage}}) + r\,\mathrm{ld}' + c$ with $\gcd(\mathrm{ld}'/V,\, m_B) = 1$ and circularly disjoint stage bank windows, incurring minimal row-skew waste plus inter-stage slack.
 \end{itemize}
 \end{proposition}
@@ -382,9 +381,7 @@ Because $V \mid c, \mathrm{ld}, \delta_{\mathrm{row}}, \delta_{\mathrm{stage}}, 
 \emph{Linear skew ($B \nmid \mathrm{ld}$):} Skewed stride $\mathrm{ld}' = \mathrm{ld} + \delta_{\mathrm{row}}$ gives vertical step $(\mathrm{ld}'/V) \bmod m_B$; setting $\gcd(\mathrm{ld}'/V, m_B) = 1$ visits all $m_B$ bank groups across consecutive rows ($\kappa_{\mathrm{in}} = 1$), and choosing $\delta_{\mathrm{stage}}$ so that the effective stage bases $\{s(\mathrm{rows}\,\mathrm{ld}' + \delta_{\mathrm{stage}}) \bmod B\}$ maintain circular separation $\ge w_{\mathrm{slice}}$ separates stages ($\kappa_{\mathrm{cr}} = 1$).
 \end{proof}
 
-\subsection{Circular Bank-Phase Rotation}
-\label{sec:zero_waste}
-
+\paragraph{Circular Bank-Phase Rotation.}\label{sec:zero_waste}
 To eliminate the $25\%$--$50\%$ dummy padding of~\cite{MoonSaavedra1998}, only active tiles ($S_{\mathrm{stage}}$ words per stage) reside in circular scratchpads. When $R$ live buffers each span $w_{\mathrm{slice}}$ consecutive banks ($V \mid w_{\mathrm{slice}}$), a $V$-aligned modular stage offset $\delta_0$ ($V \mid \delta_0$) separates them iff $R w_{\mathrm{slice}} \le B$ (pigeonhole gate):
 \begin{equation}
 \label{eq:phase_rot}
