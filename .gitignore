@@ -19,6 +19,7 @@ arxiv_submission.tar.gz
 *.nav
 *.snm
 *.vrb
+comment.cut
 
 # Python bytecode and virtual environments
 __pycache__/
@@ -35,3 +36,6 @@ Thumbs.db
 *.swo
 .vscode/
 .idea/
+
+# Local environment
+.licenses/
