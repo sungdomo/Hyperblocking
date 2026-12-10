@@ -681,12 +681,12 @@ def make_fig3(dram_data: dict) -> None:
         ("Sep", gm1["Separate W+S"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Separate W+S"]["fifo"]["pct_of_16gbps_peak"], False),
         ("1DBDL", gm1["Single-Array BDL"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Single-Array BDL"]["fifo"]["pct_of_16gbps_peak"], False),
         ("WavBDL", gm1["Wave-Striped BDL"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Wave-Striped BDL"]["fifo"]["pct_of_16gbps_peak"], False),
-        ("Nat1KB", gm1["Natural 1KB Row-BDL"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Natural 1KB Row-BDL"]["fifo"]["pct_of_16gbps_peak"], False),
-        ("HB-Cap", gm1["Coupled Hyperblocking"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Coupled Hyperblocking"]["fifo"]["pct_of_16gbps_peak"], True),
+        ("Dense", gm1["Natural 1KB Row-BDL"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Natural 1KB Row-BDL"]["fifo"]["pct_of_16gbps_peak"], False),
+        ("Capsule", gm1["Coupled Hyperblocking"]["frfcfs"]["pct_of_16gbps_peak"], gm1["Coupled Hyperblocking"]["fifo"]["pct_of_16gbps_peak"], True),
         ("Contig", kv1["Contiguous Strided KV"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Contiguous Strided KV"]["fifo"]["pct_of_16gbps_peak"], False),
         ("4KBClr", kv1["Bank-Colored 4KB PagedAttn"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Bank-Colored 4KB PagedAttn"]["fifo"]["pct_of_16gbps_peak"], False),
         ("1KBXOR", kv1["Bank-XOR 1KB Sub-Paged KV"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Bank-XOR 1KB Sub-Paged KV"]["fifo"]["pct_of_16gbps_peak"], False),
-        ("HB-KV", kv1["Bank-Partitioned KV Hyperblocking"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Bank-Partitioned KV Hyperblocking"]["fifo"]["pct_of_16gbps_peak"], True),
+        ("BankHalf", kv1["Bank-Partitioned KV Hyperblocking"]["frfcfs"]["pct_of_16gbps_peak"], kv1["Bank-Partitioned KV Hyperblocking"]["fifo"]["pct_of_16gbps_peak"], True),
     ]
     sep_x = ax0 + aw * (5.0 / 9.0)
     c.line(sep_x, ay0, sep_x, ay0 + ah, lw=0.8, rgb=SLATE_LIGHT, dash="3 2")
@@ -726,12 +726,12 @@ def make_fig3(dram_data: dict) -> None:
         ("Sep", gm8["Separate W+S"]["frfcfs_8ch"]["pct_of_peak"], gm8["Separate W+S"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
         ("1DBDL", gm8["Single-Array BDL"]["frfcfs_8ch"]["pct_of_peak"], gm8["Single-Array BDL"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
         ("WavBDL", gm8["Wave-Striped BDL"]["frfcfs_8ch"]["pct_of_peak"], gm8["Wave-Striped BDL"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
-        ("Nat1KB", gm8["Natural 1KB Row-BDL"]["frfcfs_8ch"]["pct_of_peak"], gm8["Natural 1KB Row-BDL"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
-        ("HB-Cap", gm8["Coupled Hyperblocking"]["frfcfs_8ch"]["pct_of_peak"], gm8["Coupled Hyperblocking"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], True),
+        ("Dense", gm8["Natural 1KB Row-BDL"]["frfcfs_8ch"]["pct_of_peak"], gm8["Natural 1KB Row-BDL"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
+        ("Capsule", gm8["Coupled Hyperblocking"]["frfcfs_8ch"]["pct_of_peak"], gm8["Coupled Hyperblocking"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], True),
         ("Contig", kv8["Contiguous Strided KV"]["frfcfs_8ch"]["pct_of_peak"], kv8["Contiguous Strided KV"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
         ("4KBClr", kv8["Bank-Colored 4KB PagedAttn"]["frfcfs_8ch"]["pct_of_peak"], kv8["Bank-Colored 4KB PagedAttn"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
         ("1KBXOR", kv8["Bank-XOR 1KB Sub-Paged KV"]["frfcfs_8ch"]["pct_of_peak"], kv8["Bank-XOR 1KB Sub-Paged KV"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], False),
-        ("HB-KV", kv8["Bank-Partitioned KV Hyperblocking"]["frfcfs_8ch"]["pct_of_peak"], kv8["Bank-Partitioned KV Hyperblocking"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], True),
+        ("BankHalf", kv8["Bank-Partitioned KV Hyperblocking"]["frfcfs_8ch"]["pct_of_peak"], kv8["Bank-Partitioned KV Hyperblocking"]["frfcfs_8ch_rochrababgco"]["pct_of_peak"], True),
     ]
     sep_x2 = bx0 + bw * (5.0 / 9.0)
     c.line(sep_x2, by0, sep_x2, by0 + bh, lw=0.8, rgb=SLATE_LIGHT, dash="3 2")
@@ -805,10 +805,10 @@ def make_fig3(dram_data: dict) -> None:
     c.text(17, cy0 + ch_p / 2, "Useful BW (% Peak)", size=8.6, align="center", angle=90)
     lx_c, ly_c = cx0 + 6, cy0 + ch_p - 21
     c.rect(lx_c, ly_c, 284, 16, fill=WHITE, stroke=SLATE_LIGHT, lw=0.5)
-    c.rect(lx_c + 4, ly_c + 5, 7, 6, fill=OI_SKY, stroke=BAR_EDGE, lw=0.4); c.text(lx_c + 13, ly_c + 5, "Nat-1KB FIFO", size=6.0)
-    c.rect(lx_c + 72, ly_c + 5, 7, 6, fill=OI_VERMILION, stroke=BAR_EDGE, lw=0.4); c.text(lx_c + 81, ly_c + 5, "HB-Cap FIFO", size=6.0, bold=True, rgb=OI_VERMILION)
-    c.rect(lx_c + 142, ly_c + 5, 7, 6, fill=GRAY_MID, stroke=BAR_EDGE, lw=0.4); c.text(lx_c + 151, ly_c + 5, "Nat FR-FCFS", size=6.0)
-    c.rect(lx_c + 214, ly_c + 5, 7, 6, fill=OI_BLUE, stroke=BAR_EDGE, lw=0.4); c.text(lx_c + 223, ly_c + 5, "HB FR-FCFS", size=6.0)
+    c.rect(lx_c + 4, ly_c + 5, 7, 6, fill=OI_SKY, stroke=BAR_EDGE, lw=0.4); c.text(lx_c + 13, ly_c + 5, "Dense FIFO", size=6.0)
+    c.rect(lx_c + 72, ly_c + 5, 7, 6, fill=OI_VERMILION, stroke=BAR_EDGE, lw=0.4); c.text(lx_c + 81, ly_c + 5, "Capsule FIFO", size=6.0, bold=True, rgb=OI_VERMILION)
+    c.rect(lx_c + 142, ly_c + 5, 7, 6, fill=GRAY_MID, stroke=BAR_EDGE, lw=0.4); c.text(lx_c + 151, ly_c + 5, "Dense FR-FCFS", size=6.0)
+    c.rect(lx_c + 214, ly_c + 5, 7, 6, fill=OI_BLUE, stroke=BAR_EDGE, lw=0.4); c.text(lx_c + 223, ly_c + 5, "Capsule FR-FCFS", size=6.0)
 
     # --- Panel (d): FIFO Row-Buffer Miss Rate Across Burst Configs ---
     dx0, dy0, dw, dh = 418, 42, 278, 144
@@ -860,10 +860,10 @@ def make_fig3(dram_data: dict) -> None:
     c.text(381, dy0 + dh / 2, "Row-Buffer Miss Rate (%)", size=8.6, align="center", angle=90)
     lx_d, ly_d = dx0 + 4, dy0 + dh - 21
     c.rect(lx_d, ly_d, 270, 16, fill=WHITE, stroke=SLATE_LIGHT, lw=0.5)
-    c.rect(lx_d + 4, ly_d + 5, 7, 6, fill=OI_SKY, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 13, ly_d + 5, "Nat-1KB", size=6.0)
-    c.rect(lx_d + 54, ly_d + 5, 7, 6, fill=OI_ORANGE, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 63, ly_d + 5, "Row-Aln", size=6.0)
+    c.rect(lx_d + 4, ly_d + 5, 7, 6, fill=OI_SKY, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 13, ly_d + 5, "Dense", size=6.0)
+    c.rect(lx_d + 54, ly_d + 5, 7, 6, fill=OI_ORANGE, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 63, ly_d + 5, "Padded", size=6.0)
     c.rect(lx_d + 108, ly_d + 5, 7, 6, fill=OI_GREEN, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 117, ly_d + 5, "Wav-BDL", size=6.0)
-    c.rect(lx_d + 164, ly_d + 5, 7, 6, fill=OI_VERMILION, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 173, ly_d + 5, "Coupled Cap. (-32% to -44%)", size=6.0, bold=True, rgb=OI_VERMILION)
+    c.rect(lx_d + 164, ly_d + 5, 7, 6, fill=OI_VERMILION, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 173, ly_d + 5, "Capsule (-32% to -44%)", size=6.0, bold=True, rgb=OI_VERMILION)
 
     c.save_and_convert("fig3_hbm_pim_llm")
 
