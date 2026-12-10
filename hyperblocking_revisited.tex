@@ -2,13 +2,19 @@
 \anonymousfalse % Switch to \anonymoustrue for double-blind ACM TACO review
 \ifanonymous
   \PassOptionsToClass{anonymous,review}{acmart}
+\else
+  \PassOptionsToClass{nonacm}{acmart}
 \fi
 
 \documentclass[acmsmall,screen]{acmart}
 
 \acmJournal{TACO}
 \setcopyright{none}
-\settopmatter{printacmref=false,printccs=true,printfolios=true}
+\ifanonymous
+  \settopmatter{printacmref=true,printccs=true,printfolios=true}
+\else
+  \settopmatter{printacmref=false,printccs=true,printfolios=true}
+\fi
 \renewcommand\footnotetextcopyrightpermission[1]{}
 \acmYear{2026}
 
