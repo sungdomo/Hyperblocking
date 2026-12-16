@@ -430,7 +430,7 @@ class DiagramCanvas:
 
 
 # =============================================================================
-# Diagram 1: Macro Compiler & Guarded Lowering Pipeline (Section 1 / Section 3.4)
+# Diagram 1: Macro Compiler & Guarded Lowering Pipeline (Section 1 / Section 4)
 # =============================================================================
 
 def make_arch_overview(data: dict) -> None:
@@ -477,7 +477,7 @@ def make_arch_overview(data: dict) -> None:
             ("Unifies three partitioned-memory passes under formal compile-time guards (", BLACK, None),
             ("Sec. 1", ACM_PURPLE, "sec:intro"),
             (", ", BLACK, None),
-            ("Sec. 3.4", ACM_PURPLE, "sec:compiler"),
+            ("Sec. 4", ACM_PURPLE, "sec:compiler"),
             (")", BLACK, None),
         ],
         size=8.3,

@@ -184,7 +184,7 @@ Rather than applying repacking indiscriminately, we recast hyperblocking as a de
   \item \emph{Critique and guarded HNF compaction (\sref{sec:ccm_bg}, \sref{sec:hnf}, \appref{app:historical}):} A diagnosis of where the classical cost model and transformation break on accelerators, four errata in the original paper, and exact bounds on the wasted space of the compacted buffer (\propref{prop:hnf_qbox}). These bounds drive integer HNF compaction with identity, sparsity ($>25\%$ slack), and non-affine guards.
   \item \emph{Zero-padding scratchpad bank synthesis (\sref{sec:gf2}):} Necessary and sufficient $\mathbb{F}_2$ rank conditions for conflict-free XOR swizzles and Hopper TMA descriptors on power-of-two banks (\thmref{thm:gf2_synth}), a stage-rotation gate that removes dummy padding, and modular rotation for bank counts with odd factors (\propref{prop:lmod}).
   \item \emph{Row-coupled DRAM capsules (\sref{sec:dram_model}, \sref{sec:capsule_synth}, \sref{sec:hbm}):} $1\text{ KB}$ records that co-locate quantized weights with their scales ($<2\%$ slack), and an $8{+}8$ bank-half split for KV-cache blocks, evaluated in DRAMsim3 and with GPU L1 sector counters.
-  \item \emph{Multi-frontend compiler and empirical boundaries (\sref{sec:compiler}, \secref{sec:eval}):} CUTLASS/CuTe, Triton, and MLIR frontends that lower our planning corpus to standalone CUDA kernels, and a measurement of where these kernels match---and where they trail---hand-written templates, vendor libraries, and DRAMsim3 baselines.
+  \item \emph{Multi-frontend compiler and empirical boundaries (\secref{sec:compiler}, \secref{sec:eval}):} CUTLASS/CuTe, Triton, and MLIR frontends that lower our planning corpus to standalone CUDA kernels, and a measurement of where these kernels match---and where they trail---hand-written templates, vendor libraries, and DRAMsim3 baselines.
 \end{itemize}
 
 \begin{figure}[t]
@@ -194,13 +194,13 @@ Rather than applying repacking indiscriminately, we recast hyperblocking as a de
   \begin{picture}(720,224)
     \put(0,0){\includegraphics[width=\textwidth]{figures/fig_arch_overview.pdf}}
     \put(367.7,209.1){\hyperref[sec:intro]{\rule{0pt}{9.3\unitlength}\hspace*{29.2\unitlength}}}
-    \put(402.1,209.1){\hyperref[sec:compiler]{\rule{0pt}{9.3\unitlength}\hspace*{38.3\unitlength}}}
+    \put(402.1,209.1){\hyperref[sec:compiler]{\rule{0pt}{9.3\unitlength}\hspace*{29.4\unitlength}}}
     \put(339.1,155.8){\hyperref[sec:hnf]{\rule{0pt}{8.8\unitlength}\hspace*{35.5\unitlength}}}
     \put(309.4,98.3){\hyperref[sec:gf2]{\rule{0pt}{8.8\unitlength}\hspace*{35.4\unitlength}}}
     \put(296.4,40.8){\hyperref[sec:capsule_synth]{\rule{0pt}{8.8\unitlength}\hspace*{35.4\unitlength}}}
   \end{picture}%
 \endgroup
-  \caption{End-to-end lowering pipeline of HBSynth (\sref{sec:compiler}). Three frontends and target hardware specs feed three partitioned-memory synthesis passes, each paired with a compile-time guard. The outputs are \hbRevThreeAffKernelCntH{} standalone CUDA kernels, DRAMsim3 and mixed-radix $\mathcal{L}_{\mathrm{mod}}$ traces, and \hbCorpusAcc/\hbCorpusTotal{} lowered corpus plans (\hbCompTotMs\text{ ms} in total). The stage gate $R\cdot w_s \le B$ uses $w_s \equiv w_{\mathrm{slice}}$ (\eqfullref{eq:phase_rot}).}
+  \caption{End-to-end lowering pipeline of HBSynth (\secref{sec:compiler}). Three frontends and target hardware specs feed three partitioned-memory synthesis passes, each paired with a compile-time guard. The outputs are \hbRevThreeAffKernelCntH{} standalone CUDA kernels, DRAMsim3 and mixed-radix $\mathcal{L}_{\mathrm{mod}}$ traces, and \hbCorpusAcc/\hbCorpusTotal{} lowered corpus plans (\hbCompTotMs\text{ ms} in total). The stage gate $R\cdot w_s \le B$ uses $w_s \equiv w_{\mathrm{slice}}$ (\eqfullref{eq:phase_rot}).}
   \Description{Three-column architecture diagram showing CUTLASS/CuTe, Triton AST, MLIR frontends, and target hardware specs flowing into three synthesis passes in HBSynth paired with explicit guards: column-style HNF compaction with identity/slack bypass, GF(2)/TMA and modular bank mapping with disjoint-slice stage gating, and 1 KB DRAM row capsules, producing 10 CUDA kernels, DRAMsim3/L_mod plans, and 60/60 corpus plans.}
   \label{fig:arch_overview}
 \end{figure}
@@ -215,7 +215,7 @@ We evaluate HBSynth on a \hbCorpusTotal-kernel corpus, in DRAMsim3, and on NVIDI
 \end{itemize}
 
 \paragraph{Paper Organization.}
-\secref{sec:model} models direct-mapped caches ($CCM^*$), partitioned SRAM ($\mathcal{J}^*$), and DRAM row buffers, and \secref{sec:theory} presents column-style HNF compaction, $\mathbb{F}_2$/$\mathcal{L}_{\mathrm{mod}}$ bank synthesis, stage rotation, DRAM capsule packing, and compiler frontends. \secref{sec:eval} evaluates the \hbCorpusTotal-kernel corpus, multi-GPU silicon benchmarks, DRAMsim3 simulations, and scope limits; \secref{sec:related} situates related work; \secref{sec:conclusion} concludes; and \appsref{app:historical}--\ref{app:repro} give archival errata, extended GPU/DRAMsim3 data, and reproducibility maps.
+\secref{sec:model} models direct-mapped caches ($CCM^*$), partitioned SRAM ($\mathcal{J}^*$), and DRAM row buffers. \secref{sec:theory} presents the three synthesis passes (column-style HNF compaction, $\mathbb{F}_2$/$\mathcal{L}_{\mathrm{mod}}$ bank synthesis with stage rotation, and DRAM capsules), and \secref{sec:compiler} describes how HBSynth unifies them behind frontends, guards, and CUDA code generation. \secref{sec:eval} evaluates the \hbCorpusTotal-kernel corpus, multi-GPU silicon benchmarks, DRAMsim3 simulations, and scope limits; \secref{sec:related} situates related work; \secref{sec:conclusion} concludes; and \appsref{app:historical}--\ref{app:repro} give archival errata, extended GPU/DRAMsim3 data, and reproducibility maps.
 
 % =============================================================================
 \section{Memory Models}
@@ -309,7 +309,7 @@ updating $\mathrm{row}_b(t{+}1) = k$ (where $t_{\mathrm{RP}}$, $t_{\mathrm{RCD}}
 Because stateful row timing also interacts with bank-level parallelism and periodic refresh, we evaluate DRAM layouts via cycle-accurate DRAMsim3 replay (\sref{sec:hbm}) rather than a closed-form contour surface. Guided by this model, HBSynth's DRAM pass either co-locates coupled streams inside one $R_{\mathrm{row}}$-byte row or partitions decoupled key and value streams onto disjoint bank halves (\sref{sec:capsule_synth}).
 
 % =============================================================================
-\section{Layout Synthesis and Compiler}
+\section{Layout Synthesis}
 \label{sec:theory}
 
 This section turns the models of \secref{sec:model} into transformations, each paired with a compile-time guard that decides when \emph{not} to apply it. \tabref{tab:notation} collects the notation used from here on.
@@ -471,16 +471,43 @@ Unlike weight--scale pairs, PagedAttention key and value blocks are fetched as l
 \paragraph{Applicability Boundary.}
 DRAM row-hit gains depend on two conditions: linear address-to-row mappings and in-order or shallow-queue controllers (as in near-bank PIM or FIFO DRAMsim3 channels). Under deep out-of-order FR-FCFS schedulers, command reordering absorbs most separate-row conflicts automatically (\sref{sec:hbm}). On physical GPUs, where DRAM address hashing is opaque, we do not claim hardware DRAM row co-residence; instead, the same $1024\text{ B}$-aligned $8\text{-row}\times 7\text{-group}$ capsule functions as an L1 cacheline co-locality layout that cuts global load sectors (\expref{3}).
 
-\subsection{Frontends and Code Generation}
+% =============================================================================
+\section{The HBSynth Compiler}
 \label{sec:compiler}
 
-HBSynth (\texttt{sim/\allowbreak hb\_\allowbreak compiler.py}, \figref{fig:arch_overview}) lowers affine subscripts, stride and quantization specs, and lane-bit patterns against a target hardware spec into standalone C++/CUDA kernels. The \hbRevThreeAffKernelCntH{} GPU entry points evaluated in \secref{sec:eval} cover SIMT GEMM, Ampere Tensor-Core GEMM, Hopper TMA/warpgroup MMA (\texttt{wgmma}), FlashAttention, 1D/2D HNF convolutions, and a W4A16 capsule GEMV. Synthesizing all of them takes \hbCompTotMs\text{ ms}, including \hbCompGFTwoMs\text{ ms} to search $4{,}096$ split-bit $\mathbb{F}_2$ masks; \appsref{app:gpu_details} and~\ref{app:repro} list code sizes and generated files. Three frontends drive this pipeline:
+This section describes how HBSynth (\figref{fig:arch_overview}, implemented in \texttt{sim/\allowbreak hb\_\allowbreak compiler.py} and \texttt{sim/\allowbreak real\_\allowbreak kernel\_\allowbreak corpus.py}) packages the layout passes of \secref{sec:theory} into an end-to-end compiler from kernel specifications to standalone CUDA code.
+
+\subsection{Unified IR and Guarded Pass Pipeline}
+\label{sec:compiler_ir}
+
+Every frontend lowers its input into two immutable descriptors:
 \begin{itemize}
-  \item \emph{CUTLASS/CuTe collective frontend:} Parses SMEM layout tags, TMA descriptors, and stages, verified against \hbCorpusCutlassHdrMatched/\hbCorpusCutlassHdrChecked{} headers in CUTLASS~v3.6.0.
-  \item \emph{Triton AST frontend:} Extracts \texttt{tl.dot}, quantized bit-packing, non-affine index guards, and SMEM/scratchpad bank targets from Python \texttt{@triton.jit} ASTs.
-  \item \emph{MLIR affine/\textup{\texttt{linalg}}/\textup{\texttt{nvgpu}} frontend:} Extracts loop bounds, affine stride matrices $H$, and \texttt{nvgpu}/\texttt{memref} stages.
+  \item \texttt{ZAPMTarget} specifies the target memory tier (\texttt{gpu\_smem}, \texttt{npu\_sbuf}, or \texttt{dram\_row}), bank count $B$, word and vector width $V$, scratchpad capacity, and DRAM row size $R_{\mathrm{row}}$.
+  \item \texttt{WorkloadSpec} captures tensor subscripts, loop variables and bounds, warp lane-bit access patterns, pipeline stage count $R$, per-stage bank slice width $w_{\mathrm{slice}}$, precision, and quantization group parameters.
 \end{itemize}
-\sref{sec:eval_setup} evaluates coverage across the \hbCorpusTotal-kernel planning corpus.
+The compiler driver \texttt{compile\_\allowbreak workload()} lowers a \texttt{WorkloadSpec} and \texttt{ZAPMTarget} pair into a \texttt{CompiledLayoutPlan} by running the passes of \secref{sec:theory} in sequence:
+\begin{enumerate}
+  \item \emph{Affine HNF compaction and guards:} Subscripts are parsed into a stride matrix $H$ and factored via column-style HNF (\eqfullref{eq:hnf}). Non-affine subscripts raise \texttt{NonAffineIndexError}, routing dynamic or indirect workloads to unpacked static guards (\texttt{NON\_\allowbreak AFFINE\_\allowbreak INDEX}, \texttt{STATIC\_\allowbreak UNPACKED\_\allowbreak 64x64\_\allowbreak TILE}, or \texttt{GUARDED\_\allowbreak BAND\_\allowbreak M\_\allowbreak CRIT}); affine nests with $\Lambda{=}I$ or $\sigma_Q > 25\%$ bypass compaction (\texttt{HNF\_\allowbreak IDENTITY\_\allowbreak NO\_\allowbreak COMPACTION} or \texttt{HNF\_\allowbreak QBOX\_\allowbreak SLACK\_\allowbreak EXCEEDED}, \propref{prop:hnf_qbox}).
+  \item \emph{Scratchpad bank synthesis:} On power-of-two \texttt{gpu\_smem} banks, the $\mathbb{F}_2$ solver (\thmref{thm:gf2_synth}) searches binary matrices $F$ over candidate source bits and automatically relaxes vector alignment when $v_X < v$ (\texttt{SUBVECTOR\_\allowbreak RELAX\_\allowbreak V1}). On composite \texttt{npu\_sbuf} banks, the compiler switches to modular rotation $\mathcal{L}_{\mathrm{mod}}$ (\propref{prop:lmod}).
+  \item \emph{Stage-rotation gate:} For multi-stage scratchpad pipelines ($R > 1$), the pigeonhole gate (\eqfullref{eq:phase_rot}) enables circular bank-phase rotation iff $R w_{\mathrm{slice}} \le B$, emitting \texttt{CROSS\_\allowbreak STAGE\_\allowbreak ROT\_\allowbreak DISABLED} when full-warp pipelines touch all banks.
+  \item \emph{DRAM row capsules:} When quantization and row-buffer size $R_{\mathrm{row}}$ are active, \eqfullref{eq:capsule_pack} synthesizes a \texttt{CapsulePlan} sizing the burst-aligned group count $g_{\max}$ and trailing alignment slack.
+\end{enumerate}
+Crucially, guards never abort compilation or silently emit a conflicting layout: any bypassed pass records an explicit reason string in \texttt{CompiledLayoutPlan} and falls back cleanly to the uncompacted or unrotated schedule.
+
+\subsection{Frontends}
+\label{sec:compiler_frontends}
+
+Three lightweight frontends normalize heterogeneous kernel descriptions into \texttt{WorkloadSpec} and \texttt{ZAPMTarget} pairs:
+\begin{itemize}
+  \item \emph{CUTLASS/CuTe collective frontend} (\texttt{parse\_\allowbreak cute\_\allowbreak collective\_\allowbreak spec}): Extracts \texttt{TileShape}, \texttt{Element}, \texttt{Stages}, \texttt{SliceBanks}, \texttt{GmmaMajor}, TMA/\texttt{WGMMA}/\texttt{LDMATRIX}/\texttt{LDS} access tags, and affine subscripts, while flagging grouped dynamic-M GEMMs (\texttt{GemmGrouped}) for static guarding.
+  \item \emph{Triton AST frontend} (\texttt{parse\_\allowbreak triton\_\allowbreak jit\_\allowbreak source}): Walks \texttt{@triton.jit} Python ASTs via \texttt{ast.parse} to detect \texttt{tl.dot} operations, indirect token gathers (\texttt{tok\_ids}, \texttt{expert\_offsets}, \texttt{idx[...]}), PagedAttention \texttt{block\_table} indexing, W4A16 quantization specs, and target bank/row metadata.
+  \item \emph{MLIR affine/memref/nvgpu frontend} (\texttt{parse\_\allowbreak mlir\_\allowbreak affine\_\allowbreak ir}): Parses \texttt{affine.for} loop bounds, \texttt{affine\_map} stride matrices $H$, indirect \texttt{memref.load} gathers, and target annotations.
+\end{itemize}
+
+\subsection{CUDA Code Generation and Self-Verification}
+\label{sec:compiler_codegen}
+
+From the synthesized plans, \texttt{emit\_\allowbreak cuda\_\allowbreak header()} generates the standalone C++17/CUDA header \texttt{sim/\allowbreak generated\_\allowbreak hb\_\allowbreak kernels.cuh}. For power-of-two XOR maps, it emits bitwise helpers (\texttt{gf2\_\allowbreak swizzle\_\allowbreak fp32\_\allowbreak word} and \texttt{gf2\_\allowbreak swizzle\_\allowbreak fp16\_\allowbreak 128b\_\allowbreak half}) and factors each matrix $F$ into separate row/tile and $k$-step helpers (\texttt{gf2\_\allowbreak swizzle\_\allowbreak fp32\_\allowbreak m} and \texttt{gf2\_\allowbreak swizzle\_\allowbreak fp32\_\allowbreak k\_\allowbreak xor}) so loop-invariant swizzle bits can be hoisted outside inner loops. For Tensor Cores, the emitter produces Ampere \texttt{cp.async} + \texttt{ldmatrix} GEMM and FlashAttention kernels as well as Hopper TMA \texttt{SWIZZLE\_128B} + \texttt{wgmma} kernels synchronized via \texttt{mbarrier}. For HNF and DRAM capsules, it emits \texttt{hnf\_\allowbreak conv\_\allowbreak q} and \texttt{hnf\_\allowbreak conv\_\allowbreak phys\_\allowbreak row} pack-and-contract convolution kernels alongside the $1{,}024\text{ B}$-aligned \texttt{GenInt4Capsule1024} struct ($896\text{ B}$ weights, $112\text{ B}$ FP16 scales, $16\text{ B}$ padding) and W4A16 capsule GEMV kernel. Prior to any GPU run, Python self-tests and $17$ compiled host algebraic checks (\texttt{-DHOST\_\allowbreak SELF\_\allowbreak TEST}) verify HNF bijectivity, $\mathbb{F}_2$ involution ($\mathcal{L}_F^2 = \mathrm{id}$), and capsule alignment.
 
 % =============================================================================
 \section{Evaluation}
@@ -560,9 +587,9 @@ All GPU runs open with a ${\ge}250\text{ ms}$ boost warm-up. C++/CUDA kernels ru
 The planning corpus contains $15$ kernels each from CUTLASS, Triton, MLIR, and CNN/audio/stencil code (manifest in \texttt{sim/\allowbreak corpus\_\allowbreak 60\_\allowbreak manifest.json}). HBSynth produces a valid lowering plan for all \hbCorpusAcc/\hbCorpusTotal{} specs in \hbCorpusTotMs\text{ ms} total (\hbCorpusMedMs\text{ ms} median, \hbCorpusPNineFiveMs\text{ ms} p95); \tabref{tab:corpus} breaks the outcomes down by source.
 \begin{itemize}
   \item \emph{Active transforms (\hbCorpusActiveCnt):} \hbCorpusActiveGF{} $\mathbb{F}_2$ swizzles, \hbCorpusActiveHnf{} HNF compactions, \hbCorpusActiveTma{} TMA box plans, \hbCorpusActiveDram{} DRAM/KV plans, and \hbCorpusActiveLmod{} $\mathcal{L}_{\mathrm{mod}}$ rotations.
-  \item \emph{Guarded specs (\hbCorpusFallbackCnt):} \hbCorpusFbHnfId{} HNF identity bypasses (\texttt{HNF\_\allowbreak IDENTITY\_\allowbreak NO\_\allowbreak COMPACTION}), \hbCorpusFbHnfSlack{} sparse $\vec{q}$-boxes (\texttt{HNF\_\allowbreak QBOX\_\allowbreak SLACK\_\allowbreak EXCEEDED}), \hbCorpusFbMoeGuard{} out-of-scope data-dependent kernels (\hbCorpusFbNonAff{} indirect gathers flagged \texttt{NON\_\allowbreak AFFINE\_\allowbreak INDEX} and one dynamic grouped GEMM kept at \texttt{STATIC\_\allowbreak UNPACKED\_\allowbreak 64x64\_\allowbreak TILE}), and \hbCorpusFbSubvec{} sub-vector access that relaxes alignment (\texttt{SUBVECTOR\_\allowbreak RELAX\_\allowbreak V1}). Separately, \texttt{CROSS\_\allowbreak STAGE\_\allowbreak ROT\_\allowbreak DISABLED} switches off stage rotation for \hbCorpusFbCrossStage{} full-warp pipelines.
+  \item \emph{Guarded specs (\hbCorpusFallbackCnt):} \hbCorpusFbHnfId{} HNF identity bypasses (\texttt{HNF\_\allowbreak IDENTITY\_\allowbreak NO\_\allowbreak COMPACTION}), \hbCorpusFbHnfSlack{} sparse $\vec{q}$-boxes (\texttt{HNF\_\allowbreak QBOX\_\allowbreak SLACK\_\allowbreak EXCEEDED}), \hbCorpusFbMoeGuard{} out-of-scope data-dependent kernels (\hbCorpusFbNonAff{} indirect gathers flagged \texttt{NON\_\allowbreak AFFINE\_\allowbreak INDEX} and one dynamic grouped GEMM using \texttt{STATIC\_\allowbreak UNPACKED\_\allowbreak 64x64\_\allowbreak TILE}), and \hbCorpusFbSubvec{} sub-vector access that relaxes alignment (\texttt{SUBVECTOR\_\allowbreak RELAX\_\allowbreak V1}). Separately, \texttt{CROSS\_\allowbreak STAGE\_\allowbreak ROT\_\allowbreak DISABLED} switches off stage rotation for \hbCorpusFbCrossStage{} full-warp pipelines.
 \end{itemize}
-Most of the corpus lies outside existing single-mechanism tools: \hbCorpusNonSingleCnt/\hbCorpusTotal{} (\hbCorpusNonSinglePct\%) specs need more than one CuTe functor, and \hbCorpusBeyondTritonCnt/\hbCorpusTotal{} (\hbCorpusBeyondTritonPct\%) fall outside power-of-two Triton $\mathbb{F}_2$ layouts (\hbCorpusBeyondTritonActCnt{} active non-$\mathbb{F}_2$ transforms plus \hbCorpusFallbackCnt{} guarded specs). The \hbRevThreeAffKernelCntH{} kernels we run on GPUs are emitted by this same pipeline.
+CUTLASS descriptor parsing is verified against \hbCorpusCutlassHdrMatched/\hbCorpusCutlassHdrChecked{} headers in CUTLASS~v3.6.0. Most of the corpus lies outside existing single-mechanism tools: \hbCorpusNonSingleCnt/\hbCorpusTotal{} (\hbCorpusNonSinglePct\%) specs need more than one CuTe functor, and \hbCorpusBeyondTritonCnt/\hbCorpusTotal{} (\hbCorpusBeyondTritonPct\%) fall outside power-of-two Triton $\mathbb{F}_2$ layouts (\hbCorpusBeyondTritonActCnt{} active non-$\mathbb{F}_2$ transforms plus \hbCorpusFallbackCnt{} guarded specs). From this pipeline, \texttt{emit\_\allowbreak cuda\_\allowbreak header()} synthesizes the \hbRevThreeAffKernelCntH{} standalone GPU kernels we benchmark below (covering SIMT GEMM, Ampere Tensor-Core GEMM, Hopper TMA/\texttt{wgmma}, FlashAttention, 1D/2D HNF convolutions, and W4A16 capsule GEMV) in \hbCompTotMs\text{ ms} total---including \hbCompGFTwoMs\text{ ms} to search $4{,}096$ split-bit $\mathbb{F}_2$ masks and \hbCompTmaMs\text{ ms} on canonical 3-bit FP16 TMA (\appsref{app:gpu_details} and~\ref{app:repro} list code sizes and generated files).
 
 \begin{table}[t]
 \centering
@@ -904,7 +931,7 @@ Near-bank PIM designs~\cite{Kwon2021FIMDRAM,Park2024AttAcc} pay row-activation p
 Revisiting classical hyperblocking~\cite{MoonSaavedra1998} shows that its central principle---decoupling logical tile order from physical partition mapping---remains potent on uncached accelerator memories, provided its classical defects are repaired. Implemented inside HBSynth (\hbCorpusActiveCnt{} active transforms and \hbCorpusFallbackCnt{} guards across \hbCorpusTotal{} specs, emitting \hbRevThreeAffKernelCntH{} evaluated CUDA kernels on T4, A100, and H100), guarded hyperblocking succeeds in three regimes:
 \begin{itemize}
   \item \emph{Scratchpad bank synthesis:} Zero-waste $\mathbb{F}_2$/$\mathcal{L}_{\mathrm{mod}}$ mapping and circular stage rotation eliminate split-bit and odd-bank conflicts (\hbSuiteHB/\hbSuiteTot{} automation specs, \hbMrAdmPass{} odd-bank configs, \hbRevThreeSixATmaEightKH\text{ TFLOPS} Hopper TMA), with loop-invariant XOR hoisting flattening all $672$ SIMT maps.
-  \item \emph{Guarded HNF compaction:} Column-style HNF shrinks explicit strided convolution workspaces by \hbSevenAMemShrinkDir$\times$--\hbSevenCShrinkDir$\times$ while bypassing identity and sparse nests.
+  \item \emph{Guarded HNF compaction:} Column-style HNF shrinks explicit strided convolution buffers by \hbSevenAMemShrinkDir$\times$--\hbSevenCShrinkDir$\times$ while bypassing identity and sparse nests.
   \item \emph{DRAM capsules:} $1\text{ KB}$ weight--scale capsules cut simulated $32\text{ B}$ FIFO row misses by \hbDramPcMissRed\%{} and reduce physical GPU W4A16 L1 load sectors by $12.23\%$.
 \end{itemize}
 
