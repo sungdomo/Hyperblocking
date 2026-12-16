@@ -485,7 +485,7 @@ def make_arch_overview(data: dict) -> None:
         color=BLACK,
         valign="middle",
     )
-    c.text(714, 11, f"Compile time: {compile_ms:.1f} ms  |  Corpus: {n_act}+{n_grd}={n_tot} specs", size=7.7, color=GRAY_DARK, align="right", valign="middle")
+    c.text(714, 11, f"10-kernel emit: {compile_ms:.1f} ms  |  Corpus: {n_act}+{n_grd}={n_tot} specs", size=7.7, color=GRAY_DARK, align="right", valign="middle")
 
     fe_cards = [
         ("CUTLASS / CuTe", "SMEM tags, TMA boxes, stages", OI_BLUE),
@@ -639,7 +639,7 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
         c.rect(px, py, pw, ph, fill=PANEL_BG, stroke=SLATE_LIGHT, lw=0.9, r=4.5)
 
     # -------------------------------------------------------------------------
-    # Panel (a): Column-Style HNF q-Box Compaction (Exp 7a: H = [4, 6])
+    # Panel (a): Column-Style HNF q-Box Compaction (Exp 7A: H = [4, 6])
     # -------------------------------------------------------------------------
     ax, ay = pxs[0], pys[0]
     c.rect(ax, ay, pw, 20, fill=tint(OI_BLUE, 0.14), stroke=OI_BLUE, lw=0.8, r=4.0)
@@ -648,7 +648,7 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
         ay + 10,
         [
             ("(a) Column-Style HNF q-Box Compaction (", OI_BLUE, None),
-            ("Exp 7a", ACM_PURPLE, "exp:7a"),
+            ("Exp 7A", ACM_PURPLE, "exp:7A"),
             (": H = [4, 6])", OI_BLUE, None),
         ],
         size=8.0,
