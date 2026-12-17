@@ -148,29 +148,33 @@ Loop tiling improves data locality by staging sub-tensors in fast local memory s
 
 Accelerator memory hierarchies depart from this CPU design in two ways that reopen conflict-driven serialization. First, GPUs and neural processing units (NPUs) expose software-managed memories---such as 32-bank GPU shared memory (SMEM) and multi-bank NPU scratchpads---without tag associativity, so a fixed address-to-bank mapping can serialize even contiguous tiles. Second, each DRAM bank keeps a single open row that behaves like a one-entry direct-mapped cache whose state persists across commands, so the benefit of a data layout depends on how the memory controller orders requests (\sref{sec:dram_model}). In both tiers, contention causes serialization without any capacity miss: packing a tile into a contiguous buffer no longer guarantees conflict-free execution.
 
-\paragraph{Revisiting and Critiquing Classical Hyperblocking.}
+\paragraph{Revisiting and Critiquing Classical Hyperblocking}
 Moon and Saavedra~\cite{MoonSaavedra1998} introduced hyperblocking on direct-mapped CPU caches to decouple tile shape from cache-set aliasing. Its core principle---decoupling logical iteration order from physical partition mapping---translates directly to uncached accelerator scratchpads and DRAM row buffers. However, revisiting the original formulation exposes three structural defects on modern workloads: (a)~partial-column rational inversion drops valid elements under coupled loop indices (\sref{sec:hnf}, \appref{app:historical}); (b)~eager whole-matrix copying with $25\%$--$50\%$ dummy padding wastes scarce SRAM and DRAM capacity (\sref{sec:gf2}); and (c)~linear intra-tile offsets still collide on SRAM banks and DRAM rows. \tabref{tab:retrospective} contrasts this classical baseline with our modernized formulation.
 
 \begin{table}[t]
 \centering
-\caption{Critique of Classical Hyperblocking~\cite{MoonSaavedra1998} and Our Modernized Synthesis Formulation}
+\caption{Critique of Classical Hyperblocking~\cite{MoonSaavedra1998} and Our Modernized Synthesis Formulation.}
 \label{tab:retrospective}
 \scriptsize
 \setlength{\tabcolsep}{3.5pt}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.25cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.20cm}>{\raggedright\arraybackslash}p{4.45cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
-\textbf{Dimension} & \textbf{Classical Hyperblocking (Limitation)} & \textbf{Modernized Guarded Synthesizer (Ours)} \\
+\textbf{Dimension} & \textbf{Classical Hyperblocking (1998)} & \textbf{HBSynth (Ours)} \\
 \midrule
-Hardware target & Direct-mapped CPU L1 data cache & Banked SRAM/SMEM, HBM row buffers, and MLIR/CuTe/Triton backends \\
+Hardware target & Direct-mapped CPU L1 data cache & Banked GPU SMEM, mixed-radix NPU scratchpads, and row-buffered DRAM/HBM2 \\
+\addlinespace[3pt]
 Cost model & Analytical miss-ratio surface ($CCM^*$) & Diagnostic SRAM cost surface ($\mathcal{J}^*$) and stateful DRAM row-buffer model \\
+\addlinespace[3pt]
 Index mapping & Rational column-subset inversion (drops elements) & Full integer column-style HNF with a buffer-slack guard ($>25\%$) and deduplicated write-backs \\
-Conflict isolation & Whole-matrix copies with $25\%$--$50\%$ dummy padding & Zero-padding XOR and modular bank mapping, pipeline-stage rotation, and $1\text{ KB}$ DRAM row capsules \\
-Code generation & Manual loop transformations & Automated C++/CUDA emission of \hbRevThreeAffKernelCntH{} standalone affine and capsule kernels \\
+\addlinespace[3pt]
+Conflict isolation & Whole-matrix copies with $25\%$--$50\%$ dummy padding & Zero-padding $\mathbb{F}_2$ XOR and $\mathcal{L}_{\mathrm{mod}}$ bank mapping, pipeline-stage rotation, $1\text{ KB}$ DRAM capsules, and KV bank halves \\
+\addlinespace[3pt]
+Compiler pipeline & Manual loop transformations & CUTLASS/CuTe, Triton, and MLIR frontends; automated C++/CUDA emission of \hbRevThreeAffKernelCntH{} standalone affine and capsule kernels \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\paragraph{Testing the Idea on Three Modern AI Workload Pathologies.}
+\paragraph{Testing the Idea on Three Modern AI Workload Pathologies}
 To determine where repaired hyperblocking pays off---and where point fixes or alternative execution strategies win---we evaluate three contemporary AI access pathologies:
 \begin{itemize}
   \item \emph{Strided, overlapping reads vs.\ workspace bloat:} Strided convolutions and stencils reuse neighboring windows at non-unit steps. Im2Col inflates off-chip traffic, while direct indexing stalls on address arithmetic. We test whether compacting the accessed elements into a dense buffer beats both, and whether it can compete with implicit-GEMM libraries (\sref{sec:hnf_case}).
@@ -178,10 +182,10 @@ To determine where repaired hyperblocking pays off---and where point fixes or al
   \item \emph{Paired streams across DRAM rows:} Quantized LLM decoding reads packed low-bit weights and their per-group scales in lockstep. When the two arrays live in different DRAM rows, alternating accesses thrash the open row under in-order controllers, as in near-bank processing-in-memory (PIM)~\cite{Kwon2021FIMDRAM,Park2024AttAcc}; out-of-order High Bandwidth Memory (HBM2) controllers hide much of this cost (\sref{sec:dram_model}, \sref{sec:hbm}).
 \end{itemize}
 
-\paragraph{Guarded Synthesis and Contributions.}
+\paragraph{Guarded Synthesis and Contributions}
 Rather than applying repacking indiscriminately, we recast hyperblocking as a declarative synthesizer, HBSynth (\figref{fig:arch_overview}), that pairs each repaired transformation with a formal compile-time guard deciding when \emph{not} to hyperblock. Specifically, this retrospective makes four contributions:
 \begin{itemize}
-  \item \emph{Critique and guarded HNF compaction (\sref{sec:ccm_bg}, \sref{sec:hnf}, \appref{app:historical}):} A diagnosis of where the classical cost model and transformation break on accelerators, four errata in the original paper, and exact bounds on the wasted space of the compacted buffer (\propref{prop:hnf_qbox}). These bounds drive integer HNF compaction with identity, sparsity ($>25\%$ slack), and non-affine guards.
+  \item \emph{Critique and guarded HNF compaction (\sref{sec:ccm_bg}, \sref{sec:hnf}, \appref{app:historical}):} A diagnosis of where the classical cost model and transformation break on accelerators, two errata and two structural limitations in the original paper, and exact bounds on the wasted space of the compacted buffer (\propref{prop:hnf_qbox}). These bounds drive integer HNF compaction with identity, sparsity ($>25\%$ slack), and non-affine guards.
   \item \emph{Zero-padding scratchpad bank synthesis (\sref{sec:gf2}):} Necessary and sufficient $\mathbb{F}_2$ rank conditions for conflict-free XOR swizzles and Hopper TMA descriptors on power-of-two banks (\thmref{thm:gf2_synth}), a stage-rotation gate that removes dummy padding, and modular rotation for bank counts with odd factors (\propref{prop:lmod}).
   \item \emph{Row-coupled DRAM capsules (\sref{sec:dram_model}, \sref{sec:capsule_synth}, \sref{sec:hbm}):} $1\text{ KB}$ records that co-locate quantized weights with their scales ($<2\%$ slack), and an $8{+}8$ bank-half split for KV-cache blocks, evaluated in DRAMsim3 and with GPU L1 sector counters.
   \item \emph{Multi-frontend compiler and empirical boundaries (\secref{sec:compiler}, \secref{sec:eval}):} CUTLASS/CuTe, Triton, and MLIR frontends that lower our planning corpus to standalone CUDA kernels, and a measurement of where these kernels match---and where they trail---hand-written templates, vendor libraries, and DRAMsim3 baselines.
@@ -193,19 +197,19 @@ Rather than applying repacking indiscriminately, we recast hyperblocking as a de
   \setlength{\unitlength}{\dimexpr\textwidth/720\relax}%
   \begin{picture}(720,224)
     \put(0,0){\includegraphics[width=\textwidth]{figures/fig_arch_overview.pdf}}
-    \put(367.7,209.1){\hyperref[sec:intro]{\rule{0pt}{9.3\unitlength}\hspace*{29.2\unitlength}}}
-    \put(402.1,209.1){\hyperref[sec:compiler]{\rule{0pt}{9.3\unitlength}\hspace*{29.4\unitlength}}}
-    \put(339.1,155.8){\hyperref[sec:hnf]{\rule{0pt}{8.8\unitlength}\hspace*{35.5\unitlength}}}
-    \put(309.4,98.3){\hyperref[sec:gf2]{\rule{0pt}{8.8\unitlength}\hspace*{35.4\unitlength}}}
-    \put(296.4,40.8){\hyperref[sec:capsule_synth]{\rule{0pt}{8.8\unitlength}\hspace*{35.4\unitlength}}}
+    \put(367.2,208.5){\hyperref[sec:intro]{\rule{0pt}{10.0\unitlength}\hspace*{11.3\unitlength}}}
+    \put(383.2,208.5){\hyperref[sec:compiler]{\rule{0pt}{10.0\unitlength}\hspace*{11.5\unitlength}}}
+    \put(338.6,155.2){\hyperref[sec:hnf]{\rule{0pt}{9.4\unitlength}\hspace*{18.9\unitlength}}}
+    \put(308.9,97.7){\hyperref[sec:gf2]{\rule{0pt}{9.4\unitlength}\hspace*{18.8\unitlength}}}
+    \put(295.9,40.1){\hyperref[sec:capsule_synth]{\rule{0pt}{9.4\unitlength}\hspace*{18.8\unitlength}}}
   \end{picture}%
 \endgroup
   \caption{End-to-end lowering pipeline of HBSynth (\secref{sec:compiler}). Three frontends and target hardware specs feed three partitioned-memory synthesis passes, each paired with a compile-time guard. The outputs are \hbRevThreeAffKernelCntH{} standalone CUDA kernels (\hbCompTotMs\text{ ms} total synthesis), DRAMsim3 and mixed-radix $\mathcal{L}_{\mathrm{mod}}$ traces, and \hbCorpusAcc/\hbCorpusTotal{} lowered corpus plans. The stage gate $R\cdot w_s \le B$ uses $w_s \equiv w_{\mathrm{slice}}$ (\eqfullref{eq:phase_rot}).}
-  \Description{Three-column architecture diagram showing CUTLASS/CuTe, Triton AST, MLIR frontends, and target hardware specs flowing into three synthesis passes in HBSynth paired with explicit guards: column-style HNF compaction with identity/slack bypass, GF(2)/TMA and modular bank mapping with disjoint-slice stage gating, and 1 KB DRAM row capsules, producing 10 CUDA kernels, DRAMsim3/L_mod plans, and 60/60 corpus plans.}
+  \Description{Three-column architecture diagram showing CUTLASS/CuTe, Triton AST, MLIR frontends, and target hardware specs flowing into three synthesis passes in HBSynth paired with explicit guards: column-style HNF compaction with identity/slack bypass, F2/TMA and modular bank mapping with disjoint-slice stage gating, and 1 KB DRAM row capsules, producing 10 CUDA kernels, DRAMsim3/L_mod plans, and 60/60 corpus plans.}
   \label{fig:arch_overview}
 \end{figure}
 
-\paragraph{Empirical Verdict: Where Hyperblocking Applies---and Where It Stops.}
+\paragraph{Empirical Verdict: Where Hyperblocking Applies---and Where It Stops}
 We evaluate HBSynth on a \hbCorpusTotal-kernel corpus, in DRAMsim3, and on NVIDIA T4, A100, and H100 GPUs. We compare against hand-written kernels with the same tiling and schedule (\emph{matched templates}) and against vendor libraries (cuBLAS, cuDNN, CUTLASS, Triton, FlashAttention-2, Marlin, and PyTorch's Tensor-Core INT4 kernel \texttt{int4pack}; \tabsref{tab:theory_chain} and~\ref{tab:dual_baselines}). Four findings emerge:
 \begin{itemize}
   \item \emph{Scratchpad conflict removal works, but layout alone does not close the gap to vendor kernels.} HBSynth plans all \hbCorpusAcc/\hbCorpusTotal{} specs, and its emitted kernels remove SMEM load conflicts while matching their templates; the H100 TMA GEMM reaches \hbRevThreeSixATmaEightKH{} TFLOPS, comparable to equal-tile CUTLASS~3.x. Vendor kernels remain faster (\hbRevThreeSixARatioCubEightKH$\times$ of cuBLAS) because of \emph{persistent, warp-specialized schedules}---thread blocks that stay resident across tiles and dedicate warps to data movement---which HBSynth does not synthesize.
@@ -214,7 +218,7 @@ We evaluate HBSynth on a \hbCorpusTotal-kernel corpus, in DRAMsim3, and on NVIDI
   \item \emph{DRAM capsules depend on the controller.} In DRAMsim3 they cut row misses by \hbDramPcMissRed\%{} under in-order first-in first-out (FIFO) scheduling, but converge with the baseline under out-of-order first-ready first-come-first-served (FR-FCFS) scheduling. On GPUs they cut 4-bit-weight, 16-bit-activation (W4A16) L1 load sectors by $12.23\%$ while trailing Tensor-Core INT4 kernels.
 \end{itemize}
 
-\paragraph{Paper Organization.}
+\paragraph{Paper Organization}
 \secref{sec:model} models direct-mapped caches ($CCM^*$), partitioned SRAM ($\mathcal{J}^*$), and DRAM row buffers. \secref{sec:theory} presents the three synthesis passes (column-style HNF compaction, $\mathbb{F}_2$/$\mathcal{L}_{\mathrm{mod}}$ bank synthesis with stage rotation, and DRAM capsules), and \secref{sec:compiler} describes how HBSynth unifies them behind frontends, guards, and CUDA code generation. \secref{sec:eval} evaluates the \hbCorpusTotal-kernel corpus, multi-GPU silicon benchmarks, DRAMsim3 simulations, and scope limits; \secref{sec:related} situates related work; \secref{sec:conclusion} concludes; and \appsref{app:historical}--\ref{app:repro} give archival errata, extended GPU/DRAMsim3 data, and reproducibility maps.
 
 % =============================================================================
@@ -226,7 +230,7 @@ This section asks which contention mechanisms a layout synthesizer must target o
 \subsection{Classical \texorpdfstring{$CCM^*$}{CCM*} Model and Critique}
 \label{sec:ccm_bg}
 
-\paragraph{Normalized Miss-Ratio Surface (\texorpdfstring{$CCM^*$}{CCM*}).}
+\paragraph{Normalized Miss-Ratio Surface (\texorpdfstring{$CCM^*$}{CCM*})}
 Following Moon and Saavedra~\cite{MoonSaavedra1998}, consider row-major $N \times N$ tiled matrix multiplication $C[i,j] \mathrel{+}= A[i,k]\cdot B[k,j]$ in a $(kk, jj, i, k, j)$ loop nest on a direct-mapped cache of $Z$ words with $b$-word lines. The cache holds a $T_k{\times}T_j$ tile of $B$ while the nest traverses $A$ and $C$ across $i$. Because tile-selection heuristics eliminate intra-tile self-interference, the model counts only capacity misses and cross-interference misses. Assuming the localized space spans at least the two innermost loops, the capacity misses of $A$, $B$, and $C$ are $N^3/(b T_j)$, $N^2/b$, and $N^3/(b T_k)$, respectively. Cross-interference is estimated from the probability that array footprints overlap in the cache; since $B$ suffers most, the model counts only interference between $B$ and the other references. Dividing by the $N^3$ iterations and dropping the $O(1/N)$ term of $B$ gives the capacity and cross-interference misses per iteration ($CCM$). To express $CCM$ in terms of tile shape, define the \emph{eccentricity} $\varepsilon \equiv \max(T_j,T_k)/\min(T_j,T_k) \ge 1$ and the \emph{inverse relative working set} $\rho \equiv Z/(T_j T_k) \ge 1$. Taking $T_j = \varepsilon T_k$ without loss of generality gives $T_j = \sqrt{\varepsilon Z/\rho}$ and $T_k = \sqrt{Z/(\varepsilon\rho)}$, so
 \[
 CCM = \frac{1}{b}\!\left(\frac{1}{T_j} + \frac{1}{T_k} + \frac{T_j + T_k}{Z}\right) = \frac{(\varepsilon + 1)(\rho + 1)}{b\sqrt{Z\varepsilon\rho}}.
@@ -238,7 +242,7 @@ CCM^*(\varepsilon,\rho) \equiv \frac{CCM}{CCM_{\mathrm{ideal}}} = \frac{(\vareps
 \end{equation}
 Because $CCM^*$ is symmetric in $\varepsilon$ and $\rho$ and independent of cache capacity $Z$ and line size $b$, reducing cache misses requires controlling tile shape and working-set size simultaneously. Across $Z{=}1024, b{=}4, N{\in}[128,512]$ (\figsubref{fig:unified_contour}{(a)}), previous non-copying heuristics optimize one factor at the expense of the other---ESS~\cite{Esseghir1993} maximizes full rows in cache at poor eccentricity (lower-right), LRW~\cite{LamRothbergWolf1991} enforces square tiles ($\varepsilon{=}1$, y-axis) with small working sets ($\rho \gg 1$), and TSS~\cite{ColemanMcKinley1995} allows rectangular tiles yet still hits unfavorable problem sizes---driving $CCM^*$ up to $8.03$. By contrast, classical hyperblocking reorganizes arrays into contiguous, disjoint cache regions at fixed $(\varepsilon,\rho){=}(1,4)$, holding $CCM^* = 1.250$ across all $N$ at the cost of whole-matrix copying and $25\%$ dummy padding.
 
-\paragraph{Where Classical Hyperblocking Breaks on Modern Accelerators.}
+\paragraph{Where Classical Hyperblocking Breaks on Modern Accelerators}
 Beyond the transformation defects summarized in \tabref{tab:retrospective} (rational partial-column drops, \sref{sec:hnf}; $25\%$--$50\%$ dummy padding, \sref{sec:gf2}), classical $CCM^*$ fails as an accelerator cost model because it counts only CPU cache-line evictions and misses same-cycle bank serialization in multi-bank scratchpads (\sref{sec:sram_model}) as well as persistent row-buffer state across DRAM commands (\sref{sec:dram_model}). The rest of this section extends the model to banked scratchpads and DRAM row buffers.
 
 \subsection{Banked Scratchpads and Diagnostic \texorpdfstring{$\mathcal{J}^*$}{J*}}
@@ -251,7 +255,7 @@ A stateless banked scratchpad of capacity $Z$ words is partitioned into $B$ SRAM
 
 We next derive the \emph{diagnostic cost surface} $\mathcal{J}^*$, plotted as iso-cost contours in \figsubref{fig:unified_contour}{(b)}. $\mathcal{J}^*$ is an interpretive tool that explains measured slowdowns, not a synthesis objective: it omits address-generation cost, so every conflict-free layout scores the same (\sref{sec:gf2}). We build it in two steps: first normalizing backing-memory traffic $\Phi$, then combining it with on-chip bank serialization $\kappa$ and repacking overhead.
 
-\paragraph{Normalized Backing-Memory Traffic (\texorpdfstring{$\Phi$}{Phi}).}
+\paragraph{Normalized Backing-Memory Traffic (\texorpdfstring{$\Phi$}{Phi})}
 Accelerator kernels block differently from the CPU nest above: registers accumulate a $T_i{\times}T_j$ output tile of $C$, while the scratchpad (capacity $Z$ words) stages $T_i{\times}T_k$ slabs of $A$ and $T_k{\times}T_j$ slabs of $B$. We therefore describe tile shape by $(T_i,T_j)$ rather than $(T_j,T_k)$. Each $k$-panel step performs $T_i T_j T_k$ multiply-adds while loading $T_k(T_i{+}T_j)$ operand words, so backing-memory traffic per multiply-add is
 \[
 M_{\mathrm{mem}} = \frac{T_k(T_i + T_j)}{T_i T_j T_k} = \frac{1}{T_i} + \frac{1}{T_j} = \frac{T_i + T_j}{T_i T_j}.
@@ -273,7 +277,7 @@ Let output-tile eccentricity be $\varepsilon \equiv \max(T_i,T_j)/\min(T_i,T_j) 
 \end{itemize}
 \figsubref{fig:unified_contour}{(b)} uses $\Phi_{\mathrm{area}}$; at the square, full-capacity operating point used for calibration in \sref{sec:gpu}, both regimes give $\Phi = 1$.
 
-\paragraph{Normalized Diagnostic Cost Surface (\texorpdfstring{$\mathcal{J}^*$}{J*}).}
+\paragraph{Normalized Diagnostic Cost Surface (\texorpdfstring{$\mathcal{J}^*$}{J*})}
 We combine three additive cost terms---backing-memory traffic $\alpha_{\mathrm{mem}}\Phi(\varepsilon,\rho_{\mathrm{eff}})$, on-chip bank serialization $\alpha_{\mathrm{sram}}\kappa$ (Definition~\ref{def:sram_contention}), and normalized repacking overhead $\eta_{\mathrm{copy}} \ge 0$ (relative to ideal backing traffic)---into $J = \alpha_{\mathrm{mem}}\Phi(\varepsilon,\rho_{\mathrm{eff}}) + \alpha_{\mathrm{sram}}\kappa + \eta_{\mathrm{copy}}$. At the ideal conflict-free, square, full-capacity, zero-copy operating point ($\Phi{=}1$, $\kappa{=}1$, $\eta_{\mathrm{copy}}{=}0$), this baseline is $J_{\mathrm{ideal}} = \alpha_{\mathrm{mem}} + \alpha_{\mathrm{sram}}$. Dividing $J$ by $J_{\mathrm{ideal}}$ and fixing the scale $\alpha_{\mathrm{mem}} \equiv 1$ yields the diagnostic cost surface:
 \begin{equation}
 \label{eq:j_star}
@@ -288,7 +292,7 @@ where $\theta_{\mathrm{bank}} \equiv \alpha_{\mathrm{sram}}/(1 + \alpha_{\mathrm
 \begin{figure}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig1_unified_contour.pdf}
-  \caption{Analytical diagnostic surfaces: \textbf{(a)} Direct-mapped cache miss-ratio surface $CCM^*(\varepsilon,\rho)$ ($Z{=}1024, b{=}4, N{\in}[128,512]$). \textbf{(b)} Stateless-SRAM diagnostic cost surface $\mathcal{J}^*(\varepsilon,\kappa)$ ($\Phi_{\mathrm{area}}, \rho{=}1, \alpha_{\mathrm{sram}}{=}1$), placing unpadded power-of-two tiles at $\kappa{=}8$, aligned padding at $\kappa{=}4$, dummy-padded hyperblocking ($\omega{=}25\%, \eta_{\mathrm{copy}}{=}0.03$) at $1.09$, Goto/BLIS panel packing at $1.03$, and conflict-free generalized hyperblocking (HB) at $\mathcal{J}^*{=}1.00$.}
+  \caption{Analytical diagnostic surfaces: \textbf{(a)} Direct-mapped cache miss-ratio surface $CCM^*(\varepsilon,\rho)$ ($Z{=}1024, b{=}4, N{\in}[128,512]$). \textbf{(b)} Stateless-SRAM diagnostic cost surface $\mathcal{J}^*(\varepsilon,\kappa)$ ($\Phi_{\mathrm{area}}, \rho{=}1, \alpha_{\mathrm{sram}}{=}1$), placing unpadded power-of-two (PoT) tiles at $\kappa{=}8$, aligned padding at $\kappa{=}4$, dummy-padded hyperblocking ($\omega{=}25\%, \eta_{\mathrm{copy}}{=}0.03$) at $1.09$, Goto/BLIS panel packing ($\varepsilon{=}1.5, \eta_{\mathrm{copy}}{=}0.04$) at $1.03$, and conflict-free generalized hyperblocking (HB) at $\mathcal{J}^*{=}1.00$.}
   \Description{Two-panel plot showing (a) the direct-mapped cache CCM* miss-ratio surface over tile eccentricity and inverse relative working set and (b) the stateless-SRAM diagnostic cost surface J* over tile eccentricity and bank serialization with Unpadded PoT at kappa=8, Aligned Pad at kappa=4, Dummy-Padded HB at kappa=1 with 25 percent waste and 0.03 copy cost, Goto/BLIS Panel at J*=1.03, and Generalized HB at the normalization floor J*=1.00.}
   \label{fig:unified_contour}
 \end{figure}
@@ -312,29 +316,38 @@ Because stateful row timing also interacts with bank-level parallelism and perio
 \section{Layout Synthesis}
 \label{sec:theory}
 
-This section turns the models of \secref{sec:model} into transformations, each paired with a compile-time guard that decides when \emph{not} to apply it. \tabref{tab:notation} collects the notation used from here on.
+This section turns the models of \secref{sec:model} into transformations, each paired with a compile-time guard that decides when \emph{not} to apply it. \tabref{tab:notation} summarizes the notation and abbreviations used across \secsref{sec:model}--\ref{sec:eval}.
 
 \begin{table}[t]
 \centering
-\caption{Notation and Abbreviations Used in \secsref{sec:theory}--\ref{sec:eval}.}
+\caption{Notation and Abbreviations Used in \secsref{sec:model}--\ref{sec:eval}.}
 \label{tab:notation}
 \scriptsize
 \setlength{\tabcolsep}{3pt}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}X@{}}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.75cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{1.75cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
-\textbf{Symbol} & \textbf{Meaning} & \textbf{Symbol} & \textbf{Meaning} \\
+\textbf{Symbol / Term} & \textbf{Meaning} & \textbf{Symbol / Term} & \textbf{Meaning} \\
 \midrule
 $Z$, $b$ & Cache/scratchpad capacity (words); cache line size (words) & $H$, $\Lambda$, $U$, $Q$ & Stride matrix; its column-style HNF factor; unimodular basis change; compression map ($\vec{q} = Q\vec{p}$) \\
-$T_i, T_j, T_k$ & Tile extents & $\mathcal{B}_Q$, $\sigma_Q$ & Bounding box of compressed coordinates ($\vec{q}$-box); its wasted fraction (slack) \\
-$\varepsilon$, $\rho$, $\rho_{\mathrm{eff}}$ & Tile eccentricity; inverse working-set fraction (raw, padding-adjusted) & $F$, $\mathrm{nnz}(F)$ & Binary XOR swizzle matrix; its number of ones (XOR operations) \\
+\addlinespace[2pt]
+$T_i, T_j, T_k, \mathrm{ld}$ & Tile extents; leading-dimension stride & $\mathcal{B}_Q$, $\sigma_Q$ & Bounding box of compressed coordinates ($\vec{q}$-box); its wasted fraction (slack) \\
+\addlinespace[2pt]
+$\varepsilon$, $\rho$, $\rho_{\mathrm{eff}}$ & Tile eccentricity; inverse working-set fraction (raw, padding-adjusted) & $F$, $\mathrm{nnz}(F)$ & Binary XOR swizzle matrix; its number of ones (XOR bit-terms) \\
+\addlinespace[2pt]
 $\omega$ & Capacity fraction lost to padding & $y(a)$, $n_y$ & Source (row/tile) bits of address $a$ fed to the swizzle; their count \\
-$B$, $V{=}2^v$ & Number of banks; words per vector access & $\delta_{\mathrm{row}}$, $\delta_s$ & Row and stage offsets of modular rotation $\mathcal{L}_{\mathrm{mod}}$ \\
+\addlinespace[2pt]
+$B\,(2^\beta),\; V{=}2^v$ & Bank count ($2^\beta$ when power-of-two); words per vector & $\delta_{\mathrm{row}}$, $\delta_s$ & Row and stage offsets of modular rotation $\mathcal{L}_{\mathrm{mod}}$ \\
+\addlinespace[2pt]
 $\kappa$ & Bank serialization factor $W/W^*$; subscripts: st (store), fr,S (scalar fragment load), in (intra-wave), cr (cross-stage) & $R$, $w_{\mathrm{slice}}$ & Live pipeline stages; banks touched by one stage ($w_s$ in figures) \\
+\addlinespace[2pt]
 $\mathcal{J}^*$, $\theta_{\mathrm{bank}}$ & Diagnostic cost surface; conflict-sensitive cycle fraction & $R_{\mathrm{row}}$, $Q_{\mathrm{dep}}$ & DRAM row-buffer size (bytes); controller reorder-queue depth \\
 \midrule
-SMEM, TMA & GPU shared memory; Hopper Tensor Memory Accelerator & FIFO, FR-FCFS & In-order and out-of-order (first-ready first-come-first-served) DRAM scheduling \\
+SMEM, TMA & GPU shared memory; Hopper Tensor Memory Accelerator & FIFO, FR-FCFS & In-order and out-of-order (first-ready, first-come first-served) DRAM scheduling \\
+\addlinespace[1.5pt]
 SIMT, TC, WG & Scalar CUDA-core code; Tensor Core; warpgroup & BDL, PIM & Block data layout; processing-in-memory \\
+\addlinespace[1.5pt]
 \texttt{LDS.32}/\texttt{.128} & 4-byte / 16-byte SMEM loads (Model~S / Model~Q) & W4A16 & 4-bit weights, 16-bit activations \\
+\addlinespace[1.5pt]
 \texttt{LOP3}, \texttt{ncu} & 3-input logic instruction; NVIDIA Nsight Compute profiler & TFLOPS, pp & Tera floating-point ops per second; percentage points \\
 \bottomrule
 \end{tabularx}
@@ -348,7 +361,7 @@ Strided and dilated accesses touch only part of an array, so copying a tile with
 Formally, consider an affine tensor subscript $\vec{f}(\vec{p}) = H\vec{p} + \vec{c}$ indexed by loop vector $\vec{p} \in \mathcal{D} \subset \mathbb{Z}^d$ into an $m$-dimensional array $A$, with stride matrix $H \in \mathbb{Z}^{m \times d}$ of rank $r \le \min(m,d)$ and offset $\vec{c} \in \mathbb{Z}^m$. When $H$ has non-unit strides or dependent columns ($r < d$), classical hyperblocking's partial-column inversion drops valid elements reachable via dependent indices (proof in \appref{app:historical}). Instead, HBSynth computes a full-matrix integer column-style Hermite Normal Form (HNF)~\cite{Schrijver1986} via a unimodular change of basis $U \in \mathbb{Z}^{d \times d}$:
 \begin{equation}
 \label{eq:hnf}
-H U = \bigl[\Lambda \;\; \mathbf{0}_{m \times (d-r)}\bigr], \qquad |\det U|=1,\quad \Lambda \in \mathbb{Z}^{m \times r},\quad Q \equiv (U^{-1})_{0..r-1,:} \in \mathbb{Z}^{r \times d}.
+H U = \bigl[\Lambda \;\; \mathbf{0}_{m \times (d-r)}\bigr], \qquad |\det U|=1,\quad \Lambda \in \mathbb{Z}^{m \times r},\quad Q \equiv (U^{-1})_{0\text{--}(r-1),:} \in \mathbb{Z}^{r \times d}.
 \end{equation}
 Because $\Lambda$ has full column rank $r$, the compressed coordinates $\vec{q} = Q\vec{p} \in \mathbb{Z}^r$ satisfy $H\vec{p} = (HU)(U^{-1}\vec{p}) = \Lambda\vec{q}$, so the stride dilation is isolated in the injective map $\vec{q} \mapsto \Lambda\vec{q}$ (in the example above, $H = [4, 6]$, $\Lambda = [2]$, and $Q = [2, 3]$). When $r < d$, a hoisted prologue loads each unique element $A[\Lambda\vec{q}+\vec{c}]$ once into a compacted buffer $A_q[\vec{q} - \vec{q}_{\min}]$ over the $\vec{q}$-box defined below. If $A$ is modified, a single-owner epilogue flushes each distinct coordinate $\vec{q}$ once---which is legal whenever iterations sharing $\vec{q}$ either write identical values or perform a dependence-legal associative reduction.
 
@@ -377,21 +390,21 @@ Using \propref{prop:hnf_qbox}, HBSynth applies two compile-time HNF guards. Firs
 
 Once a tile is staged in banked SRAM, HBSynth removes intra-cycle bank conflicts without padding using three mechanisms: generalized bitwise XOR swizzling over $\mathbb{F}_2 = \{0,1\}$ for power-of-two bank counts (e.g., 32-bank GPU SMEM), circular bank-phase rotation across concurrent pipeline stages, and integer modular rotation ($\mathcal{L}_{\mathrm{mod}}$) for bank counts with an odd factor (e.g., 24-bank NPU scratchpads).
 
-\paragraph{Power-of-Two Banks: Generalized XOR Swizzling.}
-Consider a scratchpad with $B = 2^\beta$ banks and $V = 2^v$-word aligned vector accesses, partitioning each word address $a$ into three bit fields: low bits $[0..v-1]$ (word offset inside a vector), middle \emph{bank-group} bits $[v..\beta-1]$ (selecting which $V$-bank group the vector hits), and higher \emph{source} bits $\ge \beta$ (e.g., row or tile indices). For example, on 32-bank GPU SMEM with $16\text{ B}$ ($4$-word) accesses ($\beta{=}5, v{=}2$), bits $[0..1]$ stay fixed to preserve alignment, bits $[2..4]$ index the $8$ bank groups, and higher bits ($\ge 5$) distinguish rows that would otherwise alias onto the same bank group. Selecting $n_y$ higher source bits into a binary vector $y(a) \in \mathbb{F}_2^{n_y}$ and applying any $(\beta-v) \times n_y$ binary matrix $F$ defines a zero-padding ($\omega{=}0$) XOR swizzle:
+\paragraph{Power-of-Two Banks: Generalized XOR Swizzling}
+Consider a scratchpad with $B = 2^\beta$ banks and $V = 2^v$-word aligned vector accesses, partitioning each word address $a$ into three bit fields: low bits $[0\text{--}(v{-}1)]$ (word offset inside a vector), middle \emph{bank-group} bits $[v\text{--}(\beta{-}1)]$ (selecting which $V$-bank group the vector hits), and higher \emph{source} bits $\ge \beta$ (e.g., row or tile indices). For example, on 32-bank GPU SMEM with $16\text{ B}$ ($4$-word) accesses ($\beta{=}5, v{=}2$), bits $[0\text{--}1]$ stay fixed to preserve alignment, bits $[2\text{--}4]$ index the $8$ bank groups, and higher bits ($\ge 5$) distinguish rows that would otherwise alias onto the same bank group. Selecting $n_y$ higher source bits into a binary vector $y(a) \in \mathbb{F}_2^{n_y}$ and applying any $(\beta-v) \times n_y$ binary matrix $F$ defines a zero-padding ($\omega{=}0$) XOR swizzle:
 \begin{equation}
 \label{eq:swizzle_map}
 \mathcal{L}_F(a) = a \oplus \bigl((F \cdot y(a)) \ll v\bigr), \qquad \mathcal{L}_F(\mathcal{L}_F(a)) = a.
 \end{equation}
-Because $(F \cdot y(a)) \ll v$ modifies only the bank-group bits $[v..\beta-1]$, it leaves both vector alignment (bits $[0..v-1]$) and the source bits $y(a)$ untouched. Applying $\mathcal{L}_F$ twice therefore XORs the same mask twice and cancels out ($\mathcal{L}_F^2 = \mathrm{id}$), making $\mathcal{L}_F$ a bijection on the existing buffer with zero padding. Leaving the bank-group bits unpermuted before the XOR (rather than applying an arbitrary invertible relabeling) loses no generality, because relabeling bank groups cannot change conflict multiplicity.
+Because $(F \cdot y(a)) \ll v$ modifies only the bank-group bits $[v\text{--}(\beta{-}1)]$, it leaves both vector alignment (bits $[0\text{--}(v{-}1)]$) and the source bits $y(a)$ untouched. Applying $\mathcal{L}_F$ twice therefore XORs the same mask twice and cancels out ($\mathcal{L}_F^2 = \mathrm{id}$), making $\mathcal{L}_F$ a bijection on the existing buffer with zero padding. Leaving the bank-group bits unpermuted before the XOR (rather than applying an arbitrary invertible relabeling) loses no generality, because relabeling bank groups cannot change conflict multiplicity.
 
 Single-functor swizzles such as CuTe \texttt{Swizzle\allowbreak <B,M,S>}~\cite{Thakkar2023CuTe} correspond to the restricted case $F = I$ applied to one contiguous slice of source bits (CuTe's $B$ counts swizzle bits, not banks). They miss split-bit conflicts unless several functors are composed by hand, whereas an arbitrary binary matrix $F$ resolves such patterns in one pass (\tabref{tab:layout_systems} in \secref{sec:related} positions this against CuTe, MLIR, and Triton). The number of nonzero entries $\mathrm{nnz}(F)$ counts XOR operations, but measured throughput depends mostly on whether loop-invariant bits are hoisted (\sref{sec:gpu}), so HBSynth uses $\min\mathrm{nnz}(F)$ only as a canonical tie-breaker.
 
-Intuitively, a swizzle $F$ avoids bank conflicts for an access pattern (such as a row store or column load) whenever it spreads the pattern's $2^v$-aligned addresses evenly across bank groups. In the 32-bank SMEM example above, let $L_X$ extract an access pattern's original bank-group bits $[2..4]$ and $Y_X$ extract its higher row bits ($\ge 5$); then $M_F = L_X \oplus F Y_X$ yields the post-swizzle bank group. Because $\mathcal{L}_F$ is linear over $\mathbb{F}_2$, conflict freedom reduces to a binary matrix-rank test on $M_F$ that HBSynth checks jointly across all access phases:
+Intuitively, a swizzle $F$ avoids bank conflicts for an access pattern (such as a row store or column load) whenever it spreads the pattern's $2^v$-aligned addresses evenly across bank groups. In the 32-bank SMEM example above, let $L_X$ extract an access pattern's original bank-group bits $[2\text{--}4]$ and $Y_X$ extract its higher row bits ($\ge 5$); then $M_F = L_X \oplus F Y_X$ yields the post-swizzle bank group. Because $\mathcal{L}_F$ is linear over $\mathbb{F}_2$, conflict freedom reduces to a binary matrix-rank test on $M_F$ that HBSynth checks jointly across all access phases:
 
 \begin{theorem}[Joint Conflict-Free Synthesis over $\mathbb{F}_2$]
 \label{thm:gf2_synth}
-Let access pattern $X$ with per-phase base offset $a_0^{(\phi)}$ map warp lane bits bijectively onto an affine coset $a_0^{(\phi)} \oplus U_X$ of a vector subspace $U_X$ ($n_{\mathrm{req}} = 2^{\dim U_X}$ distinct word addresses). Write $U_X^{(0)} = \{u \in U_X : u_{[0..v-1]} = 0\}$ for its $2^v$-aligned subspace of dimension $r_0$, and $L_X \colon U_X^{(0)} \to \mathbb{F}_2^{\beta-v}$ and $Y_X \colon U_X^{(0)} \to \mathbb{F}_2^{n_y}$ for its bank-group and source-bit projections. Assume $X$ spans all $2^v$ word lanes within each vector ($\dim U_X - r_0 = v$). Then $X$ is conflict-free under $\mathcal{L}_F$ ($\kappa_X = W/W^* = 1$ against $W^* = \lceil n_{\mathrm{req}}/B \rceil$) iff the swizzled bank-group map $M_F \equiv L_X \oplus F Y_X$ has full rank on $U_X^{(0)}$:
+Let access pattern $X$ with per-phase base offset $a_0^{(\phi)}$ map warp lane bits bijectively onto an affine coset $a_0^{(\phi)} \oplus U_X$ of a vector subspace $U_X$ ($n_{\mathrm{req}} = 2^{\dim U_X}$ distinct word addresses). Write $U_X^{(0)} = \{u \in U_X : u_{[0\text{--}(v{-}1)]} = 0\}$ for its $2^v$-aligned subspace of dimension $r_0$, and $L_X \colon U_X^{(0)} \to \mathbb{F}_2^{\beta-v}$ and $Y_X \colon U_X^{(0)} \to \mathbb{F}_2^{n_y}$ for its bank-group and source-bit projections. Assume $X$ spans all $2^v$ word lanes within each vector ($\dim U_X - r_0 = v$). Then $X$ is conflict-free under $\mathcal{L}_F$ ($\kappa_X = W/W^* = 1$ against $W^* = \lceil n_{\mathrm{req}}/B \rceil$) iff the swizzled bank-group map $M_F \equiv L_X \oplus F Y_X$ has full rank on $U_X^{(0)}$:
 \begin{itemize}
   \item \textup{Injective ($r_0 \le \beta - v$):} distinct aligned offsets hit distinct bank groups ($\mathrm{rank}(M_F) = r_0$, i.e., $M_F u \neq 0$ for all nonzero $u \in U_X^{(0)}$);
   \item \textup{Surjective ($r_0 > \beta - v$):} all $2^{\beta-v}$ bank groups are hit uniformly ($\mathrm{rank}(M_F) = \beta - v$).
@@ -399,12 +412,12 @@ Let access pattern $X$ with per-phase base offset $a_0^{(\phi)}$ map warp lane b
 \end{theorem}
 
 \begin{proof}
-Let $v_X \equiv \dim U_X - r_0 \in [0, v]$ denote the sub-vector bit rank ($v_X = v$ by assumption). By $\mathbb{F}_2$-linearity of $\mathcal{L}_F$, the base offset $a_0^{(\phi)}$ cancels in pairwise differences $\mathcal{L}_F(a) \oplus \mathcal{L}_F(a') = \mathcal{L}_F(a \oplus a')$ ($a \oplus a' \in U_X$). Because $\mathcal{L}_F$ leaves bits $[0..v-1]$ unchanged, the $2^{r_0+v_X}$ addresses partition into $2^{v_X}$ disjoint cosets of $U_X^{(0)}$ (one per low-bit residue modulo $2^v$) that cannot collide with one another. Within each coset, $a$ and $a'$ hit the same bank modulo $B=2^\beta$ iff $u = a \oplus a' \in U_X^{(0)}$ satisfies $M_F u = 0$, giving uniform bank multiplicity $W = |\ker(M_F)| = 2^{r_0 - \mathrm{rank}(M_F)}$ vs.\ $W^* = 2^{\max(0,\, r_0 + v_X - \beta)}$. For $v_X = v$, $W = W^* \iff \mathrm{rank}(M_F) = \min(r_0, \beta-v)$, proving both cases; when $v_X < v$ and $r_0 > \beta - v$, $W \ge 2^{r_0-(\beta-v)} > W^*$ unless $v$ relaxes to $v_X$.
+Let $v_X \equiv \dim U_X - r_0 \in [0, v]$ denote the sub-vector bit rank ($v_X = v$ by assumption). By $\mathbb{F}_2$-linearity of $\mathcal{L}_F$, the base offset $a_0^{(\phi)}$ cancels in pairwise differences $\mathcal{L}_F(a) \oplus \mathcal{L}_F(a') = \mathcal{L}_F(a \oplus a')$ ($a \oplus a' \in U_X$). Because $\mathcal{L}_F$ leaves bits $[0\text{--}(v{-}1)]$ unchanged, the $2^{r_0+v_X}$ addresses partition into $2^{v_X}$ disjoint cosets of $U_X^{(0)}$ (one per low-bit residue modulo $2^v$) that cannot collide with one another. Within each coset, $a$ and $a'$ hit the same bank modulo $B=2^\beta$ iff $u = a \oplus a' \in U_X^{(0)}$ satisfies $M_F u = 0$, giving uniform bank multiplicity $W = |\ker(M_F)| = 2^{r_0 - \mathrm{rank}(M_F)}$ vs.\ $W^* = 2^{\max(0,\, r_0 + v_X - \beta)}$. For $v_X = v$, $W = W^* \iff \mathrm{rank}(M_F) = \min(r_0, \beta-v)$, proving both cases; when $v_X < v$ and $r_0 > \beta - v$, $W \ge 2^{r_0-(\beta-v)} > W^*$ unless $v$ relaxes to $v_X$.
 \end{proof}
 
-\paragraph{Remarks on \thmref{thm:gf2_synth}.} (i)~If $X$ spans fewer than $2^v$ word lanes per vector ($v_X < v$) and $r_0 > \beta - v$, no $F$ reaches $W^*$; HBSynth then relaxes the alignment to $v \gets v_X$ (guard \texttt{SUBVECTOR\_\allowbreak RELAX\_\allowbreak V1}, \sref{sec:eval_setup}). (ii)~Across patterns $\{X_1,\dots,X_P\}$, HBSynth searches binary $F$ over the active source bits ($n_y \le 5$), keeps the feasible $F$ with minimal $\mathrm{nnz}(F)$ in $O(P \cdot 2^{(\beta-v)n_y})$ time, and emits \texttt{FALLBACK("NO\_\allowbreak FEASIBLE\_\allowbreak GF2\_\allowbreak INVOLUTION")} when no such $F$ exists.
+\paragraph{Remarks on \thmref{thm:gf2_synth}} (i)~If $X$ spans fewer than $2^v$ word lanes per vector ($v_X < v$) and $r_0 > \beta - v$, no $F$ reaches $W^*$; HBSynth then relaxes the alignment to $v \gets v_X$ (guard \texttt{SUBVECTOR\_\allowbreak RELAX\_\allowbreak V1}, \sref{sec:eval_setup}). (ii)~Across patterns $\{X_1,\dots,X_P\}$, HBSynth searches binary $F$ over the active source bits ($n_y \le 5$), keeps the feasible $F$ with minimal $\mathrm{nnz}(F)$ in $O(P \cdot 2^{(\beta-v)n_y})$ time, and emits \texttt{FALLBACK("NO\_\allowbreak FEASIBLE\_\allowbreak GF2\_\allowbreak INVOLUTION")} when no such $F$ exists.
 
-\paragraph{Circular Bank-Phase Rotation.}\label{sec:zero_waste}
+\paragraph{Circular Bank-Phase Rotation}\label{sec:zero_waste}
 Pipelined kernels keep several stage buffers live at once, and the bank-group mapping above says nothing about how those stages overlap. To eliminate the $25\%$--$50\%$ dummy padding of~\cite{MoonSaavedra1998}, only active tiles ($S_{\mathrm{stage}}$ words per stage) reside in circular scratchpads. When $R$ live pipeline stages each touch $w_{\mathrm{slice}}$ consecutive banks ($V \mid w_{\mathrm{slice}}$), disjoint bank arcs can exist only if their combined width fits within the $B$ banks---the \emph{pigeonhole gate} $R w_{\mathrm{slice}} \le B$. Under this gate, a $V$-aligned stage offset $\delta_s$ ($V \mid \delta_s$) separates all stages iff:
 \begin{equation}
 \label{eq:phase_rot}
@@ -412,7 +425,7 @@ Pipelined kernels keep several stage buffers live at once, and the bank-group ma
 \end{equation}
 for all $0 \le s < s' < R$. When $B \mid S_{\mathrm{stage}}$, wrapping each stage's word offsets via $a \mapsto (a + s\delta_s) \bmod S_{\mathrm{stage}}$ preserves bank residues modulo $B$ at $0\%$ capacity waste---for example, on $B{=}32$ banks with $R{=}3$ stages of $w_{\mathrm{slice}}{=}8$ banks, yielding minimal $\delta_s = 8$ ($\mathrm{base}=\{0,8,16\}$) or evenly spaced $\delta_s = 12$ ($\mathrm{base}=\{0,12,24\}$, \figsubref{fig:layout_mechanisms}{(b)}). When $R w_{\mathrm{slice}} > B$ (full-warp pipelines touching all $32$ banks), rotation is disabled to avoid wasted ALU overhead (\sref{sec:gpu}).
 
-\paragraph{Non-Power-of-Two Banks: Modular Rotation (\texorpdfstring{$\mathcal{L}_{\mathrm{mod}}$}{L\_mod}).}
+\paragraph{Non-Power-of-Two Banks: Modular Rotation (\texorpdfstring{$\mathcal{L}_{\mathrm{mod}}$}{L\_mod})}
 When a scratchpad has a composite bank count with an odd factor $m_{\mathrm{odd}} > 1$ (e.g., $B = 24 = 8 \times 3$ on an NPU), bitwise XOR cannot wrap cleanly modulo $m_{\mathrm{odd}}$ and fails whenever $m_{\mathrm{odd}}$ divides an active stride modulo $B$ or across sliding waves and concurrent stages. Instead, HBSynth uses integer modular arithmetic to shift each row $r$ by a $V$-aligned offset $\delta_{\mathrm{row}}$ (spreading consecutive rows across all $m_B = B/V$ bank groups) and each pipeline stage $s$ by $\delta_s$ (separating concurrent stages onto disjoint bank arcs):
 
 \begin{proposition}[Mixed-Radix Modular Rotation $\mathcal{L}_{\mathrm{mod}}$]
@@ -457,18 +470,18 @@ Because $V \mid c, \mathrm{ld}, \delta_{\mathrm{row}}, \delta_s, B$, each $V$-wo
 
 Off-chip DRAM suffers from two distinct row-conflict patterns (\sref{sec:dram_model}): tightly paired reads (such as quantized weights and per-group scales) that thrash a single bank's row buffer, and decoupled parallel streams (such as PagedAttention keys and values) that compete for open banks across channels. HBSynth addresses each pattern with a dedicated layout rule and an explicit applicability boundary.
 
-\paragraph{Weight--Scale Row Capsules.}
+\paragraph{Weight--Scale Row Capsules}
 When quantized weights and per-group scales reside in separate arrays, alternating accesses repeatedly precharge and reactivate the same bank. Instead, HBSynth packs both operands into a single open-row record of size $R_{\mathrm{row}}$---$1024\text{ B}$ on 64-bit JEDEC HBM2 pseudo-channels and near-bank Function-In-Memory DRAM (FIMDRAM), or $2048\text{ B}$ on legacy 128-bit HBM2. Given a quantization group of $b_w$ weight bytes and $b_s$ scale bytes and a memory burst width of $b_{\mathrm{burst}}$ bytes, HBSynth selects the largest group count $g_{\max}$ that fits inside one row while keeping the weight slice burst-aligned:
 \begin{equation}
 \label{eq:capsule_pack}
 g_{\max} = \max \bigl\{\, g \in \mathbb{Z}_{>0} : g(b_w + b_s) \le R_{\mathrm{row}} \;\land\; b_{\mathrm{burst}} \mid g b_w \,\bigr\}.
 \end{equation}
-For example, under $G{=}32$ INT4 quantization ($b_w{=}16\text{ B}$ of weights and $b_s{=}2\text{ B}$ of FP16 scale per group, $18\text{ B}$ total) with $b_{\mathrm{burst}}{=}16\text{ B}$ on a $1024\text{ B}$ row, \eqfullref{eq:capsule_pack} yields $g_{\max} = \lfloor 1024/18 \rfloor = 56$ groups. Each $1024\text{ B}$ capsule stores $896\text{ B}$ of weights followed by $112\text{ B}$ of scales ($1{,}008\text{ B}$ useful payload) plus $16\text{ B}$ of trailing alignment padding, achieving $98.44\%$ density (\fighsubref{fig:layout_mechanisms}{(c)}). The $18\text{ B}$ group itself is the same as llama.cpp's \texttt{Q4\_0} block~\cite{Gerganov2023LlamaCpp}, which stores each scale next to its weights; capsules differ by sizing the record to one DRAM row, storing the $56$ weight slices before the $56$ scales, and keeping the weight slice burst-aligned. In our W4A16 GEMV kernel (\expref{3}), those $56$ groups form an $8\text{-row}\times 7\text{-group}$ tile, so every coupled weight--scale fetch stays inside one open row buffer.
+For example, under $G{=}32$ INT4 quantization ($b_w{=}16\text{ B}$ of weights and $b_s{=}2\text{ B}$ of FP16 scale per group, $18\text{ B}$ total) with $b_{\mathrm{burst}}{=}16\text{ B}$ on a $1024\text{ B}$ row, \eqfullref{eq:capsule_pack} yields $g_{\max} = \lfloor 1024/18 \rfloor = 56$ groups. Each $1024\text{ B}$ capsule stores $896\text{ B}$ of weights followed by $112\text{ B}$ of scales ($1{,}008\text{ B}$ useful payload) plus $16\text{ B}$ of trailing alignment padding, achieving $98.44\%$ density (\figsubref{fig:layout_mechanisms}{(c)}). The $18\text{ B}$ group itself is the same as llama.cpp's \texttt{Q4\_0} block~\cite{Gerganov2023LlamaCpp}, which stores each scale next to its weights; capsules differ by sizing the record to one DRAM row, storing the $56$ weight slices before the $56$ scales, and keeping the weight slice burst-aligned. In our W4A16 GEMV kernel (\expref{3}), those $56$ groups form an $8\text{-row}\times 7\text{-group}$ tile, so every coupled weight--scale fetch stays inside one open row buffer.
 
-\paragraph{Bank-Half Partitioning for KV-Cache Blocks.}
-Unlike weight--scale pairs, PagedAttention key and value blocks are fetched as larger, decoupled streams that cannot share a single $1\text{ KB}$ row; if both land on the same banks, they evict each other's open row buffers. Across a $16$-bank DRAM channel, HBSynth therefore partitions key blocks exclusively onto banks $\{0..7\}$ and value blocks onto banks $\{8..15\}$ ($8{+}8$ bank halves). Keeping keys and values on disjoint bank sets allows both streams to remain open simultaneously and avoids channel-stride aliasing under both fine-grained row-rank-bank-channel (\texttt{rorab}, where low bits select the channel) and coarse channel-interleaved row-channel-rank-bank (\texttt{rochr}, where higher bits select the channel) address mappings.
+\paragraph{Bank-Half Partitioning for KV-Cache Blocks}
+Unlike weight--scale pairs, PagedAttention key and value blocks are fetched as larger, decoupled streams that cannot share a single $1\text{ KB}$ row; if both land on the same banks, they evict each other's open row buffers. Across a $16$-bank DRAM channel, HBSynth therefore partitions key blocks exclusively onto banks $\{0,\dots,7\}$ and value blocks onto banks $\{8,\dots,15\}$ ($8{+}8$ bank halves). Keeping keys and values on disjoint bank sets allows both streams to remain open simultaneously and avoids channel-stride aliasing under both fine-grained row-rank-bank-channel (\texttt{rorab}, where low bits select the channel) and coarse channel-interleaved row-channel-rank-bank (\texttt{rochr}, where higher bits select the channel) address mappings.
 
-\paragraph{Applicability Boundary.}
+\paragraph{Applicability Boundary}
 DRAM row-hit gains depend on two conditions: linear address-to-row mappings and in-order or shallow-queue controllers (as in near-bank PIM or FIFO DRAMsim3 channels). Under deep out-of-order FR-FCFS schedulers, command reordering absorbs most separate-row conflicts automatically (\sref{sec:hbm}). On physical GPUs, where DRAM address hashing is opaque, we do not claim hardware DRAM row co-residence; instead, the same $1024\text{ B}$-aligned $8\text{-row}\times 7\text{-group}$ capsule functions as an L1 cacheline co-locality layout that cuts global load sectors (\expref{3}).
 
 % =============================================================================
@@ -523,17 +536,17 @@ This section asks where layout synthesis pays off and where it stops, separating
 \label{tab:theory_chain}\label{sec:chain}
 \scriptsize
 \setlength{\tabcolsep}{1.8pt}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.05cm}>{\raggedright\arraybackslash}p{4.15cm}>{\raggedright\arraybackslash}p{3.15cm}>{\raggedright\arraybackslash}X@{}}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.25cm}>{\raggedright\arraybackslash}p{3.10cm}>{\raggedright\arraybackslash}p{3.65cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
-\textbf{Formulation} & \textbf{Emitted \texttt{hb\_\-gen\_*} Artifact \& Control} & \textbf{Evidence Tier \& Scope} & \textbf{Primary Role \& Explicit Limit} \\
+\textbf{Formulation} & \textbf{Emitted Artifact \& Guard} & \textbf{Evidence Tier \& Scope} & \textbf{Primary Role \& Explicit Limit} \\
 \midrule
-Column-style HNF\newline(\eqfullref{eq:hnf}, \propshortref{prop:hnf_qbox}) & \texttt{hb\_\-gen\_\-hnf\_\-conv\_\-pack\_\-kernel},\newline\texttt{conv1d\_\-gemm}, \texttt{aspp2d\_*},\newline slack guards & \evgpu\ (\expref{7A}--\expshort{7C}; \hbHnfCorpusTotal-nest corpus, cuDNN) & Rank-deficient buffer compaction (\hbHnfCorpusBypassed/\hbHnfCorpusTotal{} guarded); trails implicit-GEMM cuDNN on A100/H100. \\
+Column-style HNF\newline(\eqfullref{eq:hnf}, \propshortref{prop:hnf_qbox}; \sref{sec:hnf_case}) & HNF pack \& 1D/2D conv kernels (\texttt{hb\_\-gen\_\-hnf\_*}); identity \& $>25\%$ slack guards & \evgpu\ (\expref{7A}--\expshort{7C}, cuDNN) + \evtrace\ (\hbHnfCorpusTotal-nest corpus, \hbHnfGridTot-grid) & Rank-deficient buffer compaction (\hbHnfCorpusBypassed/\hbHnfCorpusTotal{} guarded); trails implicit-GEMM cuDNN on A100/H100. \\
 \midrule
-Joint $\mathbb{F}_2$ \& TMA\newline(\thmshortref{thm:gf2_synth}) & \texttt{hb\_\-gen\_\-fp32\_\-simt\_\-gemm},\newline\texttt{ampere\_\-tc\_\-gemm},\newline\texttt{hopper\_\-tma\_\-wgmma},\newline\texttt{tc\_\-flash\_\-attn} & \evgpu\ (\expref{1}--\expshort{6B}; 3-GPU \texttt{ncu}, SASS, \hbCorpusTotal{} plans, \hbRevThreeAffKernelCntH{} cubins) & Conflict-free SMEM/TMA lowering; flat across $672$ hoisted SIMT maps; Exp~6B layout study trails FA-2/cuDNN; Blackwell Tensor Memory (TMEM) unmeasured. \\
+Joint $\mathbb{F}_2$ \& TMA\newline(\thmshortref{thm:gf2_synth}; \sref{sec:gpu}) & SIMT GEMM, Ampere TC GEMM, Hopper TMA/\texttt{wgmma}, FlashAttention (\texttt{hb\_\-gen\_*}); sub-vector guard & \evgpu\ (\expref{1A}/\expshort{1D}, \expshort{2}, \expshort{5A}/\expshort{5C}/\expshort{5D}, \expshort{6A}--\expshort{6B}; \texttt{ncu}, SASS) + \evtrace\ (\hbCorpusTotal{} plans) & Conflict-free SMEM/TMA lowering; flat across $672$ hoisted SIMT maps; \expref{6A}/\expshort{6B} trail cuBLAS/FA-2/cuDNN (schedules); Blackwell TMEM unmeasured. \\
 \midrule
-$\mathcal{L}_{\mathrm{mod}}$ \& Phase Rot.\newline(\propshortref{prop:lmod}, \eqfullref{eq:phase_rot}) & \texttt{mix\_*},\newline\texttt{CROSS\_\-STAGE\_\-ROT\_\-DISABLED}\newline on full-warp stages & \evgpu\ (\expref{1C}/\expshort{6}) + \evproj\ (\hbMrGridTot-grid) & Zero-conflict composite banks (\hbMrAdmPass/\hbMrAdmTot{} admissible); full-warp rotation disabled; NPU silicon unmeasured. \\
+$\mathcal{L}_{\mathrm{mod}}$ \& Phase Rot.\newline(\propshortref{prop:lmod}, \eqfullref{eq:phase_rot}; \sref{sec:gpu}, \sref{sec:hnf_case}) & Modular NPU plans; \texttt{CROSS\_\-STAGE\_\-ROT\_\-DISABLED} on full-warp stages & \evgpu\ (\expref{1C}, \expshort{6A}/\expshort{6B}) + \evproj\ (\hbMrGridTot-grid) & Zero-conflict composite banks (\hbMrAdmPass/\hbMrAdmTot{} admissible); full-warp rotation disabled; NPU silicon unmeasured. \\
 \midrule
-Coupled Capsule\newline(\eqfullref{eq:capsule_pack}, \sref{sec:capsule_synth}) & \texttt{GenInt4Capsule1024},\newline\texttt{hb\_\-gen\_\-w4a16\_\-capsule\_\-gemv\_\-kernel} & \evgpu\ (\expref{3}) + \evdram\ ($16/32/64\text{B}$ HBM2) & Simulated $32\text{B}$ FIFO locality \& GPU L1 co-locality micro-study; trades off under FR-FCFS \& $64\text{B}$/$1\text{KB}$ FIFO; trails Tensor-Core \texttt{int4pack}. \\
+DRAM Capsules \& KV Halves\newline(\eqfullref{eq:capsule_pack}, \sref{sec:capsule_synth}; \sref{sec:hbm}) & \texttt{GenInt4Capsule1024}, W4A16 capsule GEMV (\texttt{hb\_\-gen\_*}); $8{+}8$ KV bank halves & \evgpu\ (\expref{3}) + \evdram\ ($16/32/64\text{ B}$ HBM2, KV) & Simulated $32\text{ B}$ FIFO locality, robust KV sharding, \& GPU L1 co-locality; trades off under FR-FCFS \& $64\text{ B}$/$1\text{ KB}$ FIFO; trails Tensor-Core \texttt{int4pack}/Marlin. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -543,7 +556,7 @@ Coupled Capsule\newline(\eqfullref{eq:capsule_pack}, \sref{sec:capsule_synth}) &
 
 We report four tiers of evidence, tagged in \tabref{tab:theory_chain} (scripts in \appref{app:repro}):
 \begin{itemize}
-  \item \evgpu: measurements on three NVIDIA GPUs---T4 with $40$ SMs (streaming multiprocessors), A100 with $108$ SMs, and H100 with $132$ SMs (full SKUs in \apptabref{tab:gpu_manifest})---against CUTLASS~3.x, autotuned Triton, FlashAttention-2 (FA-2), cuDNN, Marlin, PyTorch \texttt{int4pack}, and cuBLAS, profiled with NVIDIA Nsight Compute (\texttt{ncu}) and \texttt{cuobjdump} GPU assembly (SASS);
+  \item \evgpu: measurements on three NVIDIA GPUs---T4 with $40$ SMs (streaming multiprocessors), A100 with $108$ SMs, and H100 with $132$ SMs (full SKUs in \tabref{tab:gpu_manifest})---against CUTLASS~3.x, autotuned Triton, FlashAttention-2 (FA-2), cuDNN, Marlin, PyTorch \texttt{int4pack}, and cuBLAS, profiled with NVIDIA Nsight Compute (\texttt{ncu}) and \texttt{cuobjdump} GPU assembly (SASS);
   \item \evdram: cycle-accurate simulation of 1- and 8-channel HBM2 controllers with DRAMsim3~\cite{Li2020DRAMsim3};
   \item \evtrace: offline CPU checks (\texttt{sim/\allowbreak verify\_\allowbreak artifact.py}) that re-run the \hbCorpusTotal-spec corpus, execute $17$ C++ algebraic unit tests on the emitted layouts (swizzle bijectivity, HNF, and capsule packing), and validate JSON-to-macro consistency across all paper tables;
   \item \evproj: analytical models of non-power-of-two NPU scratchpads and HBM-PIM.
@@ -560,21 +573,21 @@ Because the evaluation draws on several benchmark sets, \tabref{tab:bench_sets} 
 \toprule
 \textbf{Set} & \textbf{Size} & \textbf{What it tests} & \textbf{Evidence} & \textbf{Where} \\
 \midrule
-Planning corpus & \hbCorpusTotal{} specs & Real CUTLASS, Triton, MLIR, and CNN/audio/stencil kernels:\newline lowering coverage and guards & CPU plans & \sref{sec:eval_setup}, \tabref{tab:corpus} \\
+Planning corpus & \hbCorpusTotal{} specs & Real CUTLASS, Triton, MLIR, and CNN/audio/stencil kernels:\newline lowering coverage and guards & CPU & \sref{sec:eval_setup}, \tabref{tab:corpus} \\
 Automation suite & \hbSuiteTot{} specs & Synthetic SIMT, TC/TMA, and mixed-radix patterns:\newline conflict removal vs.\ CuTe/Triton models & Analytical & \sref{sec:gpu} \\
 $\mathbb{F}_2$ map sweep & $672$ maps & Every conflict-free XOR matrix for one SIMT tile:\newline throughput vs.\ $\mathrm{nnz}(F)$ & GPU & \sref{sec:gpu}, \figref{fig:gpu_stages} \\
-HNF nest corpus / grid & \hbHnfCorpusTotal{} / \hbHnfGridTot{} & Affine nests and a 1D stride grid: HNF guard decisions & CPU & \sref{sec:hnf_case} \\
-Mixed-radix grid & \hbMrGridTot{} configs & Bank count $\times$ vector width $\times$ stride: $\mathcal{L}_{\mathrm{mod}}$ feasibility & Analytical & \tabref{tab:mixed_radix} \\
+HNF nest corpus / grid & $\hbHnfCorpusTotal{+}\hbHnfGridTot$ cases & Affine nests and a 1D stride grid: HNF guard decisions & CPU & \sref{sec:hnf_case} \\
+Mixed-radix grid & \hbMrGridTot{} configs & Bank count $\times$ vector width $\times$ stride: $\mathcal{L}_{\mathrm{mod}}$ feasibility & Analytical & \sref{sec:hnf_case}, \tabref{tab:mixed_radix} \\
 Emitted kernels & \hbRevThreeAffKernelCntH{} kernels & HBSynth-generated CUDA code vs.\ templates and libraries & GPU & \sref{sec:gpu}--\sref{sec:limits} \\
 DRAM traces & $3{+}1$ workloads & INT4 GEMV ($D{\in}\{2,4,8\}$K) and Paged KV ($L{=}4096$) & DRAMsim3 & \sref{sec:hbm} \\
 \midrule
 \end{tabularx}
 \par\nointerlineskip
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.45cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{1.45cm}@{}}
-\textbf{Experiment} & \textbf{Question} & \textbf{Where} \\
+\textbf{Experiment} & \textbf{What it tests} & \textbf{Where} \\
 \midrule
 \expref{1A}, \expshort{1D} & Store/load bank conflicts of one staged tile (\texttt{LDS.128}, \texttt{LDS.32}); $\mathcal{J}^*$ calibration & \sref{sec:gpu}, \tabref{tab:gpu_results} \\
-\expref{2} & Does XOR count ($\mathrm{nnz}$, \texttt{LOP3}) affect SIMT GEMM throughput? & \sref{sec:gpu}, \figref{fig:gpu_stages} \\
+\expref{2} & Effect of XOR count ($\mathrm{nnz}$, \texttt{LOP3}) on SIMT GEMM throughput & \sref{sec:gpu}, \figref{fig:gpu_stages} \\
 \expref{6A}, \expshort{6B} & Emitted Tensor-Core GEMM and FlashAttention vs.\ templates and libraries & \sref{sec:gpu}, \tabref{tab:tc_silicon} \\
 \expref{1C}, \expshort{5A}/\expshort{5C}/\expshort{5D} & Stage rotation gate; Hopper TMA swizzle descriptors & \sref{sec:gpu} \\
 \expref{7A}--\expshort{7C} & HNF-compacted convolutions vs.\ direct, Im2Col, and cuDNN & \sref{sec:hnf_case}, \tabref{tab:hnf_conv} \\
@@ -583,15 +596,15 @@ DRAM traces & $3{+}1$ workloads & INT4 GEMV ($D{\in}\{2,4,8\}$K) and Paged KV ($
 \end{tabularx}
 \end{table}
 
-\paragraph{Timing Protocol and Verification Harness.}
+\paragraph{Timing Protocol and Verification Harness}
 All GPU runs open with a ${\ge}250\text{ ms}$ boost warm-up. C++/CUDA kernels run $2$--$3$ warmups and $15$--$20$ CUDA-event repetitions ($10$ at $N{\ge}4096$, $20$ cold-L2 flushes via a $96\text{ MiB}$ buffer in \expref{3}, and $64$ \texttt{clock64()} loops in \expref{1A}/\expshort{1C}/\expshort{1D}). Python, CUTLASS, and cuDNN baselines run $5$ warmups plus $15$--$25$ repetitions with $95\%$ bootstrap confidence intervals. To avoid cross-pool variance, emitted kernels, \texttt{ncu} counters (\texttt{-{}-clock-control none}), SASS disassembly audits (\hbRevThreeAffKernelCntH{} emitted kernels), and vendor baselines all run inside one fixed-SKU container session per GPU (\apptargetref{app:gpu_manifest}{app:gpu_details}). IEEE FP64 reference checks confirm numerical error $\le 2.52{\times}10^{-4}$ across all kernels (\expref{2}--\expshort{7C}).
 
-\paragraph{Planning Corpus.}
-The planning corpus contains $15$ kernels each from CUTLASS, Triton, MLIR, and CNN/audio/stencil code (manifest in \texttt{sim/\allowbreak corpus\_\allowbreak 60\_\allowbreak manifest.json}; CUTLASS parsing is verified against \hbCorpusCutlassHdrMatched/\hbCorpusCutlassHdrChecked{} headers in CUTLASS~v3.6.0). HBSynth lowers all \hbCorpusAcc/\hbCorpusTotal{} specs in \hbCorpusTotMs\text{ ms} total (\hbCorpusMedMs\text{ ms} median, \hbCorpusPNineFiveMs\text{ ms} p95), applying \hbCorpusActiveCnt{} active transforms and guarding the remaining \hbCorpusFallbackCnt{} (including \hbCorpusFbMoeGuard{} data-dependent specs), while disabling cross-stage rotation on \hbCorpusFbCrossStage{} full-warp pipelines. \tabref{tab:corpus} breaks down every active transform and guard by source. Overall, \hbCorpusNonSingleCnt/\hbCorpusTotal{} (\hbCorpusNonSinglePct\%) specs need more than one CuTe functor, and \hbCorpusBeyondTritonCnt/\hbCorpusTotal{} (\hbCorpusBeyondTritonPct\%) fall outside power-of-two Triton $\mathbb{F}_2$ layouts (\hbCorpusBeyondTritonActCnt{} active non-$\mathbb{F}_2$ transforms plus \hbCorpusFallbackCnt{} guarded specs). From this pipeline, \texttt{emit\_\allowbreak cuda\_\allowbreak header()} synthesizes the \hbRevThreeAffKernelCntH{} standalone GPU kernels benchmarked below (SIMT GEMM, Ampere Tensor-Core GEMM, Hopper TMA/\texttt{wgmma}, FlashAttention, 1D/2D HNF convolutions, and W4A16 capsule GEMV) in \hbCompTotMs\text{ ms} total (generated file map in \appref{app:repro}).
+\paragraph{Planning Corpus}
+Across \hbCorpusTotal{} real kernel specifications ($15$ each from CUTLASS, Triton, MLIR, and CNN/audio/stencil code; manifest in \texttt{sim/\allowbreak corpus\_\allowbreak 60\_\allowbreak manifest.json}; CUTLASS parsing verified against \hbCorpusCutlassHdrMatched/\hbCorpusCutlassHdrChecked{} CUTLASS~v3.6.0 headers), HBSynth lowers all \hbCorpusAcc/\hbCorpusTotal{} specs in \hbCorpusTotMs\text{ ms} total (\hbCorpusMedMs\text{ ms} median, \hbCorpusPNineFiveMs\text{ ms} p95), applying \hbCorpusActiveCnt{} active transforms, guarding the remaining \hbCorpusFallbackCnt{} (including \hbCorpusFbMoeGuard{} data-dependent specs), and disabling cross-stage rotation on \hbCorpusFbCrossStage{} full-warp pipelines (\tabref{tab:corpus}). Crucially, \hbCorpusNonSingleCnt/\hbCorpusTotal{} (\hbCorpusNonSinglePct\%) specs need more than one CuTe functor, and \hbCorpusBeyondTritonCnt/\hbCorpusTotal{} (\hbCorpusBeyondTritonPct\%) fall outside power-of-two Triton $\mathbb{F}_2$ layouts (\hbCorpusBeyondTritonActCnt{} active non-$\mathbb{F}_2$ transforms plus \hbCorpusFallbackCnt{} guarded specs). From this pipeline, \texttt{emit\_\allowbreak cuda\_\allowbreak header()} synthesizes the \hbRevThreeAffKernelCntH{} standalone GPU kernels benchmarked below (SIMT GEMM, Ampere Tensor-Core GEMM, Hopper TMA/\texttt{wgmma}, FlashAttention, 1D/2D HNF convolutions, and W4A16 capsule GEMV) in \hbCompTotMs\text{ ms} total (generated file map in \appref{app:repro}).
 
 \begin{table}[t]
 \centering
-\caption{Planning-Corpus Outcomes by Source: (Top) Active Transforms and Scope Beyond Prior Models; (Bottom) Guarded Specs (\texttt{HNF\_\allowbreak IDENTITY\_\allowbreak NO\_\allowbreak COMPACTION}, \texttt{HNF\_\allowbreak QBOX\_\allowbreak SLACK\_\allowbreak EXCEEDED}, \texttt{NON\_\allowbreak AFFINE\_\allowbreak INDEX}, \texttt{STATIC\_\allowbreak UNPACKED\_\allowbreak 64x64\_\allowbreak TILE}, \texttt{SUBVECTOR\_\allowbreak RELAX\_\allowbreak V1}) and Orthogonal Rotation Gate ($^*$\texttt{CROSS\_\allowbreak STAGE\_\allowbreak ROT\_\allowbreak DISABLED}).}
+\caption{Planning-Corpus Outcomes by Source (\hbCorpusTotal{} Specs): (Top) Active Transforms and Scope Beyond Prior Models; (Bottom) Guarded Specs and Orthogonal Stage-Rotation Gate.}
 \label{tab:corpus}
 \scriptsize
 \sbox0{%
@@ -599,7 +612,7 @@ The planning corpus contains $15$ kernels each from CUTLASS, Triton, MLIR, and C
   \begin{tabular}{@{}lrrrrrrrr@{}}
    & & \multicolumn{6}{c}{\textbf{Guarded}} & \\
   \cmidrule(lr){3-8}
-  \textbf{Source} & \textbf{Specs} & \textbf{HNF Id.} & \textbf{HNF Slack} & \textbf{Non-Aff.} & \textbf{Dyn.-$M$} & \textbf{Subvec} & \textbf{Total} & \textbf{Rot.-Off$^*$} \\
+  \textbf{Source} & \textbf{Specs} & \textbf{HNF Id.} & \textbf{HNF Slack} & \textbf{Non-Aff.} & \textbf{Dyn.\ Batch} & \textbf{Subvec} & \textbf{Total} & \textbf{Rot.-Off$^*$} \\
   \midrule
   CUTLASS           & 15 & 0 & 0 & 0 & 1 & 1 & \hbCorpusCutlassFb & 14 \\
   Triton            & 15 & 1 & 0 & 2 & 0 & 0 & \hbCorpusTritonFb  & 9  \\
@@ -611,8 +624,8 @@ The planning corpus contains $15$ kernels each from CUTLASS, Triton, MLIR, and C
   \end{tabular}%
 }%
 \dimen0=\wd0
-\setlength{\tabcolsep}{2pt}%
-\begin{tabular*}{\dimen0}{@{\extracolsep{\fill}}lrrrrrrrrr@{}}
+\setlength{\tabcolsep}{2.5pt}%
+\begin{tabular*}{\dimen0}{@{}l@{\hspace{7pt}}r@{\hspace{7pt}\extracolsep{\fill}}rrrrrrrr@{}}
 \toprule
  & & \multicolumn{6}{c}{\textbf{Active}} & \multicolumn{2}{c}{\textbf{Beyond}} \\
 \cmidrule(lr){3-8}\cmidrule(lr){9-10}
@@ -628,211 +641,250 @@ CNN/audio/stencil & 15 & 0 & 8 & 0 & 0 & 0 & \the\numexpr 15-\hbCorpusCnnFb\rela
 \end{tabular*}
 \par\nointerlineskip
 \leavevmode\usebox0
+\par\vspace{2pt}
+\parbox{\dimen0}{\raggedright\scriptsize Guard codes (\sref{sec:compiler}): \textbf{Non-Aff.}\ (\texttt{NON\_\allowbreak AFFINE\_\allowbreak INDEX}) and \textbf{Dyn.\ Batch} (\texttt{STATIC\_\allowbreak UNPACKED\_\allowbreak 64x64\_\allowbreak TILE}) comprise the \hbCorpusFbMoeGuard{} data-dependent specs; \textbf{Subvec} relaxes vector alignment (\texttt{SUBVECTOR\_\allowbreak RELAX\_\allowbreak V1}). $^*$Full-warp stage-rotation gate (\texttt{CROSS\_\allowbreak STAGE\_\allowbreak ROT\_\allowbreak DISABLED}), counted orthogonally across both active and guarded specs.}
 \end{table}
 
 \subsection{GPU Scratchpads, TMA, and FlashAttention}
 \label{sec:gpu}\label{exp:1}\label{exp:1A}\label{exp:1D}
 
-We start with a $128 \times 128 \times 32$ FP32 tile in 32-bank GPU SMEM ($B{=}32$; $V{=}4$ words per $16\text{ B}$ access) and two load widths: \emph{Model~Q} uses 16-byte \texttt{LDS.128} vector loads and \emph{Model~S} uses 4-byte \texttt{LDS.32} scalar loads. During transposed staging (\texttt{A\_stage}, single-warp probe \expref{1A}), warp lanes store along row stride $128 \equiv 0 \pmod{32}$, so eight groups serialize onto banks $0..3$ ($\kappa_{\mathrm{st}}{=}8.0$; \hbNcuUnpSt{} \texttt{ncu} store conflicts). A single CuTe \texttt{Swizzle<B,M,S>} functor XORs one contiguous $B$-bit slice starting at bit $M{+}S$ into bits $[M..M{+}B{-}1]$; \texttt{Swizzle<3,2,7>} (row bits $[9..11]$ into $[2..4]$, $\mathrm{nnz}{=}3$, the same map that canonical $\mathbb{F}_2$ basis solving finds) removes these store conflicts. Under Model~Q, the fragment loads (\texttt{A\_frag}) are analytically conflict-free even without a swizzle: in \tabref{tab:gpu_results}, the \texttt{WF(Q)} counts of the unpadded and \texttt{<3,2,7>} layouts differ only by store wavefronts. In hardware, the \texttt{LDS.128} template still records a small residual of \hbNcuUnpLd{} \texttt{ncu} load conflicts, identical with and without \texttt{<3,2,7>}.
+This section tests three claims on NVIDIA T4, A100, and H100 GPUs: (1)~generalized $\mathbb{F}_2$ synthesis eliminates SMEM and TMA bank conflicts that single-functor swizzles miss; (2)~once swizzle bits are hoisted, throughput depends on compile-time guards rather than minimizing XOR instruction count; and (3)~emitted kernels match hand-written templates and equal-tile CUTLASS~3.x at zero codegen overhead, isolating persistent warp-specialized schedules---not layout---as the remaining gap to vendor libraries.
 
-Model~S exposes a conflict that \texttt{<3,2,7>} cannot reach. Under \texttt{LDS.32} (scalar load probe \expref{1D}), the 32 lanes read eight 4-word blocks spaced $8$ words apart ($0, 8, \dots, 56$); lanes $32$ words apart differ only in address bit~$5$ and therefore hit the same bank ($\kappa_{\mathrm{fr,S}}{=}2.0$). Because \texttt{Swizzle<3,2,7>} mixes only bits $[9..11]$, it leaves bit~$5$ untouched, and the layout incurs \hbNcuTritonLd{} \texttt{ncu} load conflicts under \texttt{LDS.32} (Triton's equivalent swizzle behaves the same; \fighsubref{fig:layout_mechanisms}{(b)}). Removing both conflicts requires XORing bit~$5$ as well---a split-bit pattern that \thmref{thm:gf2_synth} finds directly.
+\paragraph{Generalized $\mathbb{F}_2$ Swizzles Close Gaps Left by Single Functors (\expref{1A}, \expshort{1D})}
+Consider a $128{\times}128{\times}32$ FP32 tile in 32-bank GPU SMEM ($B{=}32$, $V{=}4$ words per $16\text{ B}$ vector) under two load widths: vectorized \texttt{LDS.128} (\emph{Model~Q}) and scalar \texttt{LDS.32} (\emph{Model~S}). During transposed staging (\texttt{A\_stage}, \expref{1A}), row stride $128 \equiv 0 \pmod{32}$ serializes eight warp groups onto banks $0$--$3$ ($\kappa_{\mathrm{st}}{=}8.0$; \hbNcuUnpSt{} \texttt{ncu} store conflicts, \tabref{tab:gpu_results}). A single CuTe \texttt{Swizzle<3,2,7>} functor (XORing contiguous row bits $[9\text{--}11]$ into $[2\text{--}4]$, matching canonical $\mathbb{F}_2$ basis solving) removes these store conflicts. Under Model~Q (\texttt{LDS.128}), fragment loads (\texttt{A\_frag}) are conflict-free even unswizzled ($0$ \texttt{ncu} load conflicts across T4, A100, and H100). Under Model~S (\texttt{LDS.32}, \expref{1D}), however, lanes $32$ words apart read blocks spaced $8$ words apart ($0, 8, \dots, 56$) and differ only in address bit~$5$ ($\kappa_{\mathrm{fr,S}}{=}2.0$). Because \texttt{Swizzle<3,2,7>} and Triton's equivalent swizzle leave bit~$5$ untouched, both incur Model~S load conflicts (\hbNcuCuteSevenLd{} in the 1-load probe; \hbNcuTritonLd{} in the 2-load parameterized Triton probe; \figsubref{fig:layout_mechanisms}{(b)}). HBSynth's arbitrary binary matrix $F$ (\thmref{thm:gf2_synth}) mixes bit~$5$ together with $[9\text{--}11]$ in one pass, clearing both phases at $0\%$ capacity waste.
 
-\paragraph{Probe Calibration and Held-Out Ranking Check for \texorpdfstring{$\mathcal{J}^*$}{J*}.}
-In the isolated single-warp staging probe (\expref{1A}, no global memory traffic; \texttt{1A cyc} in \tabref{tab:gpu_results}), the 8-way store conflict ($\kappa_{\mathrm{st}}{=}8$) slows execution by $r_8 = 3.59\times$ on T4, $3.42\times$ on A100, and $3.56\times$ on H100 (raw cycles in \apptargetref{app:gpu_simt}{app:gpu_details}). Solving $\mathcal{J}^*(1,1,8,0) = r_8$ in \eqfullref{eq:j_star} yields $\alpha_{\mathrm{sram}} = (r_8-1)/(8-r_8) \in \{0.59, 0.53, 0.58\}$ and conflict-sensitive cycle fraction $\theta_{\mathrm{bank}} = (r_8-1)/7 \in \{0.37, 0.35, 0.37\}$. Across the held-out vectorized layouts in \tabref{tab:gpu_results}, \eqfullref{eq:j_star} ranks all schemes in exact measured order across all three GPUs and predicts Aligned Pad ($\kappa_{\mathrm{st}}{=}4, \omega{=}3.03\%$) within $16\%$--$17\%$ ($2.11\times$ vs.\ $1.80\times$ measured on H100), while all conflict-free $\mathbb{F}_2$ layouts tie at $\mathcal{J}^*{=}1.00$ because \eqfullref{eq:j_star} omits 3-input logic instruction (\texttt{LOP3}) cost.
+This expressiveness generalizes beyond one tile: across our \hbSuiteTot-spec automation suite ($12$ SIMT, $12$ TC/TMA, $12$ mixed-radix), HBSynth resolves all \hbSuiteHB/\hbSuiteTot{} specs, compared with \hbSuiteUnp/\hbSuiteTot{} unpadded, \hbSuiteSingleCuTe{} and \hbSuiteCompCuTe{} for our 1- and 2-functor CuTe models, and \hbSuiteTriton{} for our Triton $\mathbb{F}_2$ model (which misses three non-power-of-two $96\text{ B}$/$192\text{ B}$ TMA boxes and all $12$ mixed-radix specs). Calibrating $\mathcal{J}^*$ (\eqfullref{eq:j_star}) on the single-warp \expref{1A} probe ($r_8 \in [3.42\times, 3.59\times]$ across T4/A100/H100, giving $\theta_{\mathrm{bank}} \in [0.35, 0.37]$; raw cycles in \apptargetref{app:gpu_simt}{app:gpu_details}) ranks all held-out vectorized layouts in exact measured order across all three GPUs and predicts Aligned Pad within $16\%$--$17\%$ ($2.11\times$ vs.\ $1.80\times$ on H100).
 
-\paragraph{Automated Coverage Across 36 Specs and Standalone Emitted SIMT Throughput.}
-Across our \hbSuiteTot-spec automation suite ($12$ SIMT, $12$ TC/TMA, $12$ mixed-radix), HBSynth eliminates conflicts in all \hbSuiteHB/\hbSuiteTot{} specs. For comparison, the unpadded layout passes \hbSuiteUnp/\hbSuiteTot{}, our models of 1- and 2-functor CuTe pass \hbSuiteSingleCuTe{} and \hbSuiteCompCuTe{}, and our analytical model of Triton-style $\mathbb{F}_2$ bases passes \hbSuiteTriton{}: all \hbSuiteTritonSimt{} SIMT specs, \hbSuiteTritonTma/12 TC/TMA specs (failing three non-power-of-two $96\text{ B}$/$192\text{ B}$ boxes), and \hbSuiteTritonMr/12 mixed-radix specs. Executing emitted \texttt{hb\_\allowbreak gen\_\allowbreak fp32\_\allowbreak simt\_\allowbreak gemm\_\allowbreak 128x128\_\allowbreak kernel} clears all \texttt{ncu} SMEM load conflicts on T4, A100, and H100 (\tabref{tab:gpu_results}). Its throughput stays within \hbEmSimtTwoKRatioA$\times$--\hbEmSimtTwoKRatioH$\times$ of the hoisted templates at $N{=}2048$ and \hbEmSimtFourKRatioT$\times$--\hbEmSimtFourKRatioH$\times$ at $N{=}4096$ (\hbEmSimtFourKT / \hbEmSimtFourKA / \hbEmSimtFourKH\text{ TFLOPS}) at $0.0$ numerical difference.
-
-\paragraph{Static \textup{\texttt{LOP3}} vs.\ Throughput Across All 672 $\mathbb{F}_2$ Maps.}\label{exp:2}
-Over split bits $\{5,9,10,11\}$, \thmref{thm:gf2_synth} admits $672$ conflict-free $3{\times}4$ matrices across $\mathrm{nnz}(F) \in [4..10]$, all verified at $0/0$ \texttt{ncu} store/load conflicts on T4, A100, and H100 (\tabref{tab:gpu_results}). Conversely, Odd-Pad (\texttt{ld=129}) scalarizes loads and drops H100 GEMM from \hbExpTwoUnpH{} to \hbExpTwoOddH\text{ TFLOPS} (T4 \hbExpTwoUnpT$\to$\hbExpTwoOddT\text{ TFLOPS}). Crucially, \figsubref{fig:gpu_stages}{(b)--(c)} shows that minimizing static \texttt{LOP3} count does not speed up end-to-end SIMT GEMM:
+\paragraph{Hoisting Matters; Minimizing XOR / \textup{\texttt{LOP3}} Count Does Not (\expref{2})}\label{exp:2}
+Over split bits $\{5,9,10,11\}$, \thmref{thm:gf2_synth} admits $672$ conflict-free $3{\times}4$ matrices spanning $\mathrm{nnz}(F) \in [4, 10]$, all verified at $0/0$ \texttt{ncu} conflicts (\tabref{tab:gpu_results}). Counterintuitively, minimizing XOR or static \texttt{LOP3} count does not improve end-to-end SIMT GEMM throughput (\figsubref{fig:gpu_stages}{(b)--(c)}):
 \begin{itemize}
-  \item \emph{Unhoisted baseline:} Min-nnz ($\mathrm{nnz}{=}4$) uses \hbLopMinF{} \texttt{LOP3} versus \hbLopMedF{} for Median ($\mathrm{nnz}{=}7$) and Dense ($\mathrm{nnz}{=}10$), yet trails by $7\%$--$9\%$ on H100 (\hbSecFourMinTwoK/\hbSecFourMinFourK\text{ TFLOPS} vs.\ \hbSecFourMedTwoK/\hbSecFourMedFourK\text{ TFLOPS}) due to instruction scheduling on the unhoisted XOR tree.
-  \item \emph{Loop-invariant bit hoisting:} Hoisting swizzle bits outside the $k$-loop clusters all $672$ solutions within \hbAllSixSpreadH\%{} on H100 (\hbAllSixMinMedH--\hbAllSixMaxMedH\text{ TFLOPS} medians; T4/A100 in \apptargetref{app:gpu_simt}{app:gpu_details}), even though hoisted \texttt{LOP3} count remains non-monotonic (\hbLopHoistMin{}--\hbLopHoistMed).
-  \item \emph{Panel indexing ($N{=}8192$, \textup{\texttt{LDS.128}}):} Pack+HB trails Pack-Unsw by \hbExpTwoEightKDropH\%{} on H100 (\hbExpTwoEightKSwzH{} vs.\ \hbExpTwoEightKUnswH\text{ TFLOPS}) because panel indexing lifts \texttt{LOP3} from \hbLopPackUnsw{} to \hbLopPackHB.
+  \item \emph{Hoisting dominates gate count:} Without hoisting, the fewest-\texttt{LOP3} map ($\mathrm{nnz}{=}4$, \hbLopMinF{} \texttt{LOP3}) actually trails denser maps ($\mathrm{nnz}{\in}\{7,10\}$, \hbLopMedF{} \texttt{LOP3}) by $7\%$--$9\%$ on H100 due to inner-loop scheduling. Once loop-invariant swizzle bits are hoisted out of the $k$-loop, all $672$ maps collapse within \hbAllSixSpreadH\%{} of each other on H100 (\hbAllSixMinMedH--\hbAllSixMaxMedH\text{ TFLOPS}; T4/A100 in \apptargetref{app:gpu_simt}{app:gpu_details}).
+  \item \emph{Zero codegen tax vs.\ padding:} Emitted \texttt{hb\_\allowbreak gen\_\allowbreak fp32\_\allowbreak simt\_\allowbreak gemm\_\allowbreak 128x128\_\allowbreak kernel} clears all \texttt{ncu} load conflicts and tracks hoisted templates within \hbEmSimtTwoKRatioA$\times$--\hbEmSimtTwoKRatioH$\times$ at $N{=}2048$ and \hbEmSimtFourKRatioT$\times$--\hbEmSimtFourKRatioH$\times$ at $N{=}4096$ ($0.0$ numerical difference). By contrast, naive Odd-Pad (\texttt{ld=129}) breaks vectorization and drops H100 GEMM from \hbExpTwoUnpH{} to \hbExpTwoOddH\text{ TFLOPS}; adding extra swizzle math to panel indexing at $N{=}8192$ costs \hbExpTwoEightKDropH\%{} when \texttt{LDS.128} is already conflict-free.
 \end{itemize}
-Thus, our contribution here is automated conflict-free synthesis across arbitrary patterns, using $\mathrm{nnz}(F)$ solely as a tie-breaker.
+HBSynth therefore targets conflict freedom first and uses $\min\mathrm{nnz}(F)$ solely as a canonical tie-breaker.
 
-\paragraph{Emitted Tensor-Core GEMM and FlashAttention (\expref{6A}, \expshort{6B}).}\label{exp:6}\label{exp:6A}
-Single-session FP16 Tensor-Core throughput is summarized in \tabref{tab:tc_silicon} and \fighsubref{fig:gpu_stages}{(d)}:
+\paragraph{Emitted Tensor-Core Kernels Match Templates and Equal-Tile CUTLASS, Isolating the Schedule Gap (\expref{6A}, \expshort{6B})}\label{exp:6}\label{exp:6A}
+On FP16 Tensor Cores (\tabref{tab:tc_silicon}, \figsubref{fig:gpu_stages}{(d)}), emitted HBSynth kernels achieve $0/0$ \texttt{ncu} conflicts (H100) and match hand-written templates with $0.0$ numerical difference, showing that automated layout synthesis introduces no code-generation penalty:
 \begin{itemize}
-  \item \emph{Ampere GEMM (\expref{6A}, A100):} Emitted \texttt{hb\_\allowbreak gen\_\allowbreak ampere\_\allowbreak tc\_\allowbreak gemm\_\allowbreak 128x128\_\allowbreak kernel} ($0/0$ \texttt{ncu} conflicts) reaches \hbRevThreeSixAAEmAmpEightK\text{ TFLOPS} at $N{=}8192$---\hbRevThreeAmpRatioA$\times$ our template and \hbRevThreeCutRatioA$\times$ equal-tile CUTLASS $128{\times}128$ (vs.\ \hbRevThreeSixAACubEightK\text{ TFLOPS} cuBLAS).
-  \item \emph{Hopper TMA GEMM (\expref{6A}, H100):} Emitted 2-warpgroup (2-WG) \texttt{hb\_\allowbreak gen\_\allowbreak hopper\_\allowbreak tma\_\allowbreak wgmma\_\allowbreak 128x128\_\allowbreak kernel} ($0/0$ \texttt{ncu} conflicts, $15$ \texttt{LOP3}) reaches \hbRevThreeSixATmaEightKH\text{ TFLOPS} at $N{=}8192$ with $0.0$ numerical difference from the template. It matches our template (\hbRevThreeSixATmaRatioH$\times$) and equal-tile CUTLASS~3.x (\hbRevThreeSixARatioCutOneKH$\times$--\hbRevThreeSixARatioCutEightKH$\times$ across $N$) and runs \hbRevThreeSixATmaVsNoneEightKH$\times$ faster than unswizzled \texttt{TMA\_NONE}. It reaches only \hbRevThreeSixARatioCubEightKH$\times$ of cuBLAS at $N{=}8192$: persistent $128{\times}256$ CUTLASS, Triton, and cuBLAS stay ahead through schedules that HBSynth does not synthesize. The emitted 1-WG \texttt{Swz128} kernel reaches \hbRevThreeSixAHEmAmpEightK\text{ TFLOPS} (\hbRevThreeAmpRatioH$\times$ template).
-  \item \phantomsection\label{exp:6B}\emph{FlashAttention (\expref{6B}, $L{=}4096$):} In 1-WG FlashAttention on H100, the double-buffered template (\hbRevThreeSixBHTmFourK\text{ TFLOPS}) and single-stage emitted kernel (\hbEmFaFourKH\text{ TFLOPS}, \hbEmFaFourKRatioH$\times$ template; $0/0$ H100 \texttt{ncu} conflicts) beat Unpad (\hbEmFaFourKVsUnpH$\times$) and PyTorch MemEff (\hbRevThreeSixBHMemEFourK\text{ TFLOPS}), while trailing FA-2, Triton, and cuDNN. \expref{6B} is strictly a matched-schedule conflict-elimination study; closing the gap to warp-specialized kernels such as Hopper FlashAttention-3 (FA-3, up to $740$~TFLOPS FP16~\cite{Shah2024FlashAttention3}) requires warp-specialized multi-stage cluster synthesis.
+  \item \emph{Matched-schedule parity (\expref{6A}):} At $N{=}8192$, emitted A100 Ampere GEMM (\hbRevThreeSixAAEmAmpEightK\text{ TFLOPS}) tracks our template (\hbRevThreeAmpRatioA$\times$) and equal-tile CUTLASS $128{\times}128$ (\hbRevThreeCutRatioA$\times$). On H100 ($N{=}8192$), emitted 2-warpgroup (2-WG) Hopper TMA/\texttt{wgmma} GEMM reaches \hbRevThreeSixATmaEightKH\text{ TFLOPS}---matching our template (\hbRevThreeSixATmaRatioH$\times$) and equal-tile CUTLASS~3.x (\hbRevThreeSixARatioCutOneKH$\times$--\hbRevThreeSixARatioCutEightKH$\times$ across $N$) while running \hbRevThreeSixATmaVsNoneEightKH$\times$ faster than unswizzled \texttt{TMA\_NONE}.
+  \item \phantomsection\label{exp:6B}\emph{Schedule boundary (\expref{6A}, \expshort{6B}):} Even with conflict-free SMEM and TMA, emitted H100 GEMM reaches only \hbRevThreeSixARatioCubEightKH$\times$ of cuBLAS, because persistent $128{\times}256$ CUTLASS, Triton, and cuBLAS use persistent, warp-specialized schedules that HBSynth does not synthesize. The same boundary appears in 1-WG FlashAttention (\expref{6B}, $L{=}4096$): emitted and template kernels (\hbEmFaFourKH{} and \hbRevThreeSixBHTmFourK\text{ TFLOPS} on H100) beat Unpad (\hbEmFaFourKVsUnpH$\times$) and PyTorch MemEff (\hbRevThreeSixBHMemEFourK\text{ TFLOPS}), yet trail FA-2, Triton, cuDNN, and warp-specialized Hopper FlashAttention-3 (up to $740$~TFLOPS FP16~\cite{Shah2024FlashAttention3}).
 \end{itemize}
 
-\paragraph{Circular Stage Rotation and Hopper TMA Probes (\expref{1C}, \expshort{5A}/\expshort{5C}/\expshort{5D}).}\label{exp:1C}\label{exp:5A}\label{exp:5C}\label{exp:5D}
-On full-warp pipelines touching all $32$ banks, $R w_{\mathrm{slice}} > B$ violates the pigeonhole gate (\eqfullref{eq:phase_rot}): forcing stage rotation slows \expref{6A} GEMM ($-2.7\%$ to $-19.1\%$) and \expref{6B} FlashAttention ($-11.6\%$ to $-15.3\%$) on H100, so HBSynth disables it automatically. On narrow 8-bank 3-stage sub-beats (\expref{1C}), where $R w_{\mathrm{slice}} = 24 \le 32$, choosing $\delta_s{=}44 \equiv 12 \pmod{32}$ isolates the three stages onto disjoint arcs $\{0..7, 12..19, 24..31\}$, speeding up A100 by \hbOneCSpeedA$\times$ and H100 by \hbOneCSpeedH$\times$. On H100, Hopper TMA micro-probes \expref{5A}/\expshort{5C}/\expshort{5D} validate \texttt{SWIZZLE\_128B} ($119{\to}0$ gather conflicts), $+384\text{ B}$ base offsets, and non-$128\text{ B}$ split descriptors at $0$ conflicts.
+\paragraph{Compile-Time Guards Prevent Harmful Stage Rotation and Validate TMA Descriptors (\expref{1C}, \expshort{5A}/\expshort{5C}/\expshort{5D})}\label{exp:1C}\label{exp:5A}\label{exp:5C}\label{exp:5D}
+Multi-stage experiments confirm that applying circular bank-phase rotation without the pigeonhole gate (\eqfullref{eq:phase_rot}) is counterproductive. On full-warp pipelines touching all $32$ banks ($R w_{\mathrm{slice}} > B$), forcing stage rotation slows H100 \expref{6A} GEMM ($-2.7\%$ to $-19.1\%$) and \expref{6B} FlashAttention ($-11.6\%$ to $-15.3\%$), validating HBSynth's automatic \texttt{CROSS\_\allowbreak STAGE\_\allowbreak ROT\_\allowbreak DISABLED} guard. Conversely, on narrow 8-bank 3-stage sub-beats (\expref{1C}, $R w_{\mathrm{slice}} = 24 \le 32$), rotating stages by $\delta_s{=}44 \equiv 12 \pmod{32}$ onto disjoint arcs $\{0\text{--}7,\, 12\text{--}19,\, 24\text{--}31\}$ speeds up A100 by \hbOneCSpeedA$\times$ and H100 by \hbOneCSpeedH$\times$ at $0\%$ dummy padding. Finally, Hopper TMA micro-probes (\expref{5A}/\expshort{5C}/\expshort{5D}) confirm conflict-free lowering for \texttt{SWIZZLE\_128B} ($119{\to}0$ gather conflicts), $+384\text{ B}$ base offsets, and non-$128\text{ B}$ split descriptors.
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig2_gpu_stages.pdf}
-  \caption{\textbf{(a)} SMEM intra-tile wavefronts ($128{\times}128{\times}32$ FP32). \textbf{(b)} Static H100 \texttt{LOP3} counts vs.\ $\mathrm{nnz}(F)$. \textbf{(c)} H100 FP32 GEMM across all $672$ feasible $\mathbb{F}_2$ maps ($N{=}2048$ packed, $\le$\hbAllSixSpreadH\%{} spread), hoisted templates ($N{=}4096$), and unhoisted baseline ($N{=}2048$). \textbf{(d)} H100 FP16 GEMM scaling ($N{=}1024..8192$) for emitted TMA vs.\ CUTLASS, Triton, and cuBLAS.}
-  \Description{Four-panel figure showing SMEM intra-tile serialization, H100 static LOP3 instruction counts vs nnz, H100 E2E FP32 GEMM throughput across all 672 GF(2) solutions, and single-session H100 FP16 Tensor Core GEMM scaling for emitted TMA against CUTLASS, Triton, and cuBLAS.}
+  \caption{\textbf{(a)} SMEM intra-tile wavefronts ($128{\times}128{\times}32$ FP32). \textbf{(b)} Static H100 \texttt{LOP3} counts vs.\ $\mathrm{nnz}(F)$. \textbf{(c)} H100 FP32 GEMM across all $672$ feasible $\mathbb{F}_2$ maps ($N{=}2048$ packed, $\le$\hbAllSixSpreadH\%{} spread), hoisted templates ($N{=}4096$), and unhoisted baseline ($N{=}2048$). \textbf{(d)} H100 FP16 GEMM scaling ($N{\in}\{1024,2048,4096,8192\}$) for emitted TMA vs.\ CUTLASS, Triton, and cuBLAS.}
+  \Description{Four-panel figure showing SMEM intra-tile serialization, H100 static LOP3 instruction counts vs nnz, H100 end-to-end FP32 GEMM throughput across all 672 GF(2) solutions, and single-session H100 FP16 Tensor Core GEMM scaling for emitted TMA against CUTLASS, Triton, and cuBLAS.}
   \label{fig:gpu_stages}
 \end{figure}
 
 \begin{table}[t]
 \centering
-\caption{GPU 32-Bank SMEM Contention ($128{\times}128{\times}32$ FP32): Wavefronts Under \texttt{LDS.32} (\texttt{WF(S)}) and \texttt{LDS.128} (\texttt{WF(Q)}), Single-Warp H100 Cycles (\texttt{1A cyc}), 3-GPU \texttt{ncu} Conflicts (\texttt{st/load}), and H100 \texttt{LOP3} Counts (Unhoisted / Hoisted).}
+\caption{GPU 32-Bank SMEM Contention ($128{\times}128{\times}32$ FP32): Wavefronts Under \texttt{LDS.32} (WF(S)) and \texttt{LDS.128} (WF(Q)), Single-Warp H100 Cycles per Store (\expref{1A}), 3-GPU \texttt{ncu} Conflicts (\expref{1A} Store / \expref{1D} \texttt{LDS.32} Load), and H100 \texttt{LOP3} Counts (Unhoisted / Hoisted).}
 \label{tab:gpu_results}
 \scriptsize
-\setlength{\tabcolsep}{1.15pt}
-\begin{tabular}{@{}lrrrrlrr@{}}
-\toprule
-\textbf{Layout Scheme} & \textbf{WF(S)} & \textbf{WF(Q)} & $\bm{\kappa_{\mathrm{st}} / \kappa_{\mathrm{fr,S}}}$ & \textbf{1A cyc (H100)} & \textbf{3-GPU \texttt{ncu} (st/load)} & \textbf{\texttt{LOP3} (unh./hst.)} & \textbf{Waste} \\
-\midrule
-Unpadded (\texttt{ld=128})                        & 2,688 & 5,248 & 8.0 / 2.0 & \hbOneAUnpH & \hbNcuUnpSt{} / \hbNcuUnpLd{} & \hbLopUnp{} / -- & 0.00\% \\
-Odd-Pad (\texttt{ld=129}, scalar)                 & 4,864 & 6,400 & 1.0 / 2.0 & \hbOneAOddH & vec.\ break & \hbLopOddPad{} / -- & 0.78\% \\
-Aligned Pad (\texttt{ld=132})                     & 2,176 & 4,736 & 4.0 / 2.0 & \hbOneAPadH & \hbNcuPadSt{} / \hbNcuPadLd{} & \hbLopPad{} / -- & 3.03\% \\
-CuTe \texttt{Swizzle<3,2,3>}                      & 2,176 & 5,248 & 8.0 / 1.0 & \hbOneAUnpH & \hbNcuCuteThreeSt{} / \hbNcuCuteThreeLd{} & \hbLopCuteThree{} / -- & 0.00\% \\
-CuTe \texttt{<3,2,7>} / Triton ($\mathrm{nnz}{=}3$) & 1,792 & 4,352 & 1.0 / 2.0 & \hbOneACuteSevenH & \hbNcuCuteSevenSt{} / \hbNcuCuteSevenLd{} {\tiny (\texttt{LDS.32}:\hbNcuTritonLd)} & \hbLopCuteSeven{} / \hbLopHoistTriton & 0.00\% \\
-Comp.\ CuTe \texttt{<3,2,3>o<3,2,7>} ($\mathrm{nnz}{=}6$) & 1,280 & 4,352 & 1.0 / 1.0 & \hbOneACompCuteH & \hbNcuCompCuTeSt{} / \hbNcuCompCuTeLd{} & \hbLopCompCute{} / -- & 0.00\% \\
-Median $\mathbb{F}_2$ $[3,3,5,4]$ ($\mathrm{nnz}{=}7$)   & 1,280 & 4,352 & 1.0 / 1.0 & \hbOneAMedH  & \hbNcuMedSt{} / \hbNcuMedLd{} & \hbLopMedF{} / \hbLopHoistMed & 0.00\% \\
-Dense $\mathbb{F}_2$ $[7,7,5,3]$ ($\mathrm{nnz}{=}10$)   & 1,280 & 4,352 & 1.0 / 1.0 & \hbOneADenseH & \hbNcuDenseSt{} / \hbNcuDenseLd{} & \hbLopDenseF{} / \hbLopHoistDense & 0.00\% \\
-\textbf{Min-nnz $\mathbb{F}_2$ $[1,1,2,4]$ ($\mathrm{nnz}{=}4$)} & \textbf{1,280} & \textbf{4,352} & \textbf{1.0 / 1.0} & \textbf{\hbOneAMinH} & \textbf{\hbNcuMinSt{} / \hbNcuMinLd{}} & \textbf{\hbLopMinF{} / \hbLopHoistMin} & \textbf{0.00\%} \\
-\bottomrule
-\end{tabular}
+\sbox0{%
+  \setlength{\tabcolsep}{4pt}%
+  \begin{tabular}{@{}lrrcrccr@{}}
+  \toprule
+  \textbf{Layout Scheme} & \textbf{WF(S)} & \textbf{WF(Q)} & $\bm{\kappa_{\mathrm{st}} / \kappa_{\mathrm{fr,S}}}$ & \textbf{\shortstack{1A cyc/st\\(H100)}} & \textbf{\shortstack{3-GPU \texttt{ncu}\\(1A st / 1D ld)}} & \textbf{\shortstack{\texttt{LOP3}\\(unh./hst.)}} & \textbf{Waste} \\
+  \midrule
+  Unpadded (\texttt{ld=128})                        & 2,688 & 5,248 & 8.0 / 2.0 & \hbOneAUnpH & \hbNcuUnpSt{} / \hbNcuUnpLd{} & \hbLopUnp{} / -- & 0.00\% \\
+  Odd-Pad (\texttt{ld=129}, scalar)                 & 4,864 & 6,400 & 1.0 / 2.0 & \hbOneAOddH & vec.\ break & \hbLopOddPad{} / -- & 0.78\% \\
+  Aligned Pad (\texttt{ld=132})                     & 2,176 & 4,736 & 4.0 / 2.0 & \hbOneAPadH & \hbNcuPadSt{} / \hbNcuPadLd{} & \hbLopPad{} / -- & 3.03\% \\
+  CuTe \texttt{<3,2,3>}                             & 2,176 & 5,248 & 8.0 / 1.0 & \hbOneAUnpH & \hbNcuCuteThreeSt{} / \hbNcuCuteThreeLd{} & \hbLopCuteThree{} / -- & 0.00\% \\
+  CuTe \texttt{<3,2,7>} / Triton ($\mathrm{nnz}{=}3$) & 1,792 & 4,352 & 1.0 / 2.0 & \hbOneACuteSevenH & \hbNcuCuteSevenSt{} / \hbNcuCuteSevenLd{}$^\dagger$ & \hbLopCuteSeven{} / \hbLopHoistTriton & 0.00\% \\
+  Comp.\ CuTe \texttt{<3,2,3>}$\,\circ\,$\texttt{<3,2,7>} ($\mathrm{nnz}{=}6$) & 1,280 & 4,352 & 1.0 / 1.0 & \hbOneACompCuteH & \hbNcuCompCuTeSt{} / \hbNcuCompCuTeLd{} & \hbLopCompCute{} / -- & 0.00\% \\
+  \midrule
+  Median $\mathbb{F}_2$ $[3,3,5,4]$ ($\mathrm{nnz}{=}7$)   & 1,280 & 4,352 & 1.0 / 1.0 & \hbOneAMedH  & \hbNcuMedSt{} / \hbNcuMedLd{} & \hbLopMedF{} / \hbLopHoistMed & 0.00\% \\
+  Dense $\mathbb{F}_2$ $[7,7,5,3]$ ($\mathrm{nnz}{=}10$)   & 1,280 & 4,352 & 1.0 / 1.0 & \hbOneADenseH & \hbNcuDenseSt{} / \hbNcuDenseLd{} & \hbLopDenseF{} / \hbLopHoistDense & 0.00\% \\
+  \textbf{Min-nnz $\mathbb{F}_2$ $[1,1,2,4]$ ($\mathrm{nnz}{=}4$)} & \textbf{1,280} & \textbf{4,352} & \textbf{1.0 / 1.0} & \textbf{\hbOneAMinH} & \textbf{\hbNcuMinSt{} / \hbNcuMinLd{}} & \textbf{\hbLopMinF{} / \hbLopHoistMin} & \textbf{0.00\%} \\
+  \bottomrule
+  \end{tabular}%
+}%
+\dimen0=\wd0
+\usebox0
+\par\vspace{2pt}
+\parbox{\dimen0}{\raggedright\scriptsize Bracketed tuples $[c_5, c_9, c_{10}, c_{11}]$ give the 3-bit columns of $F$ for source bits $\{5,9,10,11\}$. Model~Q (\texttt{LDS.128}) records $0$ \texttt{ncu} load conflicts across all rows. $^\dagger$Parameterized 2-load Triton probe records \hbNcuTritonLd{} \texttt{LDS.32} load conflicts.}
 \end{table}
 
 \begin{table}[t]
 \centering
-\caption{Single-Session FP16 Tensor-Core GEMM (\expref{6A}) \& FlashAttention (\expref{6B}) Throughput (TFLOPS): Emitted (Em.), Template (Tm.), \texttt{Pad72} ($64{+}8{=}72$ FP16 stride), CUTLASS~3.x / PyTorch MemEff (\texttt{MemE}), Triton, and cuBLAS / FA-2 / cuDNN.}
+\caption{Single-Session FP16 Tensor-Core GEMM (\expref{6A}) and FlashAttention (\expref{6B}) Throughput (TFLOPS).}
 \label{tab:tc_silicon}
 \scriptsize
-\setlength{\tabcolsep}{1.15pt}
-\begin{tabular}{@{}llrrrrrrrr@{}}
-\toprule
-\textbf{GPU / Workload} & \textbf{Size} & \textbf{Unp.} & \textbf{Pad72} & \textbf{Em.\ Swz} & \textbf{Tm.\ Swz} & \textbf{Em./Tm.\ TMA} & \textbf{CUTL./MemE} & \textbf{Triton} & \textbf{cuBL./DNN} \\
-\midrule
-A100 \expref{6A} & $4096$ & \hbRevThreeSixAAUnpFourK & \hbRevThreeSixAAPadFourK & \textbf{\hbRevThreeSixAAEmAmpFourK} & \hbRevThreeSixAATmAmpFourK & -- & \hbRevThreeSixAACutFourK & \hbRevThreeSixAATritFourK & \hbRevThreeSixAACubFourK \\
-                     & $8192$ & \hbRevThreeSixAAUnpEightK & \hbRevThreeSixAAPadEightK & \textbf{\hbRevThreeSixAAEmAmpEightK} & \hbRevThreeSixAATmAmpEightK & -- & \hbRevThreeSixAACutEightK & \hbRevThreeSixAATritEightK & \hbRevThreeSixAACubEightK \\
-H100 \expref{6A} & $1024$ & \hbRevThreeSixAHUnpOneK & \hbRevThreeSixAHPadOneK & \hbRevThreeSixAHEmAmpOneK & \hbRevThreeSixAHTmAmpOneK & \textbf{\hbRevThreeSixAHEmTmaOneK} / \hbRevThreeSixAHTmTmaOneK & \hbRevThreeSixAHCutOneTwoEightOneK\ (\hbRevThreeSixAHCutTwoFiveSixOneK) & \hbRevThreeSixAHTritOneK & \hbRevThreeSixAHCubOneK \\
-                     & $4096$ & \hbRevThreeSixAHUnpFourK & \hbRevThreeSixAHPadFourK & \hbRevThreeSixAHEmAmpFourK & \hbRevThreeSixAHTmAmpFourK & \textbf{\hbRevThreeSixAHEmTmaFourK} / \hbRevThreeSixAHTmTmaFourK & \hbRevThreeSixAHCutOneTwoEightFourK\ (\hbRevThreeSixAHCutTwoFiveSixFourK) & \hbRevThreeSixAHTritFourK & \hbRevThreeSixAHCubFourK \\
-                     & $8192$ & \hbRevThreeSixAHUnpEightK & \hbRevThreeSixAHPadEightK & \hbRevThreeSixAHEmAmpEightK & \hbRevThreeSixAHTmAmpEightK & \textbf{\hbRevThreeSixAHEmTmaEightK} / \hbRevThreeSixAHTmTmaEightK & \hbRevThreeSixAHCutOneTwoEightEightK\ (\hbRevThreeSixAHCutTwoFiveSixEightK) & \hbRevThreeSixAHTritEightK & \hbRevThreeSixAHCubEightK \\
-\midrule
-A100 \expref{6B} & $4096$ & \hbRevThreeSixBAUnpFourK & \hbRevThreeSixBAPadFourK & \hbRevThreeSixBAEmFourK & \textbf{\hbRevThreeSixBATmFourK} & -- & \hbRevThreeSixBAMemEFourK {\tiny (MemE)} & \hbRevThreeSixBATritFourK & \hbRevThreeSixBAFAFourK {\tiny (FA2)} / \hbRevThreeSixBADNNFourK \\
-H100 \expref{6B} & $2048$ & \hbRevThreeSixBHUnpTwoK & \hbRevThreeSixBHPadTwoK & \hbRevThreeSixBHEmTwoK & \textbf{\hbRevThreeSixBHTmTwoK} & -- & \hbRevThreeSixBHMemETwoK {\tiny (MemE)} & \hbRevThreeSixBHTritTwoK & \hbRevThreeSixBHFATwoK {\tiny (FA2)} / \hbRevThreeSixBHDNNTwoK \\
-                     & $4096$ & \hbRevThreeSixBHUnpFourK & \hbRevThreeSixBHPadFourK & \hbRevThreeSixBHEmFourK & \textbf{\hbRevThreeSixBHTmFourK} & -- & \hbRevThreeSixBHMemEFourK {\tiny (MemE)} & \hbRevThreeSixBHTritFourK & \hbRevThreeSixBHFAFourK {\tiny (FA2)} / \hbRevThreeSixBHDNNFourK \\
-\bottomrule
-\end{tabular}
+\sbox0{%
+  \setlength{\tabcolsep}{3.5pt}%
+  \begin{tabular}{@{}lrrrrrcrrr@{}}
+  \toprule
+  \textbf{GPU / GEMM} & $\bm{N}$ & \textbf{Unp.} & \textbf{Pad72} & \textbf{Em.\ Swz} & \textbf{Tm.\ Swz} & \textbf{Em./Tm.\ TMA} & \textbf{\shortstack{CUTLASS\\128 (256)}} & \textbf{Triton} & \textbf{cuBLAS} \\
+  \midrule
+  A100 \expref{6A} & $4096$ & \hbRevThreeSixAAUnpFourK & \hbRevThreeSixAAPadFourK & \textbf{\hbRevThreeSixAAEmAmpFourK} & \hbRevThreeSixAATmAmpFourK & -- & \hbRevThreeSixAACutFourK & \hbRevThreeSixAATritFourK & \hbRevThreeSixAACubFourK \\
+                   & $8192$ & \hbRevThreeSixAAUnpEightK & \hbRevThreeSixAAPadEightK & \textbf{\hbRevThreeSixAAEmAmpEightK} & \hbRevThreeSixAATmAmpEightK & -- & \hbRevThreeSixAACutEightK & \hbRevThreeSixAATritEightK & \hbRevThreeSixAACubEightK \\
+  H100 \expref{6A} & $1024$ & \hbRevThreeSixAHUnpOneK & \hbRevThreeSixAHPadOneK & \hbRevThreeSixAHEmAmpOneK & \hbRevThreeSixAHTmAmpOneK & \textbf{\hbRevThreeSixAHEmTmaOneK} / \hbRevThreeSixAHTmTmaOneK & \hbRevThreeSixAHCutOneTwoEightOneK\ (\hbRevThreeSixAHCutTwoFiveSixOneK) & \hbRevThreeSixAHTritOneK & \hbRevThreeSixAHCubOneK \\
+                   & $4096$ & \hbRevThreeSixAHUnpFourK & \hbRevThreeSixAHPadFourK & \hbRevThreeSixAHEmAmpFourK & \hbRevThreeSixAHTmAmpFourK & \textbf{\hbRevThreeSixAHEmTmaFourK} / \hbRevThreeSixAHTmTmaFourK & \hbRevThreeSixAHCutOneTwoEightFourK\ (\hbRevThreeSixAHCutTwoFiveSixFourK) & \hbRevThreeSixAHTritFourK & \hbRevThreeSixAHCubFourK \\
+                   & $8192$ & \hbRevThreeSixAHUnpEightK & \hbRevThreeSixAHPadEightK & \hbRevThreeSixAHEmAmpEightK & \hbRevThreeSixAHTmAmpEightK & \textbf{\hbRevThreeSixAHEmTmaEightK} / \hbRevThreeSixAHTmTmaEightK & \hbRevThreeSixAHCutOneTwoEightEightK\ (\hbRevThreeSixAHCutTwoFiveSixEightK) & \hbRevThreeSixAHTritEightK & \hbRevThreeSixAHCubEightK \\
+  \midrule
+  \textbf{GPU / Attn.} & $\bm{L}$ & \textbf{Unp.} & \textbf{Pad72} & \textbf{Em.\ Swz} & \textbf{Tm.\ Swz} & \textbf{TMA} & \textbf{MemEff} & \textbf{Triton} & \textbf{FA-2 / cuDNN} \\
+  \midrule
+  A100 \expref{6B} & $4096$ & \hbRevThreeSixBAUnpFourK & \hbRevThreeSixBAPadFourK & \textbf{\hbRevThreeSixBAEmFourK} & \hbRevThreeSixBATmFourK & -- & \hbRevThreeSixBAMemEFourK & \hbRevThreeSixBATritFourK & \hbRevThreeSixBAFAFourK{} / \hbRevThreeSixBADNNFourK \\
+  H100 \expref{6B} & $2048$ & \hbRevThreeSixBHUnpTwoK & \hbRevThreeSixBHPadTwoK & \textbf{\hbRevThreeSixBHEmTwoK} & \hbRevThreeSixBHTmTwoK & -- & \hbRevThreeSixBHMemETwoK & \hbRevThreeSixBHTritTwoK & \hbRevThreeSixBHFATwoK{} / \hbRevThreeSixBHDNNTwoK \\
+                   & $4096$ & \hbRevThreeSixBHUnpFourK & \hbRevThreeSixBHPadFourK & \textbf{\hbRevThreeSixBHEmFourK} & \hbRevThreeSixBHTmFourK & -- & \hbRevThreeSixBHMemEFourK & \hbRevThreeSixBHTritFourK & \hbRevThreeSixBHFAFourK{} / \hbRevThreeSixBHDNNFourK \\
+  \bottomrule
+  \end{tabular}%
+}%
+\dimen0=\wd0
+\usebox0
+\par\vspace{2pt}
+\parbox{\dimen0}{\raggedright\scriptsize \textbf{Bold} marks the primary HBSynth emitted kernel per row (Em.~= emitted, Tm.~= hand-written template; Pad72 uses $64{+}8{=}72$ FP16 stride). CUTLASS~3.x reports equal-tile $128{\times}128$ (and persistent $128{\times}256$ on H100). \expref{6B} uses $BH{=}64, D{=}64$ with single-stage Em.\ Swz vs.\ double-buffered Tm.\ Swz; MemEff is PyTorch memory-efficient attention.}
 \end{table}
 
 \subsection{Strided Convolutions and Mixed-Radix Scratchpads}
 \label{sec:hnf_case}\label{exp:7}
 
-We first check the compile-time HNF guards (\propref{prop:hnf_qbox}) on two sets. In the \hbHnfCorpusTotal-nest affine corpus, \hbHnfCorpusAccepted{} nests are compacted at \hbHnfCorpusAccMeanSlack\%{} mean slack: \hbHnfCorpusZeroHole{} exactly, \hbHnfCorpusFrobOnly{} with bounded end holes, and one $4{\times}4$ stencil (stride $4$, dilation $6$) at $9.75\%$. The other \hbHnfCorpusBypassed{} nests are bypassed: \hbHnfCorpusIdBypass{} by \texttt{HNF\_\allowbreak IDENTITY\_\allowbreak NO\_\allowbreak COMPACTION} and \hbHnfCorpusSlackBypass{} sparse nests (up to \hbHnfCorpusMaxHoleSlack\%{} slack) by \texttt{HNF\_\allowbreak QBOX\_\allowbreak SLACK\_\allowbreak EXCEEDED}. In the \hbHnfGridTot-entry 1D parametric grid, \hbHnfGridCompact{} entries compact (\hbHnfGridFrobOnly{} with end holes), \hbHnfGridId{} trigger the identity bypass, and \hbHnfGridHoles{} are rejected for periodic interior holes.
+This section evaluates HBSynth's two passes beyond power-of-two $\mathbb{F}_2$ swizzles: guarded column-style HNF compaction on GPU convolutions, and modular rotation ($\mathcal{L}_{\mathrm{mod}}$) on modeled non-power-of-two NPU scratchpads. Two takeaways emerge: (1)~HNF compaction cuts explicit contraction buffers by $2\times$--$4\times$ and guards unhelpful nests, yet cannot beat fused implicit-GEMM cuDNN on Ampere/Hopper GPUs; and (2)~$\mathcal{L}_{\mathrm{mod}}$ analytically eliminates conflicts across every admissible mixed-radix scratchpad where pure $\mathbb{F}_2$ fails.
 
-To measure end-to-end GPU impact, \tabref{tab:hnf_conv} compares single-session emitted and template column-style HNF kernels across three convolutions on T4, A100, and H100 against direct indexing, \texttt{im2col\_\allowbreak cublas}, and cuDNN:
+\paragraph{Compile-Time HNF Guards Separate Compactable Nests from Sparse and Identity Cases}
+We first test the slack and identity guards of \propref{prop:hnf_qbox} across two offline sets. In the \hbHnfCorpusTotal-nest affine corpus, HBSynth compacts \hbHnfCorpusAccepted{} rank-deficient nests at only \hbHnfCorpusAccMeanSlack\%{} mean slack (\hbHnfCorpusZeroHole{} exact, \hbHnfCorpusFrobOnly{} with bounded end holes, and one $4{\times}4$ stride-$4$/dilation-$6$ stencil at $9.75\%$) while bypassing the remaining \hbHnfCorpusBypassed{}: \hbHnfCorpusIdBypass{} via \texttt{HNF\_\allowbreak IDENTITY\_\allowbreak NO\_\allowbreak COMPACTION} and \hbHnfCorpusSlackBypass{} sparse nests (up to \hbHnfCorpusMaxHoleSlack\%{} slack) via \texttt{HNF\_\allowbreak QBOX\_\allowbreak SLACK\_\allowbreak EXCEEDED}. Likewise, on a \hbHnfGridTot-entry 1D parametric stride grid, \hbHnfGridCompact{} entries compact (\hbHnfGridFrobOnly{} with end holes), \hbHnfGridId{} trigger the identity guard, and \hbHnfGridHoles{} are rejected for periodic interior holes.
+
+\paragraph{HNF Compaction Cuts Explicit Buffers by $2\times$--$4\times$, While Implicit-GEMM Libraries Lead on A100/H100 (\expref{7A}--\expshort{7C})}
+On T4, A100, and H100 GPUs (\tabref{tab:hnf_conv}), emitted column-style HNF kernels track hand-written templates at $0.0$ numerical error and shrink explicit contraction buffers substantially, while revealing a clear architectural boundary against fused implicit-GEMM libraries:
 \begin{itemize}
-  \item \phantomsection\label{exp:7A}\emph{Exp~7A (1D dilated strided, $H{=}[4,6]$):} Emitted packing ($0/0$ \texttt{ncu} conflicts across T4, A100, and H100) compacts $272$ physical rows (\hbSevenADirMiB\text{ MiB} direct; \hbSevenAImColMiB\text{ MiB} Im2Col) onto $136$ $\vec{q}$-box rows (\hbSevenAHnfMiB\text{ MiB}: \hbSevenAMemShrinkImCol$\times$ smaller than Im2Col, \hbSevenAMemShrinkDir$\times$ smaller than direct). On H100, compaction cuts contraction DRAM reads by $31.6\%$ ($8.64$ vs.\ $12.63\text{ MB}$). Emitted contraction (\hbEmConvSevenARatioH$\times$--\hbEmConvSevenARatioA$\times$ template; $0$ SMEM load conflicts on all GPUs) runs at $0.89\times$--\,$1.05\times$ the speed of direct indexing and $0.68\times$--\,$0.98\times$ that of \texttt{im2col\_\allowbreak cublas}.
-  \item \phantomsection\label{exp:7B}\emph{Exp~7B (unit-dilation control, $H{=}[2,1]$):} HNF returns identity $\Lambda{=}[1]$ (direct span $133$ rows, \hbSevenBHnfMiB\text{ MiB} direct vs.\ \hbSevenBImColMiB\text{ MiB} Im2Col) and triggers \texttt{HNF\_\allowbreak IDENTITY\_\allowbreak NO\_\allowbreak COMPACTION}. Executed as a pass-through control, emitted HNF runs at $0.89\times$ direct on H100 (\hbEmConvSevenBRatioH$\times$ template); the \hbSevenBShrinkImCol$\times$ footprint cut reflects avoiding Im2Col materialization rather than compaction.
-  \item \phantomsection\label{exp:7C}\emph{Exp~7C (2D ASPP, $\text{stride}{=}2$, $\text{dil}{=}2$, $K_h{=}K_w{=}3$, $H_o{=}W_o{=}32$):} $\Lambda{=}\mathrm{diag}(2,2)$ compacts the $67{\times}67$ input (\hbSevenCDirMiB\text{ MiB}) into $34{\times}34$ contiguous rows (\hbSevenCHnfMiB\text{ MiB}: \hbSevenCShrinkDir$\times$ smaller than direct, \hbSevenCShrinkImCol$\times$ smaller than 2D Im2Col) at $0.0$ error and $0/0$ \texttt{ncu} pack conflicts. Throughput tracks \hbEmConvSevenCRatioT$\times$--\hbEmConvSevenCRatioA$\times$ of template and edges out direct on H100 (\hbEmConvSevenCH{} vs.\ \hbRevThreeDirSevenCH\text{ TFLOPS}).
+  \item \phantomsection\label{exp:7A}\emph{1D dilated strided (\expref{7A}, $H{=}[4,6]$):} Emitted packing ($0/0$ \texttt{ncu} conflicts across all three GPUs) compacts $272$ physical rows onto $136$ $\vec{q}$-box rows (\hbSevenAMemShrinkDir$\times$ smaller than direct, \hbSevenAMemShrinkImCol$\times$ smaller than Im2Col), cutting H100 contraction DRAM reads by $31.6\%$ ($8.64$ vs.\ $12.63\text{ MB}$). Emitted contraction (\hbEmConvSevenARatioH$\times$--\hbEmConvSevenARatioA$\times$ template; $0$ SMEM load conflicts) runs at $0.89\times$--$1.05\times$ direct and $0.68\times$--$0.98\times$ \texttt{im2col\_\allowbreak cublas}.
+  \item \phantomsection\label{exp:7B}\emph{Unit-dilation guard control (\expref{7B}, $H{=}[2,1]$):} HNF yields identity $\Lambda{=}[1]$ and triggers \texttt{HNF\_\allowbreak IDENTITY\_\allowbreak NO\_\allowbreak COMPACTION}. Run as a pass-through control on H100, it runs at $0.89\times$ direct (\hbEmConvSevenBRatioH$\times$ template); the \hbSevenBShrinkImCol$\times$ footprint cut reflects avoiding Im2Col expansion rather than compaction.
+  \item \phantomsection\label{exp:7C}\emph{2D ASPP (\expref{7C}, $\text{stride}{=}2$, $\text{dil}{=}2$, $K_h{=}K_w{=}3$, $H_o{=}W_o{=}32$):} $\Lambda{=}\mathrm{diag}(2,2)$ compacts $67{\times}67$ rows into $34{\times}34$ contiguous rows (\hbSevenCShrinkDir$\times$ smaller than direct, \hbSevenCShrinkImCol$\times$ smaller than 2D Im2Col) with $0/0$ pack conflicts, tracking templates (\hbEmConvSevenCRatioT$\times$--\hbEmConvSevenCRatioA$\times$) and edging out direct on H100 (\hbEmConvSevenCH{} vs.\ \hbRevThreeDirSevenCH\text{ TFLOPS}).
 \end{itemize}
-Against single-session cuDNN, T4 FP32 reaches $0.98\times$ on 7A (\hbEmConvSevenAT{} vs.\ \hbRevThreeCudnnSevenAT\text{ TFLOPS}) and $0.86\times$ on 7C (\hbEmConvSevenCT{} vs.\ \hbRevThreeCudnnSevenCT\text{ TFLOPS}). On A100/H100, cuDNN's implicit-GEMM schedules avoid intermediate materialization (\tabref{tab:hnf_conv}; A100 FP32 NHWC hits a scalar fallback). Column-style HNF thus targets rank-deficient workloads that materialize explicit contraction buffers.
+Against single-session cuDNN, emitted HNF is competitive on T4 FP32 ($0.98\times$ on 7A, $0.86\times$ on 7C), but trails cuDNN on A100/H100 where implicit-GEMM schedules avoid materializing any intermediate buffer (aside from an A100 FP32 NHWC scalar fallback). Column-style HNF therefore targets rank-deficient workloads that must materialize explicit contraction buffers.
 
-\paragraph{Modeled Mixed-Radix Scratchpads (\texorpdfstring{$\mathcal{L}_{\mathrm{mod}}$}{L\_mod}).}
-On non-power-of-two NPU scratchpads (analytical only; no NPU silicon, \tabref{tab:mixed_radix}), $\mathbb{F}_2$ XOR leaves intra-wave conflicts ($\kappa_{\mathrm{in}}{=}2.00$) and cross-stage collisions ($\kappa_{\mathrm{cr}}{=}3.00$). By \propref{prop:lmod}, $\mathcal{L}_{\mathrm{mod}}$ achieves $\kappa_{\mathrm{in}}{=}\kappa_{\mathrm{cr}}{=}1.00$ with $0.00\%$ waste whenever $B{\mid}\mathrm{ld}$, and \hbMrTwoFourTotW\%{} waste on $(24,4,128)$. Across a \hbMrGridTot-configuration sweep ($16$ bank counts $\times 3$ vector widths $\times 9$ strides), every hardware-admissible triple ($V{\mid}B$, $V{\mid}\mathrm{ld}$, and $3w_{\mathrm{slice}}{\le}B$; \hbMrAdmPass/\hbMrAdmTot{}, $100\%$) achieves $\kappa_{\mathrm{in}}{=}\kappa_{\mathrm{cr}}{=}1.00$: \hbMrBarrelCnt{} via zero-waste barrel mode and \hbMrSkewCnt{} via linear skew (\hbMrSkewMeanW\%{} mean waste, range \hbMrSkewMinW\%--\hbMrSkewMaxW\%). Outside this admissible domain, $58$ additional configurations still pass via padded skew (\hbMrAllPass/\hbMrGridTot{} total), whereas pure $\mathbb{F}_2$ XOR fails all $300/300$ admissible 3-stage cases.
+\paragraph{Modular Rotation Resolves All Admissible Mixed-Radix Banks Where $\mathbb{F}_2$ Fails (\texorpdfstring{$\mathcal{L}_{\mathrm{mod}}$}{L\_mod})}
+On non-power-of-two NPU scratchpads (analytical model only; no NPU silicon, \tabref{tab:mixed_radix}), pure $\mathbb{F}_2$ XOR fails all $300/300$ admissible 3-stage cases, leaving intra-wave ($\kappa_{\mathrm{in}}{=}2.00$) and cross-stage ($\kappa_{\mathrm{cr}}{=}3.00$) serialization. By \propref{prop:lmod}, $\mathcal{L}_{\mathrm{mod}}$ resolves every hardware-admissible configuration ($V{\mid}B$, $V{\mid}\mathrm{ld}$, and $3w_{\mathrm{slice}}{\le}B$; \hbMrAdmPass/\hbMrAdmTot{}, $100\%$) across our \hbMrGridTot-point sweep ($16$ bank counts $\times 3$ vector widths $\times 9$ strides) at $\kappa_{\mathrm{in}}{=}\kappa_{\mathrm{cr}}{=}1.00$: \hbMrBarrelCnt{} via zero-waste barrel mode ($B{\mid}\mathrm{ld}$) and \hbMrSkewCnt{} via linear skew (\hbMrSkewMeanW\%{} mean waste, range \hbMrSkewMinW\%--\hbMrSkewMaxW\%; e.g., \hbMrTwoFourTotW\%{} on $(24,4,128)$). Outside the admissible domain, $58$ additional configurations still pass via padded skew (\hbMrAllPass/\hbMrGridTot{} total).
 
 \begin{table}[t]
 \centering
-\caption{Single-Session Column-Style HNF Convolutions (Warm TFLOPS; 7B control shown on H100; 7C A100 cuDNN FP32 NHWC Hits \hbRevThreeCudnnNHWCSevenCA\text{ TFLOPS}).}
+\caption{Single-Session Column-Style HNF Convolutions (Warm TFLOPS).}
 \label{tab:hnf_conv}
 \scriptsize
-\setlength{\tabcolsep}{0.95pt}
-\begin{tabular}{@{}llrrrrrrr@{}}
-\toprule
-\textbf{Workload ($\Lambda$)} & \textbf{MiB (Im2/Dir/HNF)} & \textbf{GPU} & \textbf{Direct} & \textbf{Em.\ HNF (Tm.)} & \textbf{Im2+cuB} & \textbf{cuDNN F32} & \textbf{cuDNN TF32} & \textbf{Shrink (Dir/Im2)} \\
-\midrule
-\expref{7A} 1D ($\Lambda{=}[2]$) & \hbSevenAImColMiB{} / \hbSevenADirMiB{} / \textbf{\hbSevenAHnfMiB} & T4   & \hbRevThreeDirSevenAT & \hbEmConvSevenAT\ (\hbTmConvSevenAT) & \hbRevThreeCubSevenAT & \hbRevThreeCudnnSevenAT & -- & \hbSevenAMemShrinkDir$\times$ / \hbSevenAMemShrinkImCol$\times$ \\
- & & A100 & \hbRevThreeDirSevenAA & \hbEmConvSevenAA\ (\hbTmConvSevenAA) & \hbRevThreeCubSevenAA & \hbRevThreeCudnnSevenAA & \hbRevThreeCudnnTFSevenAA & ($0.0$ err) \\
- & & H100 & \hbRevThreeDirSevenAH & \hbEmConvSevenAH\ (\hbTmConvSevenAH) & \hbRevThreeCubSevenAH & \hbRevThreeCudnnSevenAH & \hbRevThreeCudnnTFSevenAH & \\
-\midrule
-\expref{7B} 1D ($\Lambda{=}[1]$) & \hbSevenBImColMiB{} / \hbSevenBHnfMiB{} / \hbSevenBHnfMiB & H100 & \hbRevThreeDirSevenBH & \hbEmConvSevenBH\ (\hbTmConvSevenBH) & \hbRevThreeCubSevenBH & \hbRevThreeCudnnSevenBH & \hbRevThreeCudnnTFSevenBH & 1.00$\times$ / \hbSevenBShrinkImCol$\times$ {\tiny (id.)} \\
-\midrule
-\expref{7C} 2D ($\mathrm{diag}(2,2)$) & \hbSevenCImColMiB{} / \hbSevenCDirMiB{} / \textbf{\hbSevenCHnfMiB} & T4   & \hbRevThreeDirSevenCT & \hbEmConvSevenCT\ (\hbTmConvSevenCT) & \hbRevThreeCubSevenCT & \hbRevThreeCudnnSevenCT & -- & \textbf{\hbSevenCShrinkDir$\times$} / \textbf{\hbSevenCShrinkImCol$\times$} \\
- & & A100 & \hbRevThreeDirSevenCA & \hbEmConvSevenCA\ (\hbTmConvSevenCA) & \hbRevThreeCubSevenCA & \hbRevThreeCudnnSevenCA & \hbRevThreeCudnnTFSevenCA & ($0.0$ err) \\
- & & H100 & \hbRevThreeDirSevenCH & \textbf{\hbEmConvSevenCH}\ (\hbTmConvSevenCH) & \hbRevThreeCubSevenCH & \hbRevThreeCudnnSevenCH & \hbRevThreeCudnnTFSevenCH & \\
-\bottomrule
-\end{tabular}
+\sbox0{%
+  \setlength{\tabcolsep}{3.5pt}%
+  \begin{tabular}{@{}lclrrrrrc@{}}
+  \toprule
+  \textbf{Workload ($\Lambda$)} & \textbf{\shortstack{MiB\\(Dir / Im2 / HNF)}} & \textbf{GPU} & \textbf{Direct} & \textbf{\shortstack{Em.\ HNF\\(Tm.)}} & \textbf{\shortstack{Im2+\\cuBLAS}} & \textbf{\shortstack{cuDNN\\FP32}} & \textbf{\shortstack{cuDNN\\TF32}} & \textbf{\shortstack{Shrink\\(Dir / Im2)}} \\
+  \midrule
+  \expref{7A} 1D ($\Lambda{=}[2]$) & \hbSevenADirMiB{} / \hbSevenAImColMiB{} / \textbf{\hbSevenAHnfMiB} & T4   & \hbRevThreeDirSevenAT & \textbf{\hbEmConvSevenAT}\ (\hbTmConvSevenAT) & \hbRevThreeCubSevenAT & \hbRevThreeCudnnSevenAT & -- & \textbf{\hbSevenAMemShrinkDir$\times$ / \hbSevenAMemShrinkImCol$\times$} \\
+   & & A100 & \hbRevThreeDirSevenAA & \hbEmConvSevenAA\ (\hbTmConvSevenAA) & \hbRevThreeCubSevenAA & \hbRevThreeCudnnSevenAA & \hbRevThreeCudnnTFSevenAA & \\
+   & & H100 & \hbRevThreeDirSevenAH & \hbEmConvSevenAH\ (\hbTmConvSevenAH) & \hbRevThreeCubSevenAH & \hbRevThreeCudnnSevenAH & \hbRevThreeCudnnTFSevenAH & \\
+  \midrule
+  \expref{7B} 1D ($\Lambda{=}[1]$)$^*$ & \hbSevenBHnfMiB{} / \hbSevenBImColMiB{} / \hbSevenBHnfMiB & H100 & \hbRevThreeDirSevenBH & \hbEmConvSevenBH\ (\hbTmConvSevenBH) & \hbRevThreeCubSevenBH & \hbRevThreeCudnnSevenBH & \hbRevThreeCudnnTFSevenBH & 1.00$\times$ / \hbSevenBShrinkImCol$\times$ \\
+  \midrule
+  \expref{7C} 2D ($\mathrm{diag}(2,2)$) & \hbSevenCDirMiB{} / \hbSevenCImColMiB{} / \textbf{\hbSevenCHnfMiB} & T4   & \hbRevThreeDirSevenCT & \hbEmConvSevenCT\ (\hbTmConvSevenCT) & \hbRevThreeCubSevenCT & \hbRevThreeCudnnSevenCT & -- & \textbf{\hbSevenCShrinkDir$\times$ / \hbSevenCShrinkImCol$\times$} \\
+   & & A100 & \hbRevThreeDirSevenCA & \hbEmConvSevenCA\ (\hbTmConvSevenCA) & \hbRevThreeCubSevenCA & \hbRevThreeCudnnSevenCA & \hbRevThreeCudnnTFSevenCA & \\
+   & & H100 & \hbRevThreeDirSevenCH & \textbf{\hbEmConvSevenCH}\ (\hbTmConvSevenCH) & \hbRevThreeCubSevenCH & \hbRevThreeCudnnSevenCH & \hbRevThreeCudnnTFSevenCH & \\
+  \bottomrule
+  \end{tabular}%
+}%
+\dimen0=\wd0
+\usebox0
+\par\vspace{2pt}
+\parbox{\dimen0}{\raggedright\scriptsize \textbf{Bold} marks compacted HNF footprints/shrinkage and rows where Em.\ HNF exceeds Direct (all emitted kernels match templates at $0.0$ numerical error). $^*$\expref{7B} is the identity-guard pass-through control (shown on H100). On \expref{7C} A100, cuDNN FP32 NHWC hits a \hbRevThreeCudnnNHWCSevenCA\text{ TFLOPS} scalar fallback.}
 \end{table}
 
 \begin{table}[t]
 \centering
-\caption{Modeled Mixed-Radix NPU Scratchpad Contention (\hbMrAdmPass/\hbMrAdmTot{} Admissible Grid Configs Pass; $0.00\%$ Waste When $B{\mid}\mathrm{ld}$, Linear Skew Mean \hbMrSkewMeanW\%{} Otherwise; \textbf{$\mathbb{F}_2$ (w$_0$/sl.)} Denotes Initial / Sliding Wave Serialization).}
+\caption{Modeled Mixed-Radix NPU Scratchpad Contention (Analytical 3-Stage Model).}
 \label{tab:mixed_radix}
 \scriptsize
-\setlength{\tabcolsep}{2.1pt}
-\begin{tabular}{@{}lrrrrrrr@{}}
-\toprule
-\textbf{Banks ($B, V, \mathrm{ld}$)} & \textbf{Unp.\ ($\kappa_{\mathrm{in}} / \kappa_{\mathrm{cr}}$)} & \textbf{Pad $\omega$} & \textbf{Pad ($\kappa_{\mathrm{in}} / \kappa_{\mathrm{cr}}$)} & \textbf{$\mathbb{F}_2$ (w$_0$/sl.)} & \textbf{$\mathcal{L}_{\mathrm{mod}}$ ($\delta_{\mathrm{r}}, \delta_{\mathrm{s}}$)} & \textbf{$\mathcal{L}_{\mathrm{mod}}$ $\omega$} & \textbf{$\mathcal{L}_{\mathrm{mod}}$ ($\kappa_{\mathrm{in}} / \kappa_{\mathrm{cr}}$)} \\
-\midrule
-$B=12, V=4, \mathrm{ld}=96$  & 3.00/3.00  & 4.00\% & 1.00/3.00 & 1.00/2.00 & $(4,4)$   & 0.00\% & \textbf{1.00/1.00} \\
-$B=24, V=4, \mathrm{ld}=96$  & 6.00/3.00  & 4.00\% & 1.00/3.00 & 1.00/2.00 & $(4,8)$   & 0.00\% & \textbf{1.00/1.00} \\
-$B=24, V=4, \mathrm{ld}=128$ & 2.00/3.00  & 8.57\% & 1.00/3.00 & 1.00/1.00 & $(12,16)$ & \hbMrTwoFourTotW\% & \textbf{1.00/1.00} \\
-$B=36, V=4, \mathrm{ld}=144$ & 9.00/3.00  & 2.70\% & 1.00/3.00 & 2.00/2.00 & $(4,8)$   & 0.00\% & \textbf{1.00/1.00} \\
-$B=48, V=4, \mathrm{ld}=96$  & 12.00/3.00 & 4.00\% & 1.00/3.00 & 2.00/2.00 & $(4,8)$   & 0.00\% & \textbf{1.00/1.00} \\
-$B=31, V=1, \mathrm{ld}=62$  & 31.00/3.00 & 1.59\% & 1.00/3.00 & 2.00/2.00 & $(1,8)$   & 0.00\% & \textbf{1.00/1.00} \\
-\bottomrule
-\end{tabular}
+\sbox0{%
+  \setlength{\tabcolsep}{5pt}%
+  \begin{tabular}{@{}lcrcccrc@{}}
+  \toprule
+   & \textbf{Unp.} & \multicolumn{2}{c}{\textbf{Pad}} & \textbf{$\mathbb{F}_2$} & \multicolumn{3}{c}{\textbf{$\mathcal{L}_{\mathrm{mod}}$ (Ours)}} \\
+  \cmidrule(lr){3-4}\cmidrule(lr){6-8}
+  \textbf{Config ($B, V, \mathrm{ld}$)} & $\bm{\kappa_{\mathrm{in}} / \kappa_{\mathrm{cr}}}$ & $\bm{\omega}$ & $\bm{\kappa_{\mathrm{in}} / \kappa_{\mathrm{cr}}}$ & \textbf{w$_0$ / sl.$^*$} & $\bm{(\delta_{\mathrm{row}}, \delta_s)}$ & $\bm{\omega}$ & $\bm{\kappa_{\mathrm{in}} / \kappa_{\mathrm{cr}}}$ \\
+  \midrule
+  $(12, 4, 96)$  & 3.00 / 3.00  & 4.00\% & 1.00 / 3.00 & 1.00 / 2.00 & $(4,4)$   & 0.00\% & \textbf{1.00 / 1.00} \\
+  $(24, 4, 96)$  & 6.00 / 3.00  & 4.00\% & 1.00 / 3.00 & 1.00 / 2.00 & $(4,8)$   & 0.00\% & \textbf{1.00 / 1.00} \\
+  $(24, 4, 128)$ & 2.00 / 3.00  & 8.57\% & 1.00 / 3.00 & 1.00 / 1.00 & $(12,16)$ & \hbMrTwoFourTotW\% & \textbf{1.00 / 1.00} \\
+  $(36, 4, 144)$ & 9.00 / 3.00  & 2.70\% & 1.00 / 3.00 & 2.00 / 2.00 & $(4,8)$   & 0.00\% & \textbf{1.00 / 1.00} \\
+  $(48, 4, 96)$  & 12.00 / 3.00 & 4.00\% & 1.00 / 3.00 & 2.00 / 2.00 & $(4,8)$   & 0.00\% & \textbf{1.00 / 1.00} \\
+  $(31, 1, 62)$  & 31.00 / 3.00 & 1.59\% & 1.00 / 3.00 & 2.00 / 2.00 & $(1,8)$   & 0.00\% & \textbf{1.00 / 1.00} \\
+  \bottomrule
+  \end{tabular}%
+}%
+\dimen0=\wd0
+\usebox0
+\par\vspace{2pt}
+\parbox{\dimen0}{\raggedright\scriptsize Across the \hbMrGridTot-config sweep, all \hbMrAdmPass/\hbMrAdmTot{} admissible configs pass ($0.00\%$ waste when $B{\mid}\mathrm{ld}$; linear skew mean \hbMrSkewMeanW\%{} otherwise). $^*$$\mathbb{F}_2$ lists single-stage initial / sliding intra-wave serialization and still incurs 3-stage cross-stage collisions ($\kappa_{\mathrm{cr}}{=}3.00$) on all rows, including $(24,4,128)$.}
 \end{table}
 
-\subsection{DRAM Row Capsules and W4A16 Silicon}
+\subsection{DRAM Row Capsules, KV-Cache Halves, and W4A16 GEMV}
 \label{sec:eval_offchip}
 \label{sec:hbm}
 \label{sec:dramsim}
 
-We compare our $56$-group $1\text{ KB}$ row capsule (\sref{sec:capsule_synth}, \fighsubref{fig:layout_mechanisms}{(c)}; $98.44\%$ density) against two baselines that keep weights and scales in separate DRAM rows. \emph{Padded-Separate} pads each $896\text{ B}$ weight block to a $1\text{ KB}$ row boundary ($11.27\%$ allocation waste). \emph{Dense-Separate} packs $64$ weight groups into each $1\text{ KB}$ weight row and their $128\text{ B}$ of scales into separate scale rows, wasting nothing. Relative to Dense-Separate, capsules give up $1.56\%$ of row capacity ($16$ of $1{,}024\text{ B}$). Because the last $16\text{ B}$ of each capsule is padding, \tabref{tab:dramsim3_unified} reports capsules two ways: transferring all $64$ bursts of $16\text{ B}$ ($1{,}024\text{ B}$) or only the $63$ payload bursts ($1{,}008\text{ B}$).
+This section tests HBSynth's off-chip DRAM layouts in DRAMsim3 and on GPU silicon, establishing three boundaries: (1)~coupled $1\text{ KB}$ row capsules cut row misses and lift useful bandwidth under in-order (FIFO) controllers, but out-of-order FR-FCFS schedulers already hide separate-row misses; (2)~bank-half KV partitioning stays robust across channel-sharding schemes where bank-XOR breaks; and (3)~on physical GPUs, capsules cut L1 load sectors at matched-schedule SIMT parity, but scalar SIMT is not a Tensor-Core INT4 replacement.
 
-\paragraph{DRAMsim3 HBM2 Evaluation Across Burst Widths.}
-Physical HBM2 pseudo-channels (and FIMDRAM) transfer $32\text{ B}$ per command (\texttt{bus\_width=64, BL=4}), whereas legacy 128-bit HBM2 transfers $64\text{ B}$. \tabref{tab:dramsim3_unified} and \figref{fig:hbm_pim} cover all three burst regimes for INT4 GEMV ($D{\in}\{2,4,8\}\text{K}$), each under per-bank FIFO and FR-FCFS scheduling:
+We compare our $56$-group $1\text{ KB}$ row capsule (\sref{sec:capsule_synth}, \figsubref{fig:layout_mechanisms}{(c)}; $98.44\%$ density, $16\text{ B}$ trailing pad) against two separate-row baselines: \emph{Padded-Separate} ($11.27\%$ waste) and \emph{Dense-Separate} ($0\%$ waste, $64$ groups per $1\text{ KB}$ weight row). In \tabref{tab:dramsim3_unified}, capsules are reported both when transferring all $64$ bursts ($1{,}024\text{ B}$) and when eliding the trailing pad ($63$ bursts, $1{,}008\text{ B}$).
+
+\paragraph{DRAM Capsules Win Under In-Order FIFO Controllers, While FR-FCFS Absorbs Separate-Row Misses}
+\tabref{tab:dramsim3_unified} and \figref{fig:hbm_pim} evaluate INT4 GEMV ($D{\in}\{2,4,8\}\text{K}$) across three burst regimes under per-bank FIFO and FR-FCFS scheduling:
 \begin{itemize}
-  \item \emph{Standard $32\text{ B}$-burst JEDEC HBM2 pseudo-channel ($1\text{ KB}$ row, $16\text{ GB/s}$ per channel):} Under in-order FIFO, capsules cut row misses by \hbDramPcMissRed\%{} (\hbDramPcNatMiss\% $\to$ \hbDramPcHtMiss\%) and raise useful bandwidth by \hbDramPcHtFifoGainUse{} percentage points (pp) over Dense-Separate (\hbDramPcNatFifo\% $\to$ \hbDramPcHtFifoUse\%; \hbDramPcHtFifoRaw\% raw). Under out-of-order FR-FCFS, scheduler reordering already hides most misses, and capsules trail Dense-Separate slightly (\hbDramPcFrfcfsDeltaUse{} pp: \hbDramPcHtFrfcfsUse\%{} vs.\ \hbDramPcNatFrfcfs\%{} useful). With $512\text{ B}$ rows, the FIFO gain narrows (\hbDramPcFiveOneTwoHtFifoUse\%{} vs.\ \hbDramPcFiveOneTwoNatFifo\%{}).
-  \item \emph{Hypothetical $16\text{ B}$ sub-burst sensitivity ($1\text{ KB}$ row, \textup{\texttt{BL=2, tCCD\_S=1}}):} Capsules cut FIFO misses by $39\%$--$44\%$ and raise useful bandwidth by $3.8$--$4.8$ pp, then converge with Dense-Separate under FR-FCFS once the queue depth reaches $Q_{\mathrm{dep}}{\ge}8$ ($88.47\%$ vs.\ $88.70\%$; \appref{app:dramsim}).
-  \item \emph{Legacy 128-bit $64\text{ B}$-burst HBM2 ($32\text{ GB/s}$ per channel):} On $1\text{ KB}$ rows, capsules still cut FIFO misses (\hbDramLegOneKHtMiss\%{} vs.\ \hbDramLegOneKNatMiss\%), but the alignment pad costs useful FIFO bandwidth (\hbDramLegOneKDeltaUse{} pp: \hbDramLegOneKHtFifoUse\%{} vs.\ \hbDramLegOneKNatFifo\%; raw \hbDramLegOneKHtFifoRaw\%). On stock $2\text{ KB}$ rows (\texttt{HBM2\_8Gb\_x128}), capsules lead under FIFO (\hbDramLegTwoKHtFifoUse\%{} vs.\ \hbDramLegTwoKNatFifo\%) while FR-FCFS converges ($90.6\%$--$92.3\%$ useful).
+  \item \emph{Standard $32\text{ B}$-burst JEDEC HBM2 pseudo-channel ($1\text{ KB}$ row, $16\text{ GB/s}$/ch):} Under in-order FIFO, capsules cut row misses by \hbDramPcMissRed\%{} (\hbDramPcNatMiss\%$\to$\hbDramPcHtMiss\%) and raise useful bandwidth by \hbDramPcHtFifoGainUse{} percentage points (pp) over Dense-Separate (\hbDramPcNatFifo\%$\to$\hbDramPcHtFifoUse\%; raw \hbDramPcHtFifoRaw\%). Under FR-FCFS, command reordering already hides most misses, leaving capsules slightly behind (\hbDramPcFrfcfsDeltaUse{} pp useful). With $512\text{ B}$ rows, the FIFO edge narrows (\hbDramPcFiveOneTwoHtFifoUse\%{} vs.\ \hbDramPcFiveOneTwoNatFifo\%{}).
+  \item \emph{Hypothetical $16\text{ B}$ sub-burst sensitivity ($1\text{ KB}$ row, \textup{\texttt{BL=2, tCCD\_S=1}}):} Capsules cut FIFO misses by $39\%$--$44\%$ ($+3.8$--$4.8$ pp useful BW), then converge with Dense-Separate under FR-FCFS by queue depth $Q_{\mathrm{dep}}{\ge}8$ ($88.47\%$ vs.\ $88.70\%$; \appref{app:dramsim}).
+  \item \emph{Legacy 128-bit $64\text{ B}$-burst HBM2 ($32\text{ GB/s}$/ch):} On $1\text{ KB}$ rows, alignment padding outweighs miss savings under FIFO (\hbDramLegOneKDeltaUse{} pp useful), whereas on stock $2\text{ KB}$ rows (\texttt{HBM2\_8Gb\_x128}) capsules again lead under FIFO (\hbDramLegTwoKHtFifoUse\%{} vs.\ \hbDramLegTwoKNatFifo\%{}) and converge under FR-FCFS ($90.6\%$--$92.3\%$).
 \end{itemize}
 
-\paragraph{KV-Cache Bank Halves.}
-For PagedAttention~\cite{Kwon2023PagedAttention} KV-cache blocks ($L{=}4096$, $16\text{ B}$ bursts; \tabref{tab:dram_kv}), splitting keys and values across banks $\{0..7\}/\{8..15\}$ has two separate effects. First, pipelining the two $8$-bank halves raises single-channel FIFO bandwidth from $39.41\%$ to $81.88\%$ (\apptabref{tab:app_dramsim_ablation}). Second, under coarse 8-channel \texttt{rochr} sharding, bank-half placement keeps $90.54\%$ of peak, whereas an unadapted \texttt{rorab} bank-XOR layout drops to $45.27\%$.
+\paragraph{Bank-Half KV Partitioning Avoids Channel-Sharding Collapse}
+For PagedAttention~\cite{Kwon2023PagedAttention} KV-cache blocks ($L{=}4096$, $16\text{ B}$ bursts; \tabref{tab:dram_kv}), splitting keys and values onto disjoint bank halves ($\{0,\dots,7\}/\{8,\dots,15\}$) delivers two gains: pipelining the two $8$-bank halves lifts single-channel FIFO bandwidth from $39.41\%$ to $81.88\%$ (\tabref{tab:app_dramsim_ablation}), and under coarse 8-channel \texttt{rochr} sharding bank halves sustain $90.54\%$ of peak where an unadapted \texttt{rorab} bank-XOR layout drops to $45.27\%$.
 
-\paragraph{Cold-L2 INT4 W4A16 on GPU Silicon (Exp~3).}\label{exp:3}
-Because each $8\text{-row}\times 7\text{-group}$ capsule spans $7$ quantization groups ($224$ weights) per row, matrix widths $D{\in}\{2,4,8\}\text{K}$ whose group count $D/32$ is not divisible by $7$ predicate the trailing capsule slots, yielding $90.0\%$--$97.3\%$ effective density. Across T4, A100, and H100, co-locating weights and scales cuts L1 global load sectors by $12.23\%$ via cacheline co-locality. Because physical GPU DRAM address mapping is opaque---with XOR-based bank/channel remapping widely studied for GPUs~\cite{Liu2018GetOutOfValley}---this experiment isolates L1 co-locality rather than measuring hardware DRAM row hits.
-
-In a matched-schedule micro-study at $D{=}8192, M{=}1$, emitted \texttt{hb\_\allowbreak gen\_\allowbreak w4a16\_\allowbreak capsule\_\allowbreak gemv\_\allowbreak kernel} ($0/0$ \texttt{ncu} SMEM conflicts) tracks our hand-written template within \hbEmCapEightKRatioT$\times$--\hbEmCapEightKRatioH$\times$ (\hbEmCapEightKT/\allowbreak\hbEmCapEightKA/\allowbreak\hbEmCapEightKH\text{ GB/s}). It beats our Marlin-style SIMT baseline (Marlin-T) by \hbEmCapEightKVsMarlinT$\times$--\hbEmCapEightKVsMarlinA$\times$ and beats Triton \texttt{g32} on A100/H100 (\hbEmCapEightKVsTritonA$\times$/\hbEmCapEightKVsTritonH$\times$; $0.77\times$ on T4). Reaching $25.6\%$--$25.8\%$ of stream peak, however, this scalar SIMT kernel is not a Tensor-Core replacement: it trails \texttt{int4pack} (\hbEmCapEightKVsBestTcH$\times$, \hbRevThreeWFourBestTcH\text{ GB/s} on H100) and official Marlin on A100 (\hbRevThreeWFourBestTcA\text{ GB/s}, \hbEmCapEightKVsBestTcA$\times$; multi-batch sweep in \apptabref{tab:app_w4a16}), leaving Marlin/Tensor-Core fusion to future work.
+\paragraph{GPU Silicon Isolates L1 Co-Locality at Matched SIMT Speed, Not Tensor-Core Parity (\expref{3})}\label{exp:3}
+On physical GPUs, DRAM address hashing is opaque~\cite{Liu2018GetOutOfValley}, so \expref{3} isolates L1 cacheline co-locality rather than claiming hardware DRAM row hits. Across T4, A100, and H100, co-locating weights and scales in an $8\text{-row}\times 7\text{-group}$ capsule ($90.0\%$--$97.3\%$ predicated density for $D{\in}\{2,4,8\}\text{K}$) cuts L1 global load sectors by $12.23\%$. At $D{=}8192, M{=}1$, emitted \texttt{hb\_\allowbreak gen\_\allowbreak w4a16\_\allowbreak capsule\_\allowbreak gemv\_\allowbreak kernel} ($0/0$ \texttt{ncu} SMEM conflicts) matches our hand-written template within \hbEmCapEightKRatioT$\times$--\hbEmCapEightKRatioH$\times$ (\hbEmCapEightKT/\allowbreak\hbEmCapEightKA/\allowbreak\hbEmCapEightKH\text{ GB/s}), beats our SIMT baseline Marlin-T by \hbEmCapEightKVsMarlinT$\times$--\hbEmCapEightKVsMarlinA$\times$, and beats Triton \texttt{g32} on A100/H100 (\hbEmCapEightKVsTritonA$\times$/\hbEmCapEightKVsTritonH$\times$; $0.77\times$ on T4). Reaching $25.6\%$--$25.8\%$ of stream peak, however, this scalar SIMT kernel trails Tensor-Core \texttt{int4pack} (\hbEmCapEightKVsBestTcH$\times$ on H100) and official Marlin on A100 (\hbEmCapEightKVsBestTcA$\times$; multi-batch sweep in \tabref{tab:app_w4a16}), leaving Tensor-Core fusion to future work.
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig3_hbm_pim_llm.pdf}
-  \caption{DRAMsim3 HBM2 evaluation: \textbf{(a)} 1-Ch hypothetical $16\text{ B}$ BW; \textbf{(b)} 8-Ch $16\text{ B}$ (\texttt{rorab} vs.\ \texttt{rochr}); \textbf{(c)} useful BW across $16\text{ B}$, JEDEC $32\text{ B}$ PC ($+\hbDramPcHtFifoGainUse\text{ pp}$ FIFO), and legacy $64\text{ B}$ HBM2; \textbf{(d)} FIFO miss rates ($-\hbDramPcMissRed\%{}$ on $32\text{ B}$ PC). \texttt{Capsule} and \texttt{BankHalf} are our layouts; \texttt{Dense} and \texttt{Padded} are the Dense-Separate and Padded-Separate baselines.}
+  \caption{DRAMsim3 HBM2 evaluation: \textbf{(a)} 1-Ch hypothetical $16\text{ B}$ BW; \textbf{(b)} 8-Ch $16\text{ B}$ (\texttt{rorab} vs.\ \texttt{rochr}); \textbf{(c)} useful BW across $16\text{ B}$, JEDEC $32\text{ B}$ PC ($+\hbDramPcHtFifoGainUse\text{ pp}$ FIFO), and legacy $64\text{ B}$ HBM2; \textbf{(d)} FIFO miss rates ($-\hbDramPcMissRed\%{}$ on $32\text{ B}$ PC). \texttt{Capsule} and \texttt{BankHalf} are our layouts; \texttt{Dense}, \texttt{Padded}, and \texttt{WavBDL} are the Dense-Separate, Padded-Separate, and Wave-Striped BDL baselines.}
   \Description{Four-panel DRAMsim3 HBM2 comparison showing 1-channel and 8-channel 16-byte-burst bandwidth alongside burst-size useful bandwidth and miss-rate sensitivity across 16B hypothetical, 32B JEDEC pseudo-channel, and 64B legacy HBM2 configurations.}
   \label{fig:hbm_pim}
 \end{figure}
 
 \begin{table}[t]
 \centering
-\caption{DRAMsim3 Replay of INT4 GEMV Weight--Scale Layouts (\% of Peak Bandwidth, Raw / Useful; Row Miss \%). Top: hypothetical $16\text{ B}$ bursts ($D{=}2..8\text{K}$); bottom: JEDEC $32\text{ B}$ pseudo-channel and legacy $64\text{ B}$ HBM2 ($D{=}4096$). Last column: allocation efficiency / channel imbalance. Capsule rows count either all $64$ bursts or only the $63$ payload bursts.}
+\caption{DRAMsim3 Replay of INT4 GEMV Weight--Scale Layouts (\% of Peak Bandwidth, Raw / Useful; Row Miss \%).}
 \label{tab:dramsim3_unified}
 \scriptsize
-\setlength{\tabcolsep}{1.6pt}
-\begin{tabular}{@{}llrrrrrrrr@{}}
-\toprule
- & & \multicolumn{3}{c}{\textbf{1 channel}} & \multicolumn{4}{c}{\textbf{8 channels}} & \\
-\cmidrule(lr){3-5}\cmidrule(lr){6-9}
-\textbf{Regime} & \textbf{Layout} & \textbf{FR-FCFS} & \textbf{FIFO} & \textbf{\shortstack{FIFO\\miss}} & \textbf{\shortstack{FR-FCFS\\\texttt{rorab}}} & \textbf{\shortstack{FR-FCFS\\\texttt{rochr}}} & \textbf{FIFO} & \textbf{\shortstack{Miss\\F/\texttt{rochr}}} & \textbf{\shortstack{Alloc./\\Imb.}} \\
-\midrule
-$16\text{ B}$ hyp. & Separate arrays & 52.4/51.6 &  9.0/ 8.9 & 43.76\% & 28.8/28.3 & 12.9/12.7 &  6.4/ 6.3 & 5.53/2.30\% & 100\%/1.00 \\
-          & Single-Array BDL & 75.7/74.5 & 39.6/39.0 &  1.93\% & 13.3/13.0 & 12.6/12.4 &  5.6/ 5.5 & 1.70/1.67\% & 100\%/1.00 \\
-          & Wave-Striped BDL     & 88.9/87.5 & 69.2/68.1 &  1.95\% & 88.9/87.5 & 45.8/45.1 & 29.3/28.8 & 2.06/1.99\% & 100\%/1.00 \\
-          & Padded-Separate   & 89.6/88.2 & 71.9/70.8 &  3.58\% & 89.8/88.4 & 89.4/88.0 & 72.4/71.3 & 3.53/3.50\% & 88.7\%/1.00 \\
-          & Dense-Separate      & 89.9/\textbf{89.9} & \hbDramSixteenNatFifo{}/\hbDramSixteenNatFifo{} & \hbDramSixteenNatMiss\% & 89.9/\textbf{89.9} & 89.4/\textbf{89.4} & 73.4/73.4 & 3.20/3.20\% & 100\%/1.00 \\
-          & \textbf{Capsule, 64 bursts} & \textbf{91.0}/89.6 & \textbf{\hbDramSixteenHtFifoRaw}/77.5 & \textbf{\hbDramSixteenHtMiss\%} & \textbf{91.2}/89.7 & \textbf{90.6}/89.2 & \textbf{78.6}/77.4 & \textbf{1.95/1.94\%} & 98.4\%/1.00 \\
-          & Capsule, 63 bursts & 90.9/\textbf{90.9} & 77.6/\textbf{77.6} & 2.11\% & 90.9/\textbf{90.9} & 90.2/\textbf{90.2} & 78.2/\textbf{78.2} & 2.08/2.03\% & 98.4\%/1.00 \\
-\midrule
-$32\text{ B}$ JEDEC PC & Dense-Separate & \hbDramPcNatFrfcfs/\hbDramPcNatFrfcfs & \hbDramPcNatFifo/\hbDramPcNatFifo & \hbDramPcNatMiss\% & \multicolumn{5}{@{}>{\raggedright\arraybackslash}p{4.6cm}@{}}{\emph{Baseline:} $100\%$ dense; $512\text{ B}$-row FIFO \hbDramPcFiveOneTwoNatFifo\%} \\
-($1\text{ KB}$ row)       & \textbf{Capsule} & \hbDramPcHtFrfcfsRaw/\textbf{\hbDramPcHtFrfcfsUse} & \hbDramPcHtFifoRaw/\textbf{\hbDramPcHtFifoUse} & \textbf{\hbDramPcHtMiss\%} & \multicolumn{5}{@{}>{\raggedright\arraybackslash}p{4.6cm}@{}}{Misses \textbf{$-\hbDramPcMissRed\%$}, FIFO useful \textbf{$+\hbDramPcHtFifoGainUse\text{ pp}$} ($512\text{ B}$ row: \textbf{\hbDramPcFiveOneTwoHtFifoUse\%})} \\
-$64\text{ B}$ legacy & Dense-Separate & 88.8/88.8 & \hbDramLegOneKNatFifo/\hbDramLegOneKNatFifo & \hbDramLegOneKNatMiss\% & \multicolumn{5}{@{}>{\raggedright\arraybackslash}p{4.6cm}@{}}{\emph{$2\text{ KB}$ stock row ($100\%$):} FIFO \hbDramLegTwoKNatFifo\% (\hbDramLegTwoKNatMiss\% miss), FR-FCFS 92.3\%} \\
-($1$/$2\text{ KB}$ row)          & Capsule & 90.1/88.7 & \hbDramLegOneKHtFifoRaw/\hbDramLegOneKHtFifoUse & \hbDramLegOneKHtMiss\% & \multicolumn{5}{@{}>{\raggedright\arraybackslash}p{4.6cm}@{}}{$1\text{ KB}$ useful \hbDramLegOneKDeltaUse\text{ pp}; $2\text{ KB}$ FIFO \textbf{\hbDramLegTwoKHtFifoUse\%} (\hbDramLegTwoKHtMiss\% miss), FR-FCFS 90.6\%} \\
-\bottomrule
-\end{tabular}
+\sbox0{%
+  \setlength{\tabcolsep}{1.8pt}%
+  \begin{tabular}{@{}llrrrrrrrr@{}}
+  \toprule
+   & & \multicolumn{3}{c}{\textbf{1 channel}} & \multicolumn{4}{c}{\textbf{8 channels}} & \\
+  \cmidrule(lr){3-5}\cmidrule(lr){6-9}
+  \textbf{Regime} & \textbf{Layout} & \textbf{FR-FCFS} & \textbf{FIFO} & \textbf{\shortstack{FIFO\\miss}} & \textbf{\shortstack{FR-FCFS\\\texttt{rorab}}} & \textbf{\shortstack{FR-FCFS\\\texttt{rochr}}} & \textbf{FIFO} & \textbf{\shortstack{Miss\\F/\texttt{rochr}}} & \textbf{\shortstack{Alloc./\\Imb.}} \\
+  \midrule
+  $16\text{ B}$ hyp. & Separate arrays & 52.4/51.6 &  9.0/8.9 & 43.76\% & 28.8/28.3 & 12.9/12.7 &  6.4/6.3 & 5.53/2.30\% & 100\%/1.00 \\
+            & Single-Array BDL & 75.7/74.5 & 39.6/39.0 &  1.93\% & 13.3/13.0 & 12.6/12.4 &  5.6/5.5 & 1.70/1.67\% & 100\%/1.00 \\
+            & Wave-Striped BDL     & 88.9/87.5 & 69.2/68.1 &  1.95\% & 88.9/87.5 & 45.8/45.1 & 29.3/28.8 & 2.06/1.99\% & 100\%/1.00 \\
+            & Padded-Separate   & 89.6/88.2 & 71.9/70.8 &  3.58\% & 89.8/88.4 & 89.4/88.0 & 72.4/71.3 & 3.53/3.50\% & 88.7\%/1.00 \\
+            & Dense-Separate      & 89.9/89.9 & \hbDramSixteenNatFifo{}/\hbDramSixteenNatFifo{} & \hbDramSixteenNatMiss\% & 89.9/89.9 & 89.4/89.4 & 73.4/73.4 & 3.20/3.20\% & 100\%/1.00 \\
+            & \textbf{Capsule, 64 bursts} & 91.0/89.6 & \hbDramSixteenHtFifoRaw{}/77.5 & \textbf{\hbDramSixteenHtMiss\%} & 91.2/89.7 & 90.6/89.2 & 78.6/77.4 & \textbf{1.95/1.94\%} & 98.4\%/1.00 \\
+            & \textbf{Capsule, 63 bursts} & 90.9/\textbf{90.9} & 77.6/\textbf{77.6} & 2.11\% & 90.9/\textbf{90.9} & 90.2/\textbf{90.2} & 78.2/\textbf{78.2} & 2.08/2.03\% & 98.4\%/1.00 \\
+  \midrule
+  \textbf{Regime (1 ch)} & \textbf{Layout} & \textbf{FR-FCFS} & \textbf{FIFO} & \textbf{\shortstack{FIFO\\miss}} & \multicolumn{5}{@{}l@{}}{\textbf{1-ch row-size sensitivity / delta vs.\ Dense-Separate}} \\
+  \midrule
+  \shortstack[l]{$32\text{ B}$ JEDEC PC\\($1\text{ KB}$ row)} & Dense-Separate & \hbDramPcNatFrfcfs/\textbf{\hbDramPcNatFrfcfs} & \hbDramPcNatFifo/\hbDramPcNatFifo & \hbDramPcNatMiss\% & \multicolumn{5}{@{}p{5.8cm}@{}}{\raggedright\emph{Baseline:} $100\%$ dense; $512\text{ B}$-row FIFO \hbDramPcFiveOneTwoNatFifo\%} \\
+            & \textbf{Capsule} & \hbDramPcHtFrfcfsRaw/\hbDramPcHtFrfcfsUse & \hbDramPcHtFifoRaw/\textbf{\hbDramPcHtFifoUse} & \textbf{\hbDramPcHtMiss\%} & \multicolumn{5}{@{}p{5.8cm}@{}}{\raggedright Misses \textbf{$-\hbDramPcMissRed\%$}, FIFO useful \textbf{$+\hbDramPcHtFifoGainUse\text{ pp}$} ($512\text{ B}$ row: \textbf{\hbDramPcFiveOneTwoHtFifoUse\%})} \\
+  \addlinespace[3pt]
+  \shortstack[l]{$64\text{ B}$ legacy\\($1$/$2\text{ KB}$ row)} & Dense-Separate & 88.8/\textbf{88.8} & \hbDramLegOneKNatFifo/\textbf{\hbDramLegOneKNatFifo} & \hbDramLegOneKNatMiss\% & \multicolumn{5}{@{}p{5.8cm}@{}}{\raggedright\emph{$2\text{ KB}$ stock row ($100\%$):} FIFO \hbDramLegTwoKNatFifo\% (\hbDramLegTwoKNatMiss\% miss), FR-FCFS 92.3\%} \\
+            & \textbf{Capsule} & 90.1/88.7 & \hbDramLegOneKHtFifoRaw/\hbDramLegOneKHtFifoUse & \textbf{\hbDramLegOneKHtMiss\%} & \multicolumn{5}{@{}p{5.8cm}@{}}{\raggedright $1\text{ KB}$ useful $\hbDramLegOneKDeltaUse\text{ pp}$; $2\text{ KB}$ FIFO \textbf{\hbDramLegTwoKHtFifoUse\%} (\hbDramLegTwoKHtMiss\% miss), FR-FCFS 90.6\%} \\
+  \bottomrule
+  \end{tabular}%
+}%
+\dimen0=\wd0
+\usebox0
+\par\vspace{2pt}
+\parbox{\dimen0}{\raggedright\scriptsize Top: hypothetical $16\text{ B}$ bursts ($D{\in}\{2,4,8\}\text{K}$); bottom: JEDEC $32\text{ B}$ pseudo-channel and legacy $64\text{ B}$ HBM2 ($D{=}4096$, 1 channel). \texttt{Miss F/rochr}: 8-ch FIFO / FR-FCFS \texttt{rochr} row-miss \%. \texttt{Alloc./Imb.}: allocation efficiency / channel imbalance. Capsule rows count either all $64$ bursts or the $63$ payload bursts. \textbf{Bold} marks best useful BW and lowest miss rate per regime.}
 \end{table}
 
 \begin{table}[t]
@@ -840,48 +892,59 @@ $64\text{ B}$ legacy & Dense-Separate & 88.8/88.8 & \hbDramLegOneKNatFifo/\hbDra
 \caption{DRAMsim3 Replay of Paged KV-Cache Layouts ($L{=}4096$, Hypothetical $16\text{ B}$ Bursts; \% of Peak Bandwidth; Row Miss \%).}
 \label{tab:dram_kv}
 \scriptsize
-\setlength{\tabcolsep}{2.4pt}
-\begin{tabular}{@{}lrrrrrrrr@{}}
-\toprule
- & \multicolumn{3}{c}{\textbf{1 channel}} & \multicolumn{4}{c}{\textbf{8 channels}} & \\
-\cmidrule(lr){2-4}\cmidrule(lr){5-8}
-\textbf{Layout} & \textbf{FR-FCFS} & \textbf{FIFO} & \textbf{\shortstack{FIFO\\miss}} & \textbf{\shortstack{FR-FCFS\\\texttt{rorab}}} & \textbf{\shortstack{FR-FCFS\\\texttt{rochr}}} & \textbf{FIFO} & \textbf{\shortstack{Miss\\F/\texttt{rochr}}} & \textbf{\shortstack{Alloc./\\Imb.}} \\
-\midrule
-Contiguous KV        & 63.34 &  2.05 & 100.0\% & 20.14 &  8.64 &  0.26 & 100/12.5\%  & 100\%/2.00 \\
-Naive PagedAttention     & 49.26 &  6.41 & 28.46\% & 14.69 & 16.35 &  3.97 & 4.90/1.83\% & 100\%/1.13 \\
-Bank-colored 4~KB    & 47.27 &  7.72 & 100.0\% & 22.98 & 50.16 & 19.68 & 1.90/1.74\% & 100\%/1.00 \\
-Bank-XOR 1~KB (\texttt{rorab}) & \textbf{91.93} & 75.62 &  1.81\% & \textbf{91.92} & 45.27 & 76.42 & 1.81/1.96\% & 100\%/1.00 \\
-Bank-XOR 1~KB (\texttt{rochr}) & --    & --    &  --     & 89.81 & \textbf{91.92} & 13.21 & 3.11/1.79\% & 100\%/1.00 \\
-\textbf{Bank halves (ours)} & 91.06 & \textbf{81.88} &  2.03\% & 91.18 & 90.54 & \textbf{82.09} & 2.02/1.95\% & \textbf{100\%/1.00} \\
-\bottomrule
-\end{tabular}
+\sbox0{%
+  \setlength{\tabcolsep}{2.4pt}%
+  \begin{tabular}{@{}lrrrrrrrr@{}}
+  \toprule
+   & \multicolumn{3}{c}{\textbf{1 channel}} & \multicolumn{4}{c}{\textbf{8 channels}} & \\
+  \cmidrule(lr){2-4}\cmidrule(lr){5-8}
+  \textbf{Layout} & \textbf{FR-FCFS} & \textbf{FIFO} & \textbf{\shortstack{FIFO\\miss}} & \textbf{\shortstack{FR-FCFS\\\texttt{rorab}}} & \textbf{\shortstack{FR-FCFS\\\texttt{rochr}}} & \textbf{FIFO} & \textbf{\shortstack{Miss\\F/\texttt{rochr}}} & \textbf{\shortstack{Alloc./\\Imb.}} \\
+  \midrule
+  Contiguous KV        & 63.34 &  2.05 & 100.0\% & 20.14 &  8.64 &  0.26 & 100/12.5\%  & 100\%/2.00 \\
+  Naive PagedAttention     & 49.26 &  6.41 & 28.46\% & 14.69 & 16.35 &  3.97 & 4.90/1.83\% & 100\%/1.13 \\
+  Bank-colored 4~KB    & 47.27 &  7.72 & 100.0\% & 22.98 & 50.16 & 19.68 & 1.90/\textbf{1.74\%} & 100\%/1.00 \\
+  Bank-XOR 1~KB (\texttt{rorab}) & \textbf{91.93} & 75.62 &  \textbf{1.81\%} & \textbf{91.92} & 45.27 & 76.42 & \textbf{1.81}/1.96\% & 100\%/1.00 \\
+  Bank-XOR 1~KB (\texttt{rochr}) & --    & --    &  --     & 89.81 & \textbf{91.92} & 13.21 & 3.11/1.79\% & 100\%/1.00 \\
+  \textbf{Bank halves (ours)} & 91.06 & \textbf{81.88} &  2.03\% & 91.18 & 90.54 & \textbf{82.09} & 2.02/1.95\% & 100\%/1.00 \\
+  \bottomrule
+  \end{tabular}%
+}%
+\dimen0=\wd0
+\usebox0
+\par\vspace{2pt}
+\parbox{\dimen0}{\raggedright\scriptsize \texttt{Miss F/rochr}: 8-ch FIFO / FR-FCFS \texttt{rochr} row-miss \%. \texttt{Alloc./Imb.}: allocation efficiency / channel imbalance. `--': \texttt{rochr} reduces to \texttt{rorab} on 1 channel. \textbf{Bold} marks best BW and lowest miss rate per column; \textbf{Bank halves} is the only layout sustaining ${>}90\%$ FR-FCFS across both mappings while leading FIFO.}
 \end{table}
 
 \subsection{Baseline Summary, Scope, and Threats to Validity}
 \label{sec:silicon}
 \label{sec:limits}
 
-To separate layout efficiency from orthogonal schedule optimizations (persistent cooperative thread arrays [CTAs] and warp specialization), \tabref{tab:dual_baselines} pairs \emph{(a)~isolated layout benefit} against \emph{(b)~ratios vs.\ tuned production libraries} across \secref{sec:eval}.
+To separate layout efficiency from orthogonal schedule optimizations (persistent cooperative thread arrays [CTAs] and warp specialization), \tabref{tab:dual_baselines} pairs \emph{(a)~isolated layout benefit} against \emph{(b)~ratios vs.\ tuned production libraries} across \secref{sec:eval}. Together, the four GPU workloads confirm a consistent pattern: automated HBSynth lowering matches hand-written templates and delivers substantial conflict or footprint gains over naive layouts, while remaining gaps to production libraries trace directly to orthogonal schedules and Tensor-Core fusion outside our layout pass.
 
 \begin{table}[t]
 \centering
 \caption{Single-Session Dual Evaluation Across Emitted GPU Workloads: (a) Isolated Layout Benefit vs.\ (b) Ratio Against Strongest Production Baselines.}
 \label{tab:dual_baselines}
 \scriptsize
-\setlength{\tabcolsep}{1.5pt}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.10cm}>{\raggedright\arraybackslash}p{1.85cm}>{\raggedright\arraybackslash}p{3.25cm}>{\raggedright\arraybackslash}p{3.35cm}>{\raggedright\arraybackslash}X@{}}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.05cm}>{\raggedright\arraybackslash}p{1.90cm}>{\raggedright\arraybackslash}p{3.10cm}>{\raggedright\arraybackslash}p{3.20cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
 \textbf{Workload (Physical GPU)} & \textbf{Emitted Metric} & \textbf{(a) Isolated Layout Benefit (Matched Tile/Schedule)} & \textbf{(b) Ratio vs.\ Best Production Baselines} & \textbf{Verification / Scope Note} \\
 \midrule
-\textbf{\expref{6A} FP16 GEMM} (H100 $N{=}8192$) & \textbf{\hbRevThreeSixATmaEightKH~TFLOPS}\newline ($2.141{\pm}0.020\text{ ms}$, \hbRevThreeSixATmaRatioH$\times$ tmpl.) & \textbf{\hbRevThreeSixATmaVsNoneEightKH$\times$} vs.\ 2-WG \texttt{TMA\_NONE} (\hbRevThreeSixAHTmaNoneEightK~TFLOPS); 1-WG Swz128 vs.\ Pad72: $+8.5\%$ ($4\text{K}$), $+8.0\%$ ($8\text{K}$) & \textbf{\hbRevThreeSixARatioCutOneKH--\hbRevThreeSixARatioCutEightKH$\times$} CUTLASS $128{\times}128$ (\hbRevThreeSixACutEightKH\text{ TFLOPS}); $0.88\times$ $128{\times}256$; \textbf{\hbRevThreeSixARatioCubEightKH$\times$} cuBLAS (\hbRevThreeSixACubEightKH\text{ TFLOPS}) & $0/0$ \texttt{ncu} conf.; $0.0$ em./tmpl.\ diff; FP64 rel.\ $\le 1.12{\times}10^{-5}$ \\
-\textbf{\expref{6B} FlashAttn} (H100 $L{=}4096$) & \textbf{\hbEmFaFourKH~TFLOPS} em.\newline (\hbTmFaFourKH~TFLOPS 2-stg tmpl.) & \textbf{\hbEmFaFourKVsUnpH$\times$} vs.\ Unpad ($5.26\times$ tmpl.); $+23.1\%$ tmpl.\ vs.\ Pad72 ($3.68\times$ L2 sec.) & $1.60\times$ ($1.99\times$ tmpl.) MemEff; \hbEmFaFourKVsFaTwoH$\times$ ($0.85\times$ tmpl.) FA-2; \textbf{\hbEmFaFourKVsCudnnH$\times$} ($0.49\times$ tmpl.) cuDNN & $0/0$ H100 \texttt{ncu} conf.; $\le 2.0{\times}10^{-6}$ abs.\ diff; $0/1{,}993$ A100 \texttt{ncu}; layout micro-study (non-cluster) \\
-\textbf{\expref{3} Cold W4A16} ($D{=}8192, M{=}1$) & \textbf{\hbEmCapEightKH~GB/s}\newline (H100; \hbEmCapEightKRatioH$\times$ tmpl.) & \textbf{\hbEmCapEightKVsMarlinT--\hbEmCapEightKVsMarlinA$\times$} vs.\ Marlin-T ($-12.23\%$ L1 sec.) & $25.6\%$--$25.8\%$ stream pk; \textbf{\hbEmCapEightKVsTritonH--\hbEmCapEightKVsTritonA$\times$} Triton A100/H100 ($0.77\times$ T4); \hbEmCapEightKVsBestTcA$\times$ Marlin A100; \textbf{\hbEmCapEightKVsBestTcH$\times$} \texttt{int4pack} (\hbRevThreeWFourBestTcH) & $0/0$ \texttt{ncu} conf.; SIMT L1-sector co-locality micro-study (not TC/DRAM row) \\
-\textbf{\expref{7} HNF Conv} (7A 1D, 7C ASPP) & \textbf{\hbSevenAHnfMiB\ /\ \hbSevenCHnfMiB~MiB}\newline (\hbEmConvSevenCRatioT--\hbEmConvSevenARatioA$\times$ tmpl.) & \textbf{\hbSevenAMemShrinkImCol$\times$} (7A, \hbSevenAMemShrinkDir$\times$ dir.) \& \textbf{\hbSevenCShrinkDir$\times$} (7C dir., \hbSevenCShrinkImCol$\times$ Im2Col) less mem & 7A/7C vs.\ Im2Col+cuBLAS: $0.68$--$0.98\times$ (7A), $0.69$--$0.94\times$ (7C); T4 $0.86$--$0.98\times$ cuDNN FP32, trails TF32 & $0/0$ \texttt{ncu} pack; 7B identity ctrl; \hbHnfCorpusBypassed/\hbHnfCorpusTotal{} corpus bypassed \\
+\textbf{\expref{6A} FP16 GEMM} (H100 $N{=}8192$) & \textbf{\hbRevThreeSixATmaEightKH~TFLOPS}\newline ($2.141{\pm}0.020\text{ ms}$; \hbRevThreeSixATmaRatioH$\times$ tmpl.) & \textbf{\hbRevThreeSixATmaVsNoneEightKH$\times$} vs.\ 2-WG \texttt{TMA\_NONE} (\hbRevThreeSixAHTmaNoneEightK~TFLOPS); 1-WG Swz128 vs.\ Pad72: $+8.5\%$ ($4\text{K}$), $+8.0\%$ ($8\text{K}$) & \textbf{\hbRevThreeSixARatioCutOneKH--\hbRevThreeSixARatioCutEightKH$\times$} CUTLASS $128{\times}128$ (\hbRevThreeSixACutEightKH\text{ TFLOPS}); $0.88\times$ $128{\times}256$; \textbf{\hbRevThreeSixARatioCubEightKH$\times$} cuBLAS (\hbRevThreeSixACubEightKH\text{ TFLOPS}) & $0/0$ \texttt{ncu} st/ld; $0.0$ diff vs.\ tmpl.; FP64 rel.\ $\le 1.12{\times}10^{-5}$ \\
+\addlinespace[4pt]
+\textbf{\expref{6B} FlashAttn} (H100 $L{=}4096$) & \textbf{\hbEmFaFourKH~TFLOPS}\newline (\hbTmFaFourKH~TFLOPS 2-stage tmpl.) & \textbf{\hbEmFaFourKVsUnpH$\times$} vs.\ Unpad ($5.26\times$ tmpl.); $+23.1\%$ tmpl.\ vs.\ Pad72 ($3.68\times$ fewer L2 sectors) & $1.60\times$ ($1.99\times$ tmpl.) MemEff; \hbEmFaFourKVsFaTwoH$\times$ ($0.85\times$ tmpl.) FA-2; \textbf{\hbEmFaFourKVsCudnnH$\times$} ($0.49\times$ tmpl.) cuDNN & $0/0$ H100 \texttt{ncu} st/ld; $\le 2.0{\times}10^{-6}$ abs.\ diff; $0/1{,}993$ A100 \texttt{ncu} st/ld; layout micro-study \\
+\addlinespace[4pt]
+\textbf{\expref{3} Cold W4A16} ($D{=}8192, M{=}1$) & \textbf{\hbEmCapEightKH~GB/s}\newline (H100; \hbEmCapEightKRatioH$\times$ tmpl.) & \textbf{\hbEmCapEightKVsMarlinT--\hbEmCapEightKVsMarlinA$\times$} vs.\ Marlin-T ($-12.23\%$ L1 sectors) & $25.6\%$--$25.8\%$ stream peak; \textbf{\hbEmCapEightKVsTritonH--\hbEmCapEightKVsTritonA$\times$} Triton A100/H100 ($0.77\times$ T4); \hbEmCapEightKVsBestTcA$\times$ Marlin A100; \textbf{\hbEmCapEightKVsBestTcH$\times$} \texttt{int4pack} (\hbRevThreeWFourBestTcH~GB/s) & $0/0$ \texttt{ncu} st/ld; SIMT L1-sector co-locality micro-study (non-TC/DRAM row) \\
+\addlinespace[4pt]
+\textbf{\expref{7} HNF Conv} (7A 1D, 7C ASPP) & \textbf{\hbSevenAHnfMiB\ /\ \hbSevenCHnfMiB~MiB}\newline (7A/7C buf.; \hbEmConvSevenCRatioT--\hbEmConvSevenARatioA$\times$ tmpl.\ speed) & \textbf{\hbSevenAMemShrinkImCol$\times$} (7A Im2Col, \hbSevenAMemShrinkDir$\times$ direct) \& \textbf{\hbSevenCShrinkDir$\times$} (7C direct, \hbSevenCShrinkImCol$\times$ Im2Col) less mem. & vs.\ Im2Col+cuBLAS: $0.68$--$0.98\times$ (7A), $0.69$--$0.94\times$ (7C); T4 $0.86$--$0.98\times$ cuDNN FP32, trails TF32 & $0/0$ \texttt{ncu} pack; 7B identity control; \hbHnfCorpusBypassed/\hbHnfCorpusTotal{} corpus bypassed \\
 \bottomrule
 \end{tabularx}
+\par\vspace{2pt}
+\parbox{\textwidth}{\raggedright\scriptsize \texttt{tmpl.}: hand-written template; \texttt{ncu st/ld}: Nsight Compute shared-memory store/load bank conflicts; \expref{6B} and \expref{3} are non-cluster layout micro-studies.}
 \end{table}
 
-\paragraph{Scope Boundaries and Threats to Validity.}
+\paragraph{Scope Boundaries and Threats to Validity}
 Four boundaries and methodological threats delimit our claims:
 \begin{itemize}
   \item \emph{Schedules outside our scope:} The remaining gaps to cuBLAS (\hbRevThreeSixATmaEightKH{} vs.\ \hbRevThreeSixACubEightKH\text{ TFLOPS}), cuDNN scaled dot-product attention (SDPA; \hbEmFaFourKH{} vs.\ \hbRevThreeSixBHDNNFourK\text{ TFLOPS}), FlashAttention-3~\cite{Shah2024FlashAttention3}, implicit-GEMM cuDNN convolutions, and Tensor-Core INT4 kernels (\texttt{int4pack}, Marlin) require persistent cluster schedules and Tensor-Core pipeline fusion. \expref{6B} and \expref{3} are deliberately layout-isolation studies.
@@ -901,16 +964,20 @@ We position HBSynth against four research threads; \tabref{tab:layout_systems} s
 \caption{Positioning Against Prior Layout Synthesizers (\hbCorpusTotal-Kernel Corpus \& Analytical \hbSuiteTot-Spec Suite).}
 \label{tab:layout_systems}
 \scriptsize
-\setlength{\tabcolsep}{2.2pt}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.10cm}>{\raggedright\arraybackslash}p{3.25cm}>{\raggedright\arraybackslash}p{3.10cm}>{\raggedright\arraybackslash}X@{}}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.00cm}>{\raggedright\arraybackslash}p{3.05cm}>{\raggedright\arraybackslash}p{3.00cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
-\textbf{System} & \textbf{Representation / Solver} & \textbf{Failure / Scope Boundary} & \textbf{Coverage \& Compile/Run Cost} \\
+\textbf{System} & \textbf{Representation / Solver} & \textbf{Failure / Scope Boundary} & \textbf{Suite / Corpus Coverage \& Notes} \\
 \midrule
-\textbf{Skew / High-Level Synth.\ (HLS)~\cite{BudnikKuck1971,Lawrie1975,FrailongJalbyLenfant1985,Wang2014MemoryPartitioning}} & Modular skew $(ai{+}bj)\bmod B$, block-cyclic ILP & Per-pattern manual or single-ref ILP; misses capsules & Analytical / ILP; $0\%$ waste only if $B{\mid}\mathrm{ld}$ here \\
-\textbf{CuTe \texttt{<B,M,S>}~\cite{Thakkar2023CuTe}} & Contiguous XOR bit slice & Silent conflicts unless composed; no odd-$B$ or HNF & \hbSuiteSingleCuTe/\hbSuiteTot{} (single) or \hbSuiteCompCuTe/\hbSuiteTot{} (2-functor model); \hbLopCuteSeven/\hbLopCompCute\text{ \texttt{LOP3}} (unhoisted) \\
-\textbf{MLIR \texttt{nvgpu} / PPCG~\cite{Lattner2021MLIR,Verdoolaege2013PPCG}} & \texttt{memref} line XOR; polyhedral SMEM tile copy & Misses split-bit XOR, odd-$B$, HNF, and row capsules & Zero XOR ALU on tile copy; no split-bit swizzle \\
-\textbf{Triton $\mathbb{F}_2$ / Hexcute~\cite{Zhou2025TritonLinearLayouts,Zhang2026Hexcute}} & Pow-2 $\mathbb{F}_2$ basis or type-unification + CuTe swizzle & No non-pow-2 $B$, rank-$r$ HNF, or DRAM row capsules & \hbSuiteTriton/\hbSuiteTot{} analyt.\ basis model; \hbCorpusBeyondTritonCnt/\hbCorpusTotal{} corpus outside scope; artifacts unexecuted \\
-\textbf{HBSynth} (Ours) & HNF + $\mathbb{F}_2$/TMA + $\mathcal{L}_{\mathrm{mod}}$ + capsules & Guards non-affine/sparse/id.\ (\sref{sec:hnf}, \sref{sec:eval_setup}); no cluster synth. & \textbf{\hbCorpusAcc/\hbCorpusTotal{} plans} (\hbCorpusActiveCnt{} active, \hbCorpusFallbackCnt{} guards; \hbRevThreeAffKernelCntH{} GPU cubins); \textbf{\hbSuiteHB/\hbSuiteTot{} suite} \\
+\textbf{Skew / High-Level Synth.\ (HLS)}~\cite{BudnikKuck1971,Lawrie1975,FrailongJalbyLenfant1985,Wang2014MemoryPartitioning} & Modular skew $(ai{+}bj)\bmod B$, block-cyclic ILP & Per-pattern manual or single-ref ILP; misses capsules & Analytical / ILP; $0\%$ waste only when $B{\mid}\mathrm{ld}$ \\
+\addlinespace[3pt]
+\textbf{CuTe \texttt{<B,M,S>}}~\cite{Thakkar2023CuTe} & Contiguous XOR bit slice & Silent conflicts unless composed; no odd-$B$, HNF, or capsules & \hbSuiteSingleCuTe/\hbSuiteTot{} (single) or \hbSuiteCompCuTe/\hbSuiteTot{} (2-functor) suite; \hbCorpusNonSingleCnt/\hbCorpusTotal{} corpus ${>}1$ functor; \hbLopCuteSeven/\hbLopCompCute\text{ \texttt{LOP3}} (unhoisted) \\
+\addlinespace[3pt]
+\textbf{MLIR \texttt{nvgpu} / PPCG}~\cite{Lattner2021MLIR,Verdoolaege2013PPCG} & \texttt{memref} line XOR; polyhedral SMEM tile copy & Misses split-bit XOR, odd-$B$, HNF, and row capsules & Polyhedral tile copy avoids XOR ALU; \texttt{nvgpu} line XOR only (not benchmarked) \\
+\addlinespace[3pt]
+\textbf{Triton $\mathbb{F}_2$ / Hexcute}~\cite{Zhou2025TritonLinearLayouts,Zhang2026Hexcute} & Power-of-two $\mathbb{F}_2$ basis or type-unification + CuTe swizzle & No odd-factor $B$, rank-$r$ HNF, or DRAM row capsules & \hbSuiteTriton/\hbSuiteTot{} suite (analytical model); \hbCorpusBeyondTritonCnt/\hbCorpusTotal{} corpus outside $\mathbb{F}_2$ (\hbCorpusBeyondTritonActCnt{} active + \hbCorpusFallbackCnt{} guarded); artifacts unexecuted \\
+\midrule
+\textbf{HBSynth (Ours)} & HNF + $\mathbb{F}_2$/TMA + $\mathcal{L}_{\mathrm{mod}}$ + capsules & Guards non-affine/sparse/identity (\sref{sec:hnf}, \sref{sec:eval_setup}); no cluster synth. & \textbf{\hbCorpusAcc/\hbCorpusTotal{} plans} (\hbCorpusActiveCnt{} active, \hbCorpusFallbackCnt{} guarded; \hbRevThreeAffKernelCntH{} GPU kernels); \textbf{\hbSuiteHB/\hbSuiteTot{} suite} \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -947,22 +1014,19 @@ Near-bank PIM designs~\cite{Kwon2021FIMDRAM,Park2024AttAcc} pay row-activation p
 \section{Conclusion}
 \label{sec:conclusion}
 
-Revisiting classical hyperblocking~\cite{MoonSaavedra1998} shows that its central principle---decoupling logical tile order from physical partition mapping---remains potent on uncached accelerator memories, provided its classical defects are repaired. Implemented inside HBSynth (\hbCorpusActiveCnt{} active transforms and \hbCorpusFallbackCnt{} guards across \hbCorpusTotal{} specs, emitting \hbRevThreeAffKernelCntH{} evaluated CUDA kernels on T4, A100, and H100), guarded hyperblocking succeeds in three regimes:
+Revisiting classical hyperblocking~\cite{MoonSaavedra1998} shows that its central principle---decoupling logical tile order from physical partition mapping---remains potent on banked scratchpads and row-buffered DRAM, provided its classical defects are repaired. Implemented inside HBSynth (\hbCorpusActiveCnt{} active transforms and \hbCorpusFallbackCnt{} guards across \hbCorpusTotal{} specs, emitting \hbRevThreeAffKernelCntH{} evaluated CUDA kernels on T4, A100, and H100), guarded hyperblocking succeeds in three regimes:
 \begin{itemize}
-  \item \emph{Scratchpad bank synthesis:} Zero-waste $\mathbb{F}_2$/$\mathcal{L}_{\mathrm{mod}}$ mapping and circular stage rotation eliminate split-bit and odd-bank conflicts (\hbSuiteHB/\hbSuiteTot{} automation specs, \hbMrAdmPass{} odd-bank configs, \hbRevThreeSixATmaEightKH\text{ TFLOPS} on H100 TMA), with loop-invariant XOR hoisting flattening all $672$ SIMT maps.
-  \item \emph{Guarded HNF compaction:} Column-style HNF shrinks explicit strided convolution buffers by \hbSevenAMemShrinkDir$\times$--\hbSevenCShrinkDir$\times$ while bypassing identity and sparse nests.
-  \item \emph{DRAM capsules:} $1\text{ KB}$ weight--scale capsules cut simulated $32\text{ B}$ FIFO row misses by \hbDramPcMissRed\%{} and reduce physical GPU W4A16 L1 load sectors by $12.23\%$.
+  \item \emph{Scratchpad bank synthesis:} Conflict-free $\mathbb{F}_2$ (zero padding) and $\mathcal{L}_{\mathrm{mod}}$ ($0\%$ waste whenever $B{\mid}\mathrm{ld}$) mapping with circular stage rotation eliminates split-bit and odd-bank conflicts (modeled: \hbSuiteHB/\hbSuiteTot{} automation specs and \hbMrAdmPass/\hbMrAdmTot{} admissible mixed-radix configs; silicon: \hbRevThreeSixATmaEightKH\text{ TFLOPS} on H100 TMA, \hbRevThreeSixATmaVsNoneEightKH$\times$ over unswizzled TMA, and \hbEmFaFourKVsUnpH$\times$ on emitted FlashAttention vs.\ unpadded), while loop-invariant XOR hoisting flattens throughput across all $672$ valid SIMT swizzles.
+  \item \emph{Guarded HNF compaction:} Column-style HNF shrinks explicit strided convolution buffers by \hbSevenAMemShrinkDir$\times$--\hbSevenCShrinkDir$\times$ vs.\ direct staging (up to \hbSevenCShrinkImCol$\times$ vs.\ Im2Col) while bypassing identity and sparse nests.
+  \item \emph{DRAM capsules and KV-cache halves:} $1\text{ KB}$ weight--scale capsules cut simulated $32\text{ B}$ pseudo-channel FIFO row misses by \hbDramPcMissRed\%{} ($+\hbDramPcHtFifoGainUse\text{ pp}$ useful bandwidth) and reduce physical GPU W4A16 L1 load sectors by $12.23\%$, while $8{+}8$ KV-cache bank halves sustain ${>}90\%$ FR-FCFS and ${\sim}82\%$ FIFO bandwidth across both channel mappings.
 \end{itemize}
 
-Equally important, our evaluation establishes where layout-only hyperblocking stops on modern hardware. Explicit HNF compaction trails implicit-GEMM cuDNN on A100/H100, and DRAM row capsules converge under out-of-order FR-FCFS schedulers and opaque GPU DRAM hashing. Likewise, our scalar W4A16 capsule kernel trails Tensor-Core Marlin and \texttt{int4pack}, and isolated conflict removal cannot match persistent-cluster or warp-specialized schedules in cuBLAS, $128{\times}256$ CUTLASS, or FlashAttention-3. Hyperblocking therefore succeeds on accelerators not as a universal transformation but as a guarded pass inside schedule-aware compilers. Next steps are Tensor-Core capsule fusion, Blackwell TMEM support, and direct comparisons against upstream Linear Layouts and Hexcute.
+Equally important, our evaluation establishes where layout-only hyperblocking stops on modern hardware. Explicit HNF compaction trails implicit-GEMM cuDNN on A100/H100, and DRAM row capsules converge with dense baselines under out-of-order FR-FCFS schedulers and opaque GPU DRAM hashing. Likewise, our scalar W4A16 capsule kernel trails Tensor-Core Marlin and \texttt{int4pack}, and isolated conflict removal cannot match persistent-cluster or warp-specialized schedules in cuBLAS, $128{\times}256$ CUTLASS, cuDNN SDPA, or FlashAttention-3. Hyperblocking therefore succeeds on accelerators not as a universal transformation but as a guarded pass inside schedule-aware compilers. Next steps are Tensor-Core capsule fusion, Blackwell TMEM support, and direct comparisons against upstream Linear Layouts and Hexcute.
 
 % =============================================================================
-\ifanonymous
-\else
 \begin{acks}
-Consistent with ACM's Policy on Authorship, Antigravity (Google DeepMind) assisted with algebraic derivations, CUDA/DRAMsim3 benchmarks, compiler automation, plotting, verification scripts, and manuscript drafting. The author reviewed all generated code and analytical claims, executed all experiments, and takes full responsibility for this paper. Quantitative tables, figures, and prose metrics are generated directly from \texttt{sim/} JSON artifacts via \texttt{sim/\allowbreak generate\_\allowbreak paper\_\allowbreak macros.py} (\texttt{paper\_\allowbreak macros.tex}) and verified by \texttt{sim/\allowbreak verify\_\allowbreak artifact.py}, Python self-tests, $17$ \texttt{HOST\_\allowbreak SELF\_\allowbreak TEST} checks, DRAMsim3 traces, FP64 parity checks, and vendor comparisons (cuBLAS, cuDNN, PyTorch, CUTLASS, Triton, FA-2, Marlin, \texttt{cuobjdump}, \texttt{ncu}). Unmeasured NPU/\allowbreak HBM-PIM/\allowbreak HBM3e projections, GPU DRAM row co-residence, and unimplemented LU/SOR notes in \hyperref[app:hist_lu]{Appendix~\ref*{app:historical}(3)--(4)} remain outside physical measurement.
+Consistent with ACM's Policy on Authorship, Antigravity (Google DeepMind) assisted with algebraic derivations, CUDA and DRAMsim3 benchmarks, compiler automation, plotting, verification scripts, and manuscript drafting. The author reviewed all generated code and analytical claims, executed all experiments, and takes full responsibility for this paper. Quantitative macros (\texttt{paper\_\allowbreak macros.tex}) and plots are generated from \texttt{sim/} JSON artifacts and checked via \texttt{sim/\allowbreak verify\_\allowbreak artifact.py}, Python and C++ host self-tests, FP64 parity checks, and independent vendor tools (cuBLAS, cuDNN, PyTorch, CUTLASS, Triton, FlashAttention-2, Marlin, \texttt{cuobjdump}, and \texttt{ncu}).
 \end{acks}
-\fi
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
@@ -974,29 +1038,22 @@ Consistent with ACM's Policy on Authorship, Antigravity (Google DeepMind) assist
 \section{Archival Corrections to Original Hyperblocking (1998)}
 \label{app:historical}
 
-To ground our critique of classical hyperblocking, this appendix proves four technical errata in Moon and Saavedra~\cite{MoonSaavedra1998}. Items~(1)--(2) motivate the column-style HNF repair in \sref{sec:hnf}, whereas items~(3)--(4) (LU and SOR) are analytical notes neither implemented in HBSynth nor evaluated in \secref{sec:eval}:
+To ground our critique of classical hyperblocking, this appendix documents two technical errata and two structural limitations in Moon and Saavedra~\cite{MoonSaavedra1998}. Items~(1)--(2) motivate the column-style HNF repair in \sref{sec:hnf}, whereas items~(3)--(4) (LU and SOR) are analytical notes neither implemented in HBSynth nor evaluated in \secref{sec:eval}:
 
 \begin{enumerate}
-  \item \label{app:hist_hnf}\textbf{Failure of Rational Column-Subset Inversion} (Sections~4.1--4.2 of~\cite{MoonSaavedra1998}):
-  For an $m{\times}d$ stride matrix $H$ of rank $r < d$, Section~4.1 builds the tile from the $r$ \emph{innermost} linearly independent columns $\tilde{H}$ (treating remaining loops as block translations), and Section~4.2 transforms the array via $D_{\mathrm{sub}} = \tilde{H}^{-1}$ ($H' = D_{\mathrm{sub}} H$). This stays integral iff every omitted column is zero (e.g., $A[2k,\; i{+}k]$) or an integer combination of $\tilde{H}$ (e.g., $A[i{+}j]$, $A[4i{+}2j]$), and breaks whenever any omitted stride falls between $\tilde{H}$'s lattice points. For 1D $A[2i{+}3j]$ ($H{=}[2,3]$), innermost $\tilde{H}{=}[3]$ gives fractional $D_{\mathrm{sub}} H = [2/3,\; 1]$. For 2D $A[4i+6k,\; 2j+2k]$ over $i,j,k \in [0,8)$ ($512$ iterations, $332$ distinct elements; $H = \bigl[\begin{smallmatrix} 4 & 0 & 6 \\ 0 & 2 & 2 \end{smallmatrix}\bigr]$), innermost $(j,k)$ ($\tilde{H} = \bigl[\begin{smallmatrix} 0 & 6 \\ 2 & 2 \end{smallmatrix}\bigr]$) maps $\mathbf{h}_i = [4,0]^T$ to $D_{\mathrm{sub}}\mathbf{h}_i = [-2/3,\; 2/3]^T \notin \mathbb{Z}^2$, leaving $212$ of $332$ accessed elements off the integer sublattice. Right-unimodular column-style HNF \eqfullref{eq:hnf} instead yields:
+  \item \label{app:hist_hnf}\emph{Failure of rational column-subset inversion} (Sections~4.1--4.2 of~\cite{MoonSaavedra1998}):
+  For an $m{\times}d$ stride matrix $H$ of rank $r < d$, Section~4.1 builds the tile from the $r$ \emph{innermost} linearly independent columns $\tilde{H}$ (treating remaining loops as block translations), and Section~4.2 transforms the array via $D_{\mathrm{sub}} = \tilde{H}^{-1}$ ($H' = D_{\mathrm{sub}} H$). This stays integral iff every omitted column is zero (e.g., $A[2k,\; i{+}k]$) or an integer combination of $\tilde{H}$ (e.g., $A[i{+}j]$, $A[4i{+}2j]$), and breaks whenever any omitted stride falls between $\tilde{H}$'s lattice points. For 1D $A[2i{+}3j]$ ($H{=}[2,3]$), innermost $\tilde{H}{=}[3]$ gives fractional $D_{\mathrm{sub}} H = [2/3,\; 1]$. For 2D $A[4i+6k,\; 2j+2k]$ over $i,j,k \in [0,8)$ ($512$ iterations, $332$ distinct elements; $H = \bigl[\begin{smallmatrix} 4 & 0 & 6 \\ 0 & 2 & 2 \end{smallmatrix}\bigr]$), innermost $(j,k)$ ($\tilde{H} = \bigl[\begin{smallmatrix} 0 & 6 \\ 2 & 2 \end{smallmatrix}\bigr]$) maps $\vec{h}_i = [4,0]^T$ to $D_{\mathrm{sub}}\vec{h}_i = [-2/3,\; 2/3]^T \notin \mathbb{Z}^2$, leaving $212$ of $332$ accessed elements off the integer sublattice. Right-unimodular column-style HNF (\eqfullref{eq:hnf}) instead yields:
   \[
   U = \begin{bmatrix} -1 & 0 & -3 \\ -1 & 1 & -2 \\ 1 & 0 & 2 \end{bmatrix}\;(|\det U|{=}1),\quad
   \Lambda = \mathrm{diag}(2,2),\quad
   Q = \begin{bmatrix} 2 & 0 & 3 \\ 0 & 1 & 1 \end{bmatrix},\quad
   \vec{q} = Q\vec{p} = \begin{bmatrix} 2i+3k \\ j+k \end{bmatrix},
   \]
-  so $\Lambda\vec{q} = [4i+6k,\; 2j+2k]^T$ bijectively maps all $512$ iterations onto all $332$ unique keys with zero drops across the $36{\times}15 = 540$ $\vec{q}$-box ($q_0 \in [0,35], q_1 \in [0,14]$; $38.5\%$ slack triggering HBSynth's $>25\%$ guard in \sref{sec:hnf}).
-  \item \label{app:hist_bounds}\textbf{Swapped Blocked Nest Bounds and Tile Subscripts} (Figs.\ 4 and 5(d) of~\cite{MoonSaavedra1998}):
-  Two code-generation errata appear in Fig.~5(d), where both the prologue and epilogue bound the outer \texttt{ii} loop by $\lceil N/T_k \rceil$ rather than $\lceil N/T_i \rceil$, substitute inner indices \texttt{k,i} into the outer block multipliers of \texttt{A[2*(k*Tk+k), i*Ti+i+k*Tk+k]}, and write 1-based tail limits \texttt{N-ii*Ti+1} instead of \texttt{N-(ii-1)*Ti}. Likewise, in Fig.~4 (matrix multiplication), the inner kernel passes operand $A$ as \texttt{H[ii,jj,1]} rather than \texttt{H[ii,kk,1]}. The corrected 0-based blocked nest for Fig.~5(d) is (with matching epilogue if $A$ is modified):
-  \[
-  \begin{aligned}
-  H[ii, kk, i', k'] &\leftarrow A\bigl[2(kk T_k + k'),\; ii T_i + i' + kk T_k + k'\bigr], \\
-  \text{compute}&\quad f\bigl(H[ii, kk, i', k']\bigr),
-  \end{aligned}
-  \]
-  for $0 \le ii < \lceil N/T_i \rceil$, $0 \le kk < \lceil N/T_k \rceil$, $0 \le i' < \min(T_i, N - ii T_i)$, and $0 \le k' < \min(T_k, N - kk T_k)$.
-  \item \label{app:hist_lu}\textbf{LU 4-Way Self-Aliasing} (Section~5.2, Fig.~8(a) of~\cite{MoonSaavedra1998}): In-place tiled LU decomposition without pivoting accesses four distinct blocks of the \emph{same} array $A$ concurrently ($A_{kk}, A_{ik}, A_{kj}, A_{ij}$). Because classical hyperblocking allocated one cache region per distinct array, all four live tiles mapped into the same cache region and self-aliased, forcing the SPARCstation implementation to leave half of the cache unused. Under circular bank-phase rotation \eqfullref{eq:phase_rot}, assigning distinct phase roles $s \in \{0,1,2,3\}$ to the four active tiles (whenever $4 w_{\mathrm{slice}} \le B$) isolates them onto disjoint scratchpad banks without duplicating $A$ or halving usable capacity.
-  \item \label{app:hist_sor}\textbf{SOR Skewed Tile Overlap} (Section~5.2, Fig.~8(b) of~\cite{MoonSaavedra1998}): Successive Over-Relaxation's 5-point stencil requires double loop skewing before tiling to satisfy lexicographic dependences. Under classical hyperblocking, those skewed tiles shift and overlap across wavefront iterations, complicating compiler bounds and indexing so that hyperblocked SOR trailed ESS by $6.7\%$--$10.5\%$ on the DEC Alpha~4000. Replacing skewed parallelepiped blocks with diamond or overlapped halo tiling~\cite{Bandishti2012Diamond} paired with per-stage bank rotation \eqfullref{eq:phase_rot} eliminates moving tile overlap and preserves unit-stride inner loads within each scratchpad tile.
+  so $Q\vec{p}$ maps all $512$ iterations onto the $332$ unique keys $\vec{q}$ and $\Lambda\vec{q} = [4i+6k,\; 2j+2k]^T$ maps them bijectively onto all $332$ accessed elements with zero drops across the $36{\times}15 = 540$ $\vec{q}$-box ($q_0 \in [0,35], q_1 \in [0,14]$; $\sigma_Q = 38.5\%$, triggering HBSynth's $\sigma_Q > 25\%$ guard in \sref{sec:hnf}).
+  \item \label{app:hist_bounds}\emph{Swapped blocked nest bounds and tile subscripts} (Figures~4 and 5(d) of~\cite{MoonSaavedra1998}):
+  Three code-generation errata appear in Figure~5(d), where both the prologue and epilogue bound the outer \texttt{ii} loop by $\lceil N/T_k \rceil$ rather than $\lceil N/T_i \rceil$, substitute inner indices \texttt{k,i} into the outer block multipliers of \texttt{A[2*(k*Tk+k), i*Ti+i+k*Tk+k]}, and write 1-based tail limits \texttt{N-ii*Ti+1} instead of \texttt{N-(ii-1)*Ti}. Likewise, in Figure~4 (matrix multiplication), the inner kernel passes operand $A$ as \texttt{H[ii,jj,1]} rather than \texttt{H[ii,kk,1]}. The corrected 0-based blocked nest for Figure~5(d) stages $H[ii, kk, i', k'] \leftarrow A[2(kk T_k + k'),\; ii T_i + i' + kk T_k + k']$ and computes $f(H[ii, kk, i', k'])$ (with a matching epilogue if $A$ is modified) for $0 \le ii < \lceil N/T_i \rceil$, $0 \le kk < \lceil N/T_k \rceil$, $0 \le i' < \min(T_i, N - ii T_i)$, and $0 \le k' < \min(T_k, N - kk T_k)$.
+  \item \label{app:hist_lu}\emph{LU 4-way self-aliasing} (Section~5.2, Figure~8(a) of~\cite{MoonSaavedra1998}): In-place tiled LU decomposition without pivoting accesses four distinct blocks of the \emph{same} array $A$ concurrently ($A_{kk}, A_{ik}, A_{kj}, A_{ij}$). Because classical hyperblocking allocated one cache region per distinct array, all four live tiles mapped into the same cache region and self-aliased, forcing the SPARCstation implementation to leave half of the cache unused. Under circular bank-phase rotation (\eqfullref{eq:phase_rot}), assigning distinct phase roles $s \in \{0,1,2,3\}$ to the four active tiles (whenever $4 w_{\mathrm{slice}} \le B$) isolates them onto disjoint scratchpad banks without duplicating $A$ or halving usable capacity.
+  \item \label{app:hist_sor}\emph{SOR skewed tile overlap} (Section~5.2, Figure~8(b) of~\cite{MoonSaavedra1998}): Successive Over-Relaxation's 5-point stencil requires double loop skewing before tiling to satisfy lexicographic dependences. Under classical hyperblocking, those skewed tiles shift and overlap across wavefront iterations, complicating compiler bounds and indexing so that hyperblocked SOR trailed ESS~\cite{Esseghir1993} by $6.7\%$--$10.5\%$ on the DEC Alpha~4000. Replacing skewed parallelepiped blocks with diamond or overlapped halo tiling~\cite{Bandishti2012Diamond} paired with per-stage bank rotation (\eqfullref{eq:phase_rot}) eliminates moving tile overlap and preserves unit-stride inner loads within each scratchpad tile.
 \end{enumerate}
 
 \section{Extended Physical GPU Manifest, Code Footprint, and Counter Data}
@@ -1004,91 +1061,115 @@ To ground our critique of classical hyperblocking, this appendix proves four tec
 
 This appendix records the single-session hardware/software manifest, emitted code sizes, granular \texttt{ncu} counters, and all-672 swizzle sweeps.
 
-\paragraph{Single-Session Fixed-SKU Manifest, Emitted Code Footprint, and Cross-Session Stability.}\label{app:gpu_manifest}
-Single-session captures run emitted kernels, templates, and vendor baselines back-to-back inside one container per GPU under active P0 clocks (\tabref{tab:gpu_manifest}). Software versions are CUDA~12.6 (\texttt{V12.6.85}), PyTorch~\texttt{2.6.0+cu126}, Triton~3.2.0, cuDNN~9.5.1, CUTLASS~v3.6.0 (\texttt{bf9da7b}), and \texttt{IST-DASLab/\allowbreak marlin} (\texttt{1f25790}). Disassembly via \texttt{cuobjdump} accounts for the \hbRevThreeAffKernelCntH{} evaluated standalone affine and capsule \texttt{hb\_\allowbreak gen\_*} cubins totaling \hbRevThreeAffCodeKBT\text{ KB} (\hbRevThreeAffCodeBT\text{ B}) on T4, \hbRevThreeAffCodeKBA\text{ KB} (\hbRevThreeAffCodeBA\text{ B}) on A100, and \hbRevThreeAffCodeKBH\text{ KB} (\hbRevThreeAffCodeBH\text{ B}) on H100. H100 footprints cover \texttt{hopper\_\allowbreak tma\_\allowbreak wgmma} ($8.1\text{ KB}$, $90$ regs), \texttt{ampere\_\allowbreak tc\_\allowbreak gemm} ($17.1\text{ KB}$, $126$ regs), \texttt{tc\_\allowbreak flash\_\allowbreak attn} ($19.4\text{ KB}$, $130$ regs), \texttt{w4a16\_\allowbreak capsule} ($4.9\text{ KB}$, $40$ regs), and \texttt{fp32\_\allowbreak simt\_\allowbreak gemm} ($44.3\text{ KB}$, $129$ regs). Across earlier exploratory runs (\expref{1}--\expshort{3} and \tabref{tab:app_w4a16}, where Modal initially provisioned A100 80GB PCIe at $1{,}343.0\text{ GB/s}$), shared workloads agree closely despite unlocked boost clocks: H100 TMA \hbRevThreeSixATmaEightKH{} vs.\ \hbSixAHTmaEightK\text{ TFLOPS}, CUTLASS $128{\times}128$ \hbRevThreeSixACutEightKH{} vs.\ \hbSixAHCutOneTwoEightEightK\text{ TFLOPS}, and \expref{3} \hbEmCapEightKH{} vs.\ \hbThreeHCapEightK\text{ GB/s}.
+\paragraph{Single-Session Fixed-SKU Manifest, Emitted Code Footprint, and Cross-Session Stability}\label{app:gpu_manifest}
+Single-session captures run emitted kernels, templates, and vendor baselines back-to-back inside one container per GPU under active P0 clocks (\tabref{tab:gpu_manifest}). Software versions are CUDA~12.6 (\texttt{V12.6.85}), PyTorch~\texttt{2.6.0+cu126}, Triton~3.2.0, cuDNN~9.5.1, CUTLASS~v3.6.0 (\texttt{bf9da7b}), and \texttt{IST-DASLab/\allowbreak marlin} (\texttt{1f25790}). Disassembly via \texttt{cuobjdump} accounts for the \hbRevThreeAffKernelCntH{} evaluated standalone affine and capsule \texttt{hb\_\allowbreak gen\_*} cubins totaling \hbRevThreeAffCodeKBT\text{ KB} (\hbRevThreeAffCodeBT\text{ B}) on T4, \hbRevThreeAffCodeKBA\text{ KB} (\hbRevThreeAffCodeBA\text{ B}) on A100, and \hbRevThreeAffCodeKBH\text{ KB} (\hbRevThreeAffCodeBH\text{ B}) on H100. Representative H100 footprints include \texttt{hopper\_\allowbreak tma\_\allowbreak wgmma} ($8.1\text{ KB}$, $90$ regs), \texttt{ampere\_\allowbreak tc\_\allowbreak gemm} ($17.1\text{ KB}$, $126$ regs), \texttt{tc\_\allowbreak flash\_\allowbreak attn} ($19.4\text{ KB}$, $130$ regs), \texttt{w4a16\_\allowbreak capsule} ($4.9\text{ KB}$, $40$ regs), and \texttt{fp32\_\allowbreak simt\_\allowbreak gemm} ($44.3\text{ KB}$, $129$ regs). Across earlier exploratory runs (\expref{1}--\expshort{3} and \tabref{tab:app_w4a16}, where Modal initially provisioned A100 80GB PCIe at $1{,}343.0\text{ GB/s}$), shared workloads agree closely despite unlocked boost clocks: H100 TMA \hbRevThreeSixATmaEightKH{} vs.\ \hbSixAHTmaEightK\text{ TFLOPS}, CUTLASS $128{\times}128$ \hbRevThreeSixACutEightKH{} vs.\ \hbSixAHCutOneTwoEightEightK\text{ TFLOPS}, and \expref{3} \hbEmCapEightKH{} vs.\ \hbThreeHCapEightK\text{ GB/s}.
 
-\begin{table}[t]
+\begin{table}[htbp]
 \centering
 \caption{Single-Session GPU Manifest (Active P0 Clocks).}
 \label{tab:gpu_manifest}
 \scriptsize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}llrrrr@{}}
-\toprule
-\textbf{GPU} & \textbf{Reported SKU} & \textbf{SMs} & \textbf{SM / Memory Clock (MHz)} & \textbf{Power (W)} & \textbf{Stream Peak (GB/s)} \\
-\midrule
-T4   & \hbRevThreeSkuT & 40  & \hbRevThreeSmClkT{} / \hbRevThreeMemClkT & \hbRevThreePwrT & -- \\
-A100 & \hbRevThreeSkuA & 108 & \hbRevThreeSmClkA{} / \hbRevThreeMemClkA & \hbRevThreePwrA & 1,388.5 \\
-H100 & \hbRevThreeSkuH & 132 & \hbRevThreeSmClkH{} / \hbRevThreeMemClkH & \hbRevThreePwrH & 2,321.5 \\
-\bottomrule
-\end{tabular}
+\sbox0{%
+  \setlength{\tabcolsep}{4pt}%
+  \begin{tabular}{@{}lllrrrr@{}}
+  \toprule
+  \textbf{GPU} & \textbf{Arch.} & \textbf{Reported SKU} & \textbf{SMs} & \textbf{SM / Mem.\ Clock (MHz)} & \textbf{Power Draw / Limit (W)} & \textbf{Stream Peak (GB/s)} \\
+  \midrule
+  T4   & \texttt{sm\_75} & \hbRevThreeSkuT & 40  & \hbRevThreeSmClkT{} / \hbRevThreeMemClkT & \hbRevThreePwrT{} / 70  & 273.4 \\
+  A100 & \texttt{sm\_80} & \hbRevThreeSkuA & 108 & \hbRevThreeSmClkA{} / \hbRevThreeMemClkA & \hbRevThreePwrA{} / 400 & 1,388.5 \\
+  H100 & \texttt{sm\_90} & \hbRevThreeSkuH & 132 & \hbRevThreeSmClkH{} / \hbRevThreeMemClkH & \hbRevThreePwrH{} / 700 & 2,321.5 \\
+  \bottomrule
+  \end{tabular}%
+}%
+\dimen0=\wd0
+\usebox0
+\par\vspace{2pt}
+\parbox{\dimen0}{\raggedright\scriptsize Clocks and power draw are mid-session \texttt{nvidia-smi} P0 telemetry (drivers \texttt{620.70.06} T4; \texttt{610.57.04} A100/H100); Stream Peak is measured copy bandwidth from \texttt{rev3\_probe}.}
 \end{table}
 
-\paragraph{SIMT Bank Probes, All-672 Swizzle Sweep, and GEMM (\expref{1A}/\expshort{1C}/\expshort{1D}, \expshort{2}).}\label{app:gpu_simt}
+\paragraph{SIMT Bank Probes, All-672 Swizzle Sweep, and GEMM (\expref{1A}/\expshort{1C}, \expshort{2})}\label{app:gpu_simt}
 \begin{itemize}
-  \item \emph{\expref{1A} probe \& emitted SIMT GEMM:} All feasible $\mathbb{F}_2$ swizzles cut transposed \texttt{A\_stage} cycles by $3.42\times$--$3.59\times$ (\hbOneAUnpT$\to$\hbOneAMinT{} T4, \hbOneAUnpA$\to$\hbOneAMinA{} A100, \hbOneAUnpH$\to$\hbOneAMinH{} H100); \eqfullref{eq:j_star} predicts Aligned Pad ($\kappa{=}4$) at $2.11\times$ vs.\ $1.80\times$ measured on H100 ($\hbOneAPadH/\hbOneAMinH$). Emitted SIMT GEMM clears all $6{,}291{,}456$ \texttt{ncu} load wavefronts across all three GPUs ($0$ store conflicts on T4; $37{,}227$/$62{,}057$ global-to-shared staging store conflicts on A100/H100), tracking templates at \hbEmSimtTwoKT/\hbEmSimtTwoKA/\hbEmSimtTwoKH\text{ TFLOPS} vs.\ \hbTmSimtTwoKT/\hbTmSimtTwoKA/\hbTmSimtTwoKH\text{ TFLOPS} ($N{=}2048$).
-  \item \emph{Odd-Pad scalarization:} Odd-Pad (\texttt{ld=129}) scalarizes SMEM transfers (\texttt{STS.128} $4{\to}0$, \texttt{STS} $20{\to}32$, \texttt{LDS.128} $128{\to}108$, \texttt{LDS} $128{\to}185$), dropping $N{=}2048$ throughput on T4 (\hbExpTwoOddT{} vs.\ \hbExpTwoUnpT\text{ TFLOPS}) and H100 (\hbExpTwoOddH{} vs.\ \hbExpTwoUnpH\text{ TFLOPS}; A100 $11.75$ vs.\ $11.67\text{ TFLOPS}$).
+  \item \emph{\expref{1A} probe \& emitted SIMT GEMM:} All feasible $\mathbb{F}_2$ swizzles cut transposed \texttt{A\_stage} cycles by $3.42\times$--$3.59\times$ (\hbOneAUnpT$\to$\hbOneAMinT{} T4, \hbOneAUnpA$\to$\hbOneAMinA{} A100, \hbOneAUnpH$\to$\hbOneAMinH{} H100); \eqfullref{eq:j_star} predicts Aligned Pad ($\kappa{=}4$) at $2.11\times$ vs.\ $1.80\times$ measured on H100 ($\hbOneAPadH/\hbOneAMinH$). Emitted SIMT GEMM achieves $0$ load bank conflicts across all $6{,}291{,}456$ \texttt{ncu} load wavefronts across all three GPUs ($0$ store conflicts on T4; $37{,}227$/$62{,}057$ global-to-shared staging store conflicts on A100/H100), tracking templates at \hbEmSimtTwoKT/\hbEmSimtTwoKA/\hbEmSimtTwoKH\text{ TFLOPS} vs.\ \hbTmSimtTwoKT/\hbTmSimtTwoKA/\hbTmSimtTwoKH\text{ TFLOPS} ($N{=}2048$).
+  \item \emph{Odd-Pad scalarization:} Odd-Pad (\texttt{ld=129}) scalarizes SMEM transfers (\texttt{STS.128} $4{\to}0$, \texttt{STS} $20{\to}32$, \texttt{LDS.128} $128{\to}108$, \texttt{LDS} $128{\to}185$), dropping $N{=}2048$ throughput on T4 (\hbExpTwoOddT{} vs.\ \hbExpTwoUnpT\text{ TFLOPS}) and H100 (\hbExpTwoOddH{} vs.\ \hbExpTwoUnpH\text{ TFLOPS}; A100 is flat at $11.75$ vs.\ $11.67\text{ TFLOPS}$).
   \item \emph{Static \textup{\texttt{LOP3}} \& all-672 sweep:} Static \texttt{LOP3} counts span CuTe \texttt{<3,2,3>} (\hbLopCuteThree), CuTe \texttt{<3,2,7>} (\hbLopCuteSeven{} unhoisted / \hbLopHoistTriton{} hoisted), Min-nnz $\mathbb{F}_2$ (\hbLopMinF{} / \hbLopHoistMin), composed CuTe (\hbLopCompCute), and Median/Dense $\mathbb{F}_2$ (\hbLopMedF{} / \hbLopHoistMed{}; \hbLopHoistFive{} at $\mathrm{nnz}{=}5$). In the unhoisted baseline, Min-nnz trails at \hbSecFourMinTwoK/\hbSecFourMinFourK\text{ TFLOPS} vs.\ \hbSecFourMedTwoK/\hbSecFourMedFourK{} Median, \hbSecFourDenseTwoK/\hbSecFourDenseFourK{} Dense, and \hbSecFourCompTwoK/\hbSecFourCompFourK{} Composed CuTe. Under hoisted templates, H100 $N{=}2048$ runs \hbStrataMinTwoKH{} ($\mathrm{nnz}{=}4$), \hbStrataFiveTwoKH{} ($5$), \hbStrataSixTwoKH{} ($6$), \hbStrataMedTwoKH{} ($7$), and \hbStrataDenseTwoKH\text{ TFLOPS} ($10$). Across all $672$ packed matrices (counts $\{4:\hbGFCountFour,\; 5:\hbGFCountFive,\; 6:\hbGFCountSix,\; 7:\hbGFCountSeven,\; 8:\hbGFCountEight,\; 9:\hbGFCountNine,\; 10:\hbGFCountTen\}$), medians span \hbAllSixMinMedT--\hbAllSixMaxMedT\text{ TFLOPS} on T4, \hbAllSixMinMedA--\hbAllSixMaxMedA\text{ TFLOPS} on A100, and \hbAllSixMinMedH--\hbAllSixMaxMedH\text{ TFLOPS} on H100.
   \item \emph{\expref{1C} stage rotation \& \expref{2} panel indexing:} On \expref{1C} $128\text{ B}$ 3-stage sub-beats, $(3s)\bmod 8$ lifts A100 (\hbOneCUnrotA$\to$\hbOneCRotA\text{ cyc}, \hbOneCSpeedA$\times$) and H100 (\hbOneCUnrotH$\to$\hbOneCRotH\text{ cyc}, \hbOneCSpeedH$\times$). On \expref{2} $N{=}1088$, Pack+HB yields \hbExpTwoOneKSwzH{} vs.\ \hbExpTwoOneKUnswH\text{ TFLOPS} on H100 (\hbExpTwoOneKSwzA{} vs.\ \hbExpTwoOneKUnswA\text{ TFLOPS} A100).
 \end{itemize}
 
-\paragraph{Cold-L2 INT4 W4A16 Sector Counters (\expref{3}).}\label{app:gpu_w4a16}
+\paragraph{Cold-L2 INT4 W4A16 Sector Counters (\expref{3})}\label{app:gpu_w4a16}
 At stream saturation ($M{=}16{,}384$ T4 / $32{,}768$ A100, H100), \texttt{ncu} confirms an identical $-12.23\%$ L1 sector drop ($136{,}839{,}168{\to}120{,}098{,}816$) across all three GPUs. Emitted \texttt{hb\_\allowbreak gen\_\allowbreak w4a16\_\allowbreak capsule\_\allowbreak gemv\_\allowbreak kernel} verifies $0/0$ \texttt{ncu} SMEM conflicts at $D{=}8192$ (\hbEmCapEightKT/\hbEmCapEightKA/\hbEmCapEightKH\text{ GB/s} vs.\ templates \hbTmCapEightKT/\hbTmCapEightKA/\hbTmCapEightKH\text{ GB/s}; multi-batch sweep in \tabref{tab:app_w4a16}).
 
-\paragraph{Tensor-Core and HNF Raw Counters (\expref{5A}, \expshort{6A}/\expshort{6B}, \expshort{7A}/\expshort{7B}/\expshort{7C}).}\label{app:gpu_tc}
-On H100 (\expref{5A}), \texttt{UTMALDG} \texttt{SWIZZLE\_\allowbreak 128B} preserves producer latency ($609.0\text{ cyc}$) while clearing $119{\to}0$ \texttt{ncu} gather conflicts. Under Pad72 in \expref{6A} ($N{=}4096$) and \expref{6B} ($L{=}4096$), $128\text{ B}$ sector straddling raises load/store unit (LSU) global load sectors $1.125\times$ ($1{,}179{,}648$ vs.\ $1{,}048{,}576$ GEMM; $626{,}688$ vs.\ $557{,}056$ Attn). It also inflates L2 read sectors on A100 ($1{,}572{,}864$ vs.\ $1{,}048{,}576$; $835{,}584$ vs.\ $557{,}056$) and H100 ($1{,}513{,}384$ vs.\ $655{,}112$; $771{,}188$ vs.\ $209{,}528$) at equal DRAM bytes ($4.21/2.11\text{ MB}$). Emitted \expref{6B} achieves \hbEmFaFourKA\text{ TFLOPS} on A100 (\hbEmFaFourKRatioA$\times$ template \hbRevThreeSixBATmFourK, \hbEmFaFourKVsUnpA$\times$ Unpad; $0/1{,}993$ st/ld conflicts). On \expref{7A}, compaction cuts DRAM reads $8.64$ vs.\ $12.63\text{ MB}$ with $0/0$ \texttt{ncu} pack conflicts and $0$ SMEM load conflicts ($27{,}674$/$98{,}575$ whole-kernel staging store conflicts on A100/H100). Control \expref{7B} (direct span $133$ rows) runs emitted \hbEmConvSevenBH\text{ TFLOPS} vs.\ \hbRevThreeDirSevenBH\text{ TFLOPS} direct, while 2D ASPP \expref{7C} achieves \hbEmConvSevenCT/\hbEmConvSevenCA/\hbEmConvSevenCH\text{ TFLOPS} on T4/A100/H100 ($0.0854/0.0154/0.0122\text{ ms}$ pack).
+\paragraph{Tensor-Core and HNF Raw Counters (\expref{5A}, \expshort{6A}/\expshort{6B}, \expshort{7A}/\expshort{7B}/\expshort{7C})}\label{app:gpu_tc}
+\begin{itemize}
+  \item \emph{TMA gather \& Pad72 sector inflation (\expref{5A}, \expshort{6A}/\expshort{6B}):} On H100 (\expref{5A}), \texttt{UTMALDG} \texttt{SWIZZLE\_\allowbreak 128B} preserves producer latency ($609.0\text{ cyc}$) while clearing $119{\to}0$ \texttt{ncu} gather conflicts. Under Pad72 in \expref{6A} ($N{=}4096$) and \expref{6B} ($L{=}4096$), $128\text{ B}$ sector straddling raises load/store unit (LSU) global load sectors $1.125\times$ ($1{,}179{,}648$ vs.\ $1{,}048{,}576$ GEMM; $626{,}688$ vs.\ $557{,}056$ Attn) and inflates L2 read sectors on A100 ($1{,}572{,}864$ vs.\ $1{,}048{,}576$; $835{,}584$ vs.\ $557{,}056$) and H100 ($1{,}513{,}384$ vs.\ $655{,}112$; $771{,}188$ vs.\ $209{,}528$) at equal DRAM bytes ($4.21/2.11\text{ MB}$ GEMM/Attn).
+  \item \emph{A100 FlashAttention (\expref{6B}):} Emitted \expref{6B} achieves \hbEmFaFourKA\text{ TFLOPS} on A100 (\hbEmFaFourKRatioA$\times$ template \hbRevThreeSixBATmFourK\text{ TFLOPS}, \hbEmFaFourKVsUnpA$\times$ Unpad; $0/1{,}993$ st/ld conflicts).
+  \item \emph{HNF compaction counters (\expref{7A}/\expshort{7B}/\expshort{7C}):} On \expref{7A}, compaction cuts DRAM reads $8.64$ vs.\ $12.63\text{ MB}$ with $0/0$ \texttt{ncu} pack conflicts and $0$ SMEM load conflicts ($27{,}674$/$98{,}575$ whole-kernel staging store conflicts on A100/H100). Control \expref{7B} (direct span $133$ rows) runs emitted \hbEmConvSevenBH\text{ TFLOPS} vs.\ \hbRevThreeDirSevenBH\text{ TFLOPS} direct, while 2D ASPP \expref{7C} achieves \hbEmConvSevenCT/\allowbreak \hbEmConvSevenCA/\allowbreak \hbEmConvSevenCH\text{ TFLOPS} on T4/\allowbreak A100/\allowbreak H100 ($0.0854/0.0154/0.0122\text{ ms}$ pack).
+\end{itemize}
 
 \begin{table}[t]
 \centering
-\caption{Exploratory Multi-Batch Cold-L2 Quantized INT4 W4A16 GEMV/GEMM ($D \in \{4096, 8192\}$, $M \in \{1, 16\}$; Bandwidth in GB/s; A100 80GB PCIe $1{,}343.0\text{ GB/s}$ Stream Peak; Single-Session Emitted $M{=}1$ Comparison in \sref{sec:hbm}; \texttt{Xid 13} indicates an illegal-instruction fault from the \texttt{sm\_80} Marlin binary on H100 \texttt{sm\_90}).}
+\caption{Exploratory Multi-Batch Cold-L2 Quantized INT4 W4A16 GEMV/GEMM ($D{\in}\{4096, 8192\}$, $M{\in}\{1, 16\}$; Bandwidth in GB/s).}
 \label{tab:app_w4a16}
 \scriptsize
-\setlength{\tabcolsep}{1.5pt}
-\begin{tabular}{@{}llrrrrrrrr@{}}
-\toprule
-\textbf{GPU} & \textbf{$D$ / $M$} & \textbf{Sep.\ SIMT} & \textbf{Marlin-T} & \textbf{Capsule} & \textbf{Cap.\ ms $\pm$ SD (\% Pk)} & \textbf{Iso.\ Gain} & \textbf{Triton} & \textbf{\texttt{int4pack}} & \textbf{Off.\ Marlin} \\
-\midrule
-T4   & $4096 / M{=}1$ &  67.1 &  67.2 &  \textbf{75.0} & $0.504\pm 0.007$ (26.8\%) & $+11.6\%$ &  61.6 & -- & -- \\
-     & $8192 / M{=}1$ &  67.6 &  67.6 &  \textbf{71.7} & $1.053\pm 0.010$ (25.6\%) & $+6.0\%$  &  89.6 {\tiny ($16$: $74.6$)} & -- & -- \\
-A100 & $4096 / M{=}1$ & 313.7 & 315.1 & \textbf{347.8} & $0.217\pm 0.001$ (25.9\%) & $+10.4\%$ &  91.2 {\tiny ($16$: $79.4$)} & 418.9 {\tiny ($188.1$)} & 352.0 {\tiny ($337.9$)} \\
-     & $8192 / M{=}1$ & 320.6 & 321.3 & \textbf{357.9} & $0.422\pm 0.001$ (26.7\%) & $+11.4\%$ & 170.7 {\tiny ($16$: $141.8$)}& 837.8 {\tiny ($273.1$)} & \textbf{866.5} {\tiny ($866.5$)} \\
-H100 & $4096 / M{=}1$ & 519.4 & 523.1 & \textbf{574.3} & $0.132\pm 0.000$ (28.7\%) & $+9.8\%$  & 141.7 {\tiny ($16$: $105.9$)}& 624.8 {\tiny ($323.7$)} & \texttt{Xid 13} {\tiny (\texttt{sm\_80})} \\
-     & $8192 / M{=}1$ & 532.7 & 535.5 & \textbf{596.8} & $0.253\pm 0.000$ (29.9\%) & $+11.4\%$ & 277.4 {\tiny ($16$: $225.6$)}& \textbf{1275.3} {\tiny ($433.7$)}& \texttt{Xid 13} {\tiny (\texttt{sm\_80})} \\
-\bottomrule
-\end{tabular}
+\sbox0{%
+  \setlength{\tabcolsep}{3.0pt}%
+  \begin{tabular}{@{}llrrrrrrrr@{}}
+  \toprule
+   & & \multicolumn{5}{c}{\textbf{Isolated SIMT Layouts ($M{=}1$)}} & \multicolumn{3}{c}{\textbf{Production Baselines ($M{=}1$ / ($M{=}16$))}} \\
+  \cmidrule(lr){3-7}\cmidrule(lr){8-10}
+  \textbf{GPU} & $\bm{D}$ & \textbf{Sep.\ SIMT} & \textbf{Marlin-T} & \textbf{Capsule} & \textbf{Cap.\ ms $\pm$ SD (\% Pk)} & \textbf{vs.\ Marlin-T} & \textbf{Triton} & \textbf{\texttt{int4pack}} & \textbf{Off.\ Marlin} \\
+  \midrule
+  T4   & $4096$ &  67.1 &  67.2 &  \textbf{75.0} & $0.504\pm 0.007$ (26.8\%) & $+11.6\%$ & \textbf{61.6} & -- & -- \\
+       & $8192$ &  67.6 &  67.6 &  \textbf{71.7} & $1.053\pm 0.010$ (25.6\%) & $+6.0\%$  & \textbf{89.6} {\tiny (74.6)} & -- & -- \\
+  \addlinespace[2pt]
+  A100 & $4096$ & 313.7 & 315.1 & \textbf{347.8} & $0.217\pm 0.001$ (25.9\%) & $+10.4\%$ &  91.2 {\tiny (79.4)} & \textbf{418.9} {\tiny (188.1)} & 352.0 {\tiny (337.9)} \\
+       & $8192$ & 320.6 & 321.3 & \textbf{357.9} & $0.422\pm 0.001$ (26.7\%) & $+11.4\%$ & 170.7 {\tiny (141.8)}& 837.8 {\tiny (273.1)} & \textbf{866.5} {\tiny (866.5)} \\
+  \addlinespace[2pt]
+  H100 & $4096$ & 519.4 & 523.1 & \textbf{574.3} & $0.132\pm 0.000$ (28.7\%) & $+9.8\%$  & 141.7 {\tiny (105.9)}& \textbf{624.8} {\tiny (323.7)} & \texttt{Xid 13} {\tiny (\texttt{sm\_80})} \\
+       & $8192$ & 532.7 & 535.5 & \textbf{596.8} & $0.253\pm 0.000$ (29.9\%) & $+11.4\%$ & 277.4 {\tiny (225.6)}& \textbf{1,275.3} {\tiny (433.7)}& \texttt{Xid 13} {\tiny (\texttt{sm\_80})} \\
+  \bottomrule
+  \end{tabular}%
+}%
+\dimen0=\wd0
+\usebox0
+\par\vspace{2pt}
+\parbox{\dimen0}{\raggedright\scriptsize Single-session emitted $M{=}1$ comparison appears in \sref{sec:hbm}. \texttt{\% Pk} divides by exploratory-run stream peaks ($279.6$ T4, $1{,}343.0$ A100 PCIe, $1{,}998.0\text{ GB/s}$ H100). Production cells list $M{=}1$ GB/s with $M{=}16$ in parentheses (not run at T4 $D{=}4096$); \texttt{Xid 13} is an illegal-instruction fault from the \texttt{sm\_80} Marlin binary on H100 \texttt{sm\_90}. \textbf{Bold} marks best isolated SIMT and best $M{=}1$ production baseline per row.}
 \end{table}
 
-\section{JEDEC HBM2 DRAMsim3 Schedule, Layout, and Queue-Depth Ablations}
+\section{DRAMsim3 HBM2 Schedule, Layout, and Queue-Depth Ablations}
 \label{app:dramsim}
 
-\tabref{tab:app_dramsim_ablation} isolates DRAM wave interleaving from capsule layout ($D{=}4096$ INT4, $L{=}4096$ KV) and sweeps reorder queue depth $Q_{\mathrm{dep}}{\in}\{1..32\}$ ($Q_{\mathrm{dep}}{=}1$ equals FIFO). Under sequential issue, capsules cut row-activate/precharge (ACT/\allowbreak PRE) commands by $17.0\%$ (FIFO) and $14.9\%$ (FR-FCFS), lifting BW $75.67\%{\to}79.63\%$ raw ($74.49\%{\to}78.39\%$ useful). 16-bank wave interleaving recovers separate-BDL FR-FCFS ($75.67\% \to 88.88\%$ raw; $74.49\% \to 87.49\%$ useful), after which capsules add $+2.08\text{ pp}$ useful BW under FR-FCFS and $+9.43\text{ pp}$ under FIFO. Enabling 16-bank interleaving for capsules under FR-FCFS raises misses slightly ($1.61\%{\to}1.95\%$, vs.\ $1.88\%$ Wave-Striped BDL+16-Bank) because all-bank refreshes close all $16$ open rows while FR-FCFS already reorders within BDL bursts. On KV, $\{0..7\}/\{8..15\}$ interleaving lifts BW to $81.88\%$ (FIFO) and $91.06\%$ (FR-FCFS). Across queue depths, INT4 capsules lead at $Q_{\mathrm{dep}}{=}1$ ($78.73\%$ vs.\ $73.73\%$ for Dense-Separate) and converges by $Q_{\mathrm{dep}}{\ge}8$ (and under $64\text{ B}$-burst HBM2: $4{,}096$ vs.\ $6{,}048$ ACTs under $1\text{ KB}$ FIFO).
+\tabref{tab:app_dramsim_ablation} isolates DRAM wave interleaving from capsule layout ($D{=}4096$ INT4, $L{=}4096$ KV) and sweeps reorder queue depth $Q_{\mathrm{dep}}{\in}\{1,2,\dots,32\}$ ($Q_{\mathrm{dep}}{=}1$ equals FIFO). Under sequential issue, capsules cut row-activate/precharge (ACT/\allowbreak PRE) commands by $17.0\%$ (FIFO) and $14.9\%$ (FR-FCFS), lifting FR-FCFS BW $75.67\%{\to}79.63\%$ raw ($74.49\%{\to}78.39\%$ useful). 16-bank wave interleaving recovers separate-BDL FR-FCFS ($75.67\% \to 88.88\%$ raw; $74.49\% \to 87.49\%$ useful), after which capsules add $+2.08\text{ pp}$ useful BW under FR-FCFS and $+9.43\text{ pp}$ under FIFO. Enabling 16-bank interleaving for capsules under FR-FCFS raises misses slightly ($1.61\%{\to}1.95\%$, vs.\ $1.88\%$ Wave-Striped BDL+16-Bank) because all-bank refreshes close all $16$ open rows while FR-FCFS already reorders within BDL bursts. On KV, $\{0,\dots,7\}/\{8,\dots,15\}$ interleaving lifts BW to $81.88\%$ (FIFO) and $91.06\%$ (FR-FCFS). Across queue depths, INT4 capsules lead at $Q_{\mathrm{dep}}{=}1$ ($78.73\%$ vs.\ $73.73\%$ for Dense-Separate) and converge by $Q_{\mathrm{dep}}{\ge}8$. Under legacy $64\text{ B}$-burst HBM2 ($1\text{ KB}$ FIFO), capsules similarly cut ACT commands from $6{,}048$ to $4{,}096$.
 
 \begin{table}[t]
 \centering
-\caption{Simulated Schedule-vs.-Layout Ablations ($D{=}4096$ INT4 GEMV, $L{=}4096$ Paged KV) and Queue-Depth Sweep ($Q_{\mathrm{dep}}{\in}\{1..32\}$, 1-Ch 64-Bit $16\text{ B}$-Burst HBM2). All 64-burst GEMV fetches carry $98.44\%$ useful payload efficiency.}
+\caption{Simulated Schedule-vs.-Layout Ablations ($D{=}4096$ INT4 GEMV, $L{=}4096$ Paged KV) and Queue-Depth Sweep (1-Ch 64-Bit $16\text{ B}$-Burst HBM2).}
 \label{tab:app_dramsim_ablation}
 \scriptsize
-\setlength{\tabcolsep}{1.3pt}
-\begin{tabular}{@{}llrrrrrr@{}}
-\toprule
-\textbf{Layout $\times$ Schedule} & \textbf{Policy} & \textbf{Cycles} & \textbf{Miss (\%)} & \textbf{ACT Cmds} & \textbf{Raw BW (\%)} & \textbf{Alloc./Bus (\%)} & \textbf{Use.\ BW (\%)} \\
-\midrule
-Separate BDL + Sequential    & FIFO / FR-FCFS & 661,357 / 346,441 & 1.93 / 1.91 & 5,086 / 5,006 & 39.64 / 75.67 & 100.0 / 98.44 & 39.02 / 74.49 \\
-Capsule + Sequential      & FIFO / FR-FCFS & 645,275 / 329,186 & 1.61 / 1.61 & 4,222 / 4,259 & 40.63 / 79.63 & 98.44 / 98.44 & 40.00 / 78.39 \\
-Wave-Striped BDL + 16-Bank   & FIFO / FR-FCFS & 379,073 / 294,952 & 1.95 / 1.88 & 5,125 / 4,969 & 69.15 / 88.88 & 100.0 / 98.44 & 68.07 / 87.49 \\
-\textbf{Capsule + 16-Bank} & FIFO / FR-FCFS & \textbf{332,984} / \textbf{288,104} & \textbf{1.73} / 1.95 & \textbf{4,682} / 5,176 & \textbf{78.73} / \textbf{90.99} & 98.44 / 98.44 & \textbf{77.50} / \textbf{89.57} \\
-\midrule
-KV: Bank halves, seq.       & FIFO / FR-FCFS & 1,330,358 / 1,062,947 & 1.60 / 1.65 & 8,528 / 8,700 & 39.41 / 49.32 & 100.0 / 100.0 & 39.41 / 49.32 \\
-\textbf{KV: Bank halves, pipelined} & FIFO / FR-FCFS & \textbf{640,345} / \textbf{575,782} & 2.03 / 1.97 & 10,656 / 10,415 & \textbf{81.88} / \textbf{91.06} & \textbf{100.0 / 100.0} & \textbf{81.88} / \textbf{91.06} \\
-\bottomrule
-\end{tabular}
-
-\vspace{4pt}
-\setlength{\tabcolsep}{4.0pt}
-\begin{tabular}{@{}rrrrrrr@{}}
-\toprule
-\multicolumn{7}{@{}l}{\emph{1-Ch FR-FCFS Reorder Queue-Depth Sweep $Q_{\mathrm{dep}}$ (\% Raw Peak BW; $Q_{\mathrm{dep}}{=}1$ corresponds to FIFO):}} \\
-\textbf{$Q_{\mathrm{dep}}$} & \textbf{Wave-Striped BDL} & \textbf{Dense-Sep.} & \textbf{Capsule (64 bursts)} & \textbf{Capsule (63 bursts)} & \textbf{KV Bank-XOR 1~KB} & \textbf{KV Bank Halves} \\
+\sbox0{%
+  \setlength{\tabcolsep}{3.5pt}%
+  \begin{tabular}{@{}lrrrrrr@{}}
+  \toprule
+  \textbf{Layout $\times$ Schedule} & \textbf{Cycles} & \textbf{Miss (\%)} & \textbf{ACT Cmds} & \textbf{Raw BW (\%)} & \textbf{Alloc./Bus (\%)} & \textbf{Use.\ BW (\%)} \\
+  \midrule
+  Separate BDL + Sequential    & 661,357 / 346,441 & 1.93 / 1.91 & 5,086 / 5,006 & 39.64 / 75.67 & 100.0 / 98.44 & 39.02 / 74.49 \\
+  Capsule + Sequential      & 645,275 / 329,186 & \textbf{1.61 / 1.61} & \textbf{4,222 / 4,259} & 40.63 / 79.63 & 98.44 / 98.44 & 40.00 / 78.39 \\
+  Wave-Striped BDL + 16-Bank   & 379,073 / 294,952 & 1.95 / 1.88 & 5,125 / 4,969 & 69.15 / 88.88 & 100.0 / 98.44 & 68.07 / 87.49 \\
+  \textbf{Capsule + 16-Bank} & \textbf{332,984 / 288,104} & 1.73 / 1.95 & 4,682 / 5,176 & \textbf{78.73 / 90.99} & 98.44 / 98.44 & \textbf{77.50 / 89.57} \\
+  \addlinespace[2pt]
+  KV: Bank halves, seq.       & 1,330,358 / 1,062,947 & \textbf{1.60 / 1.65} & \textbf{8,528 / 8,700} & 39.41 / 49.32 & 100.0 / 100.0 & 39.41 / 49.32 \\
+  \textbf{KV: Bank halves, pipelined} & \textbf{640,345 / 575,782} & 2.03 / 1.97 & 10,656 / 10,415 & \textbf{81.88 / 91.06} & 100.0 / 100.0 & \textbf{81.88 / 91.06} \\
+  \midrule
+  \end{tabular}%
+}%
+\dimen0=\wd0
+\usebox0
+\par\nointerlineskip
+\leavevmode
+\setlength{\tabcolsep}{3.0pt}%
+\begin{tabular*}{\dimen0}{@{}r@{\extracolsep{\fill}}rrrrrr@{}}
+ & \multicolumn{4}{c}{\textbf{INT4 GEMV (\% Raw Peak BW)}} & \multicolumn{2}{c}{\textbf{Paged KV (\% Raw Peak BW)}} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-7}
+$\bm{Q}_{\mathrm{dep}}$ & \textbf{Wave-Striped BDL} & \textbf{Dense-Sep.} & \textbf{Capsule (64b)} & \textbf{Capsule (63b)} & \textbf{Bank-XOR 1~KB} & \textbf{Bank Halves} \\
 \midrule
 1  & 69.15 & 73.73 & \textbf{78.73} & 77.59 & 75.62 & \textbf{81.88} \\
 2  & 78.77 & 75.95 & 79.86 & \textbf{79.87} & 83.63 & \textbf{84.06} \\
@@ -1097,13 +1178,15 @@ KV: Bank halves, seq.       & FIFO / FR-FCFS & 1,330,358 / 1,062,947 & 1.60 / 1.
 16 & 88.69 & 89.15 & 89.67 & \textbf{89.76} & \textbf{91.75} & 89.87 \\
 32 & 88.88 & 89.86 & \textbf{90.99} & 90.88 & \textbf{91.93} & 91.06 \\
 \bottomrule
-\end{tabular}
+\end{tabular*}
+\par\vspace{2pt}
+\parbox{\dimen0}{\raggedright\scriptsize Top: each cell reports \texttt{FIFO / FR-FCFS}; \texttt{Alloc./Bus} is allocation efficiency / bus payload efficiency ($63/64 = 98.44\%$ on 64-burst GEMV fetches). Bottom: 1-ch FR-FCFS reorder queue-depth sweep ($Q_{\mathrm{dep}}{=}1$ equals FIFO; 64b/63b denote all 64 or 63 payload bursts). \textbf{Bold} marks the best value per policy/metric within each workload group.}
 \end{table}
 
 \section{Artifact and Script-to-Table Reproducibility Map}
 \label{app:repro}
 
-\tabref{tab:repro_map} maps quantitative tables and figures to scripts, JSON artifacts, and \texttt{paper\_macros.tex} under \texttt{sim/}%
+\tabref{tab:repro_map} maps quantitative tables and figures to scripts and JSON artifacts under \texttt{sim/} and root \texttt{paper\_macros.tex}%
 \ifanonymous
 \ (packaged separately via \texttt{sim/\allowbreak package\_\allowbreak review\_\allowbreak artifact.py} and verifiable offline on CPU via \texttt{python3 sim/\allowbreak verify\_\allowbreak artifact.py})%
 \else
@@ -1116,19 +1199,27 @@ KV: Bank halves, seq.       & FIFO / FR-FCFS & 1,330,358 / 1,062,947 & 1.60 / 1.
 \caption{Script-to-Table and Figure Reproducibility Map (\texttt{sim/}).}
 \label{tab:repro_map}
 \scriptsize
-\setlength{\tabcolsep}{1.8pt}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.05cm}>{\raggedright\arraybackslash}p{4.05cm}>{\raggedright\arraybackslash}p{3.60cm}>{\raggedright\arraybackslash}X@{}}
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.05cm}>{\raggedright\arraybackslash}p{3.65cm}>{\raggedright\arraybackslash}p{3.25cm}>{\raggedright\arraybackslash}X@{}}
 \toprule
 \textbf{Paper Target} & \textbf{Primary Generator Script} & \textbf{Output Artifact(s)} & \textbf{Key Flags / Command Notes} \\
 \midrule
 Codegen \& 36-spec / 432-grid & \texttt{sim/hb\_compiler.py} & \texttt{sim/\allowbreak generated\_\allowbreak hb\_\allowbreak kernels.cuh} & \texttt{python3 sim/hb\_compiler.py -{}-self-test} ($36/36$ suite, $10$ evaluated affine/capsule kernels) \\
-\hbCorpusTotal-kernel corpus (\tabref{tab:corpus}) \& \hbHnfCorpusTotal-nest HNF & \texttt{sim/\allowbreak real\_kernel\_corpus.py} & \texttt{sim/\allowbreak corpus\_\allowbreak 60\_\allowbreak manifest.json}, \texttt{results\_summary.json} & \texttt{-{}-check-only} / \texttt{-{}-emit-manifest} (\hbCorpusActiveCnt{} active + \hbCorpusFallbackCnt{} guards); CUTLASS~v3.6.0, Triton/MLIR ASTs, \propshortref{prop:hnf_qbox} \\
+\addlinespace[1pt]
+\hbCorpusTotal-kernel corpus (\tabsref{tab:corpus}, \ref{tab:layout_systems}) \& \hbHnfCorpusTotal-nest HNF & \texttt{sim/\allowbreak real\_kernel\_corpus.py} & \texttt{sim/\allowbreak corpus\_\allowbreak 60\_\allowbreak manifest.json}, \texttt{results\_summary.json} & \texttt{-{}-check-only} / \texttt{-{}-emit-manifest} (\hbCorpusActiveCnt{} active + \hbCorpusFallbackCnt{} guards); CUTLASS~v3.6.0, Triton/MLIR ASTs, \propshortref{prop:hnf_qbox} \\
+\addlinespace[1pt]
 \tabsref{tab:gpu_results}, \ref{tab:mixed_radix} & \texttt{sim/hyperblocking\_sim.py} & \texttt{sim/results\_summary.json} & Analytical $CCM^*/\mathcal{J}^*$ surfaces and mixed-radix $\mathcal{L}_{\mathrm{mod}}$ grid \\
-\tabsref{tab:gpu_results}, \ref{tab:tc_silicon}, \ref{tab:hnf_conv}, \ref{tab:dual_baselines}, \ref{tab:app_w4a16} & \texttt{sim/cuda\_silicon\_bench.cu}, \texttt{sim/run\_modal\_gpu.py} & \texttt{sim/\allowbreak silicon\_\allowbreak results\_\allowbreak \{t4,a100,h100\}.json} & \texttt{-{}-mode rev3\_unified} (single-session emitted/template, \texttt{ncu}, \texttt{cuobjdump}), \texttt{-DHOST\_SELF\_TEST} ($17$ checks) \\
-Prod.\ baselines (\expref{6}/\expshort{7}) & \texttt{sim/bench\_production\_baselines.py} & Embedded in \texttt{silicon\_results\_*.json} & \texttt{-{}-rev3-all} (CUTLASS, Triton, cuDNN, FA-2, \texttt{int4pack}, Marlin) \\
-\tabsref{tab:dramsim3_unified}, \ref{tab:dram_kv}, \ref{tab:app_dramsim_ablation} & \texttt{sim/run\_dramsim3\_validation.py} & \texttt{sim/dramsim3\_results.json} & Clones DRAMsim3; sweeps $Q_{\mathrm{dep}}{\in}\{1..32\}$, $16\text{ B}$ hyp., $32\text{ B}$ JEDEC PC, \& $64\text{ B}$ legacy HBM2 \\
-\figref{fig:unified_contour}, \figsref{fig:gpu_stages}--\ref{fig:hbm_pim} & \texttt{sim/plot\_figures.py} & \texttt{figures/\allowbreak fig\{1..3\}\_*\allowbreak .\{eps,pdf,png\}} & Reads all JSON artifacts; renders EPS + Ghostscript PDF/PNG \\
-\figref{fig:arch_overview}, \figref{fig:layout_mechanisms} & \texttt{sim/draw\_diagrams.py} & \texttt{figures/\allowbreak fig\_\{arch\_\allowbreak overview,\allowbreak layout\_\allowbreak mechanisms\}\allowbreak .\{eps,pdf,png\}} & Reads JSON artifacts; renders PDF, EPS, and 250-DPI PNG via pycairo \\
+\addlinespace[1pt]
+\tabsref{tab:gpu_results}, \ref{tab:tc_silicon}, \ref{tab:hnf_conv}, \ref{tab:dual_baselines}, \ref{tab:gpu_manifest}, \ref{tab:app_w4a16} & \texttt{sim/cuda\_silicon\_bench.cu}, \texttt{sim/run\_modal\_gpu.py} & \texttt{sim/\allowbreak silicon\_\allowbreak results\_\allowbreak \{t4,a100,h100\}.json} & \texttt{-{}-mode rev3\_unified} (single-session emitted/template, \texttt{ncu}, \texttt{cuobjdump}), \texttt{-DHOST\_SELF\_TEST} ($17$ checks) \\
+\addlinespace[1pt]
+Prod.\ baselines (\expref{3}, \expshort{6}--\expshort{7}) & \texttt{sim/\allowbreak bench\_\allowbreak production\_\allowbreak baselines.py} & Embedded in \texttt{silicon\_results\_*.json} & \texttt{-{}-rev3-all} (CUTLASS, Triton, cuDNN, FlashAttention-2, \texttt{int4pack}, Marlin) \\
+\addlinespace[1pt]
+\tabsref{tab:dramsim3_unified}, \ref{tab:dram_kv}, \ref{tab:app_dramsim_ablation} & \texttt{sim/\allowbreak run\_\allowbreak dramsim3\_\allowbreak validation.py} & \texttt{sim/dramsim3\_results.json} & Clones DRAMsim3; sweeps $Q_{\mathrm{dep}}{\in}\{1,2,\dots,32\}$, $16\text{ B}$ hyp., $32\text{ B}$ JEDEC PC, \& $64\text{ B}$ legacy HBM2 \\
+\addlinespace[1pt]
+\figsref{fig:unified_contour}, \ref{fig:gpu_stages}--\ref{fig:hbm_pim} & \texttt{sim/plot\_figures.py} & \texttt{figures/\allowbreak fig\{1..3\}\_*.\allowbreak\{eps,pdf,png\}} & Reads all JSON artifacts; renders EPS + Ghostscript PDF/PNG \\
+\addlinespace[1pt]
+\figsref{fig:arch_overview}, \ref{fig:layout_mechanisms} & \texttt{sim/draw\_diagrams.py} & \texttt{figures/\allowbreak fig\_arch\_overview.*}, \texttt{fig\_layout\_mechanisms.*} (\texttt{eps,pdf,png}) & Reads JSON artifacts; renders PDF, EPS, and 250-DPI PNG via pycairo \\
+\addlinespace[1pt]
 Macro, artifact \& snapshot checks & \texttt{sim/generate\_paper\_macros.py}, \texttt{sim/verify\_artifact.py}, \texttt{sim/package\_\allowbreak review\_\allowbreak artifact.py} & \texttt{paper\_macros.tex}, \texttt{hyperblocking\_\allowbreak review\_\allowbreak artifact.tar.gz} & Emits \hbMacroTotal{} LaTeX macros from JSONs; CPU-only \texttt{verify\_artifact.py} \& \texttt{-{}-verify} snapshot test \\
 \bottomrule
 \end{tabularx}

@@ -475,9 +475,9 @@ def make_arch_overview(data: dict) -> None:
         11,
         [
             ("Unifies three partitioned-memory passes under formal compile-time guards (", BLACK, None),
-            ("Sec. 1", ACM_PURPLE, "sec:intro"),
+            ("§1", ACM_PURPLE, "sec:intro"),
             (", ", BLACK, None),
-            ("Sec. 4", ACM_PURPLE, "sec:compiler"),
+            ("§4", ACM_PURPLE, "sec:compiler"),
             (")", BLACK, None),
         ],
         size=8.3,
@@ -502,7 +502,7 @@ def make_arch_overview(data: dict) -> None:
     tgt_y = 169
     c.rect(col1_x + 6, tgt_y, col1_w - 12, 42, fill=tint(OI_ORANGE, 0.10), stroke=OI_ORANGE, lw=0.9, dash=(3.0, 2.0), r=3.5)
     c.text(col1_x + col1_w / 2, tgt_y + 9.5, "Target Arch Spec", size=8.0, bold=True, color=OI_VERMILION, align="center", valign="middle", max_width=col1_w - 18)
-    c.math_text(col1_x + col1_w / 2, tgt_y + 21.5, "$B$ banks ($2^{β}$ vs odd-$B$), $V$ align", size=6.9, color=BLACK, align="center", valign="middle", max_width=col1_w - 18)
+    c.math_text(col1_x + col1_w / 2, tgt_y + 21.5, "$B$ banks ($2^{β}$ vs non-$2^{β}$), $V$ align", size=6.9, color=BLACK, align="center", valign="middle", max_width=col1_w - 18)
     c.math_text(col1_x + col1_w / 2, tgt_y + 33.0, "$R_{row}$ (1 KB / 2 KB), GPU / NPU", size=6.9, color=BLACK, align="center", valign="middle", max_width=col1_w - 18)
 
     for ay in (65, 105, 145, 190):
@@ -517,12 +517,12 @@ def make_arch_overview(data: dict) -> None:
         (
             [
                 ("P1. Column-Style HNF Compaction (", BLACK, None),
-                ("Sec. 3.1", ACM_PURPLE, "sec:hnf"),
+                ("§3.1", ACM_PURPLE, "sec:hnf"),
                 (")", BLACK, None),
             ],
             "$HU = [Λ | 0], q = Qp$ → compact $q$-box",
             "Guard: Bypass if $Λ = I$",
-            "or slack $σ_{Q}$ > 25%",
+            "slack $σ_{Q}$ > 25%, or non-affine",
             6.6,
             OI_BLUE,
             OI_ORANGE,
@@ -531,10 +531,10 @@ def make_arch_overview(data: dict) -> None:
         (
             [
                 ("P2. Bank Map & Stage Gate (", BLACK, None),
-                ("Sec. 3.2", ACM_PURPLE, "sec:gf2"),
+                ("§3.2", ACM_PURPLE, "sec:gf2"),
                 (")", BLACK, None),
             ],
-            "Pow-2: GF(2)/TMA  |  Odd-$B$: $ℒ_{mod}$",
+            "$2^{β}$: $F_{2}$/TMA  |  Non-$2^{β}$: $ℒ_{mod}$",
             "Gate: Stage rot. iff $R·w_{s} ≤ B$",
             "Else CROSS_STAGE_ROT_DISABLED",
             6.35,
@@ -545,7 +545,7 @@ def make_arch_overview(data: dict) -> None:
         (
             [
                 ("P3. 1 KB DRAM Capsules (", BLACK, None),
-                ("Sec. 3.3", ACM_PURPLE, "sec:capsule_synth"),
+                ("§3.3", ACM_PURPLE, "sec:capsule_synth"),
                 (")", BLACK, None),
             ],
             "56 grps W+Sc (98.4%) | Bank-Half KV",
@@ -577,7 +577,7 @@ def make_arch_overview(data: dict) -> None:
         (
             f"{n_kernels} CUDA Kernels",
             "generated_hb_kernels.cuh",
-            "T4 / A100 / H100 silicon (0/0 ncu)",
+            "T4 / A100 / H100 silicon (ncu-verified)",
             OI_GREEN,
             OI_GREEN,
             48,
@@ -585,8 +585,8 @@ def make_arch_overview(data: dict) -> None:
         ),
         (
             "DRAMsim3 & $ℒ_{mod}$ Plans",
-            "16B / 32B PC / 64B HBM2",
-            f"{mr_grid_tot}-grid odd-bank NPU SRAM",
+            "16 B / 32 B PC / 64 B HBM2",
+            f"{mr_grid_tot}-grid mixed-radix NPU SRAM",
             OI_BLUE,
             OI_BLUE,
             105,
@@ -667,7 +667,7 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
         fill = tint(OI_BLUE, 0.25) if active else tint(GRAY_MID, 0.15)
         strk = OI_BLUE if active else SLATE_LIGHT
         c.rect(bx + i * sw + 0.4, ay + 38, sw - 0.8, 16, fill=fill, stroke=strk, lw=0.6, r=1.0)
-    for idx_lbl, txt in [(0, "0"), (2, "2"), (4, "4"), (n_slots_dir - 3, "..")]:
+    for idx_lbl, txt in [(0, "0"), (2, "2"), (4, "4"), (n_slots_dir - 3, "…")]:
         c.text(bx + (idx_lbl + 0.5) * sw, ay + 46, txt, size=5.4, color=OI_BLUE, bold=True, align="center", valign="middle")
 
     c.text(bx, ay + 66, "Im2Col Expansion (256 duplicated rows, 32.0 MiB):", size=6.65, color=GRAY_DARK, valign="middle")
@@ -678,7 +678,7 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
     c.arrow(ax + 44, ay + 89, ax + 44, ay + 114, color=OI_GREEN, lw=1.4)
     c.math_text(ax + 53, ay + 101.5, "$HU = [Λ | 0]$  →  $Λ = [2],  Q = [2, 3]$  ($q = 2p_{0} + 3p_{1}$)", size=6.85, bold=True, color=OI_GREEN, valign="middle", max_width=pw - 60)
 
-    c.math_text(bx, ay + 123, "Compact $q$-Box $H_{blk}[q]$ (136 rows, 17.0 MiB: 2.00× < Direct, 1.88× < Im2Col):", size=6.6, bold=True, color=OI_GREEN, valign="middle", max_width=bw + 4)
+    c.math_text(bx, ay + 123, "Compact $q$-Box $A_{q}[q]$ (136 rows, 17.0 MiB: 2.00× vs. Direct, 1.88× vs. Im2Col):", size=6.6, bold=True, color=OI_GREEN, valign="middle", max_width=bw + 4)
     qb_w = bw * 0.50
     n_q = 18
     qsw = qb_w / n_q
@@ -699,14 +699,14 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
     c.rect(bx2, ay + 158, bw * 0.48, 44, fill=tint(OI_VERMILION, 0.11), stroke=OI_VERMILION, lw=0.85, dash=(2.5, 1.5), r=3.0)
     c.math_text(bx2 + bw * 0.24, ay + 170, "BYPASS: $N_{1} < q_{0}$ or $Λ = I$", size=6.6, bold=True, color=OI_VERMILION, align="center", valign="middle", max_width=bw * 0.45)
     c.math_text(bx2 + bw * 0.24, ay + 183, "Periodic interior holes ($σ_{Q} > 25$%)", size=6.05, color=BLACK, align="center", valign="middle", max_width=bw * 0.45)
-    c.text(bx2 + bw * 0.24, ay + 194, "HNF_QBOX_SLACK_EXCEEDED", size=5.75, mono=True, bold=True, color=OI_VERMILION, align="center", valign="middle")
+    c.text(bx2 + bw * 0.24, ay + 194, "HNF_QBOX_SLACK / IDENTITY", size=5.55, mono=True, bold=True, color=OI_VERMILION, align="center", valign="middle")
 
     # -------------------------------------------------------------------------
     # Panel (b): Joint GF(2) Split-Bit Swizzle + Circular Stage Rotation
     # -------------------------------------------------------------------------
     bx0, by0 = pxs[1], pys[0]
     c.rect(bx0, by0, pw, 20, fill=tint(OI_GREEN, 0.14), stroke=OI_GREEN, lw=0.8, r=4.0)
-    c.text(bx0 + pw / 2, by0 + 10, "(b) Joint GF(2) Split-Bit Swizzle & Circular Stage Rotation", size=8.0, bold=True, color=OI_GREEN, align="center", valign="middle")
+    c.math_text(bx0 + pw / 2, by0 + 10, "(b) Joint $F_{2}$ Split-Bit Swizzle & Circular Stage Rotation", size=8.0, bold=True, color=OI_GREEN, align="center", valign="middle")
 
     c.math_text(bx0 + 10, by0 + 29, "Bank grp $g$ = ((m>>2)&7) ⊕ ((k>>2)&7) ⊕ ((m>>5)&1)  [$m_{5}=0$ left, $m_{5}=1$ right]:", size=6.35, color=BLACK, valign="middle", max_width=pw - 18)
 
@@ -724,7 +724,7 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
     grid_specs = [
         ("Unpadded", "$κ_{st}=8$× | $κ_{fr,S}=2$×", "unp", bx0 + 22, OI_VERMILION),
         ("CuTe <3,2,7>", "$κ_{st}=1$× | $κ_{fr,S}=2$×", "cute", bx0 + 130, AMBER_DARK),
-        ("MinGF2 (bits 5,9..11)", "$κ_{st}=1$× | $κ_{fr,S}=1$×", "min", bx0 + 238, OI_GREEN),
+        ("MinGF2 (bits 5, 9–11)", "$κ_{st}=1$× | $κ_{fr,S}=1$×", "min", bx0 + 238, OI_GREEN),
     ]
     cell_w, cell_h = 11.8, 12.6
     # Row k index header on far left
@@ -774,7 +774,7 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
                 c.text(cx + cell_w / 2, cy + cell_h / 2, str(g), size=5.9, bold=(ri == 0 or ci == 0), color=tcol, align="center", valign="middle")
         c.line(gx + 4 * cell_w, gy_grid - 1, gx + 4 * cell_w, gy_grid + 4 * cell_h + 1, stroke=GRAY_DARK, lw=0.75, dash=(1.5, 1.0))
 
-    c.math_text(bx0 + 10, by0 + 126.5, "Row $k=0$: LDS.32 load ($m=0,8..56$).  Col $0$: transposed store ($k=0,4,8,12$).", size=6.0, color=GRAY_DARK, valign="middle", max_width=pw - 20)
+    c.math_text(bx0 + 10, by0 + 126.5, "Row $k=0$: LDS.32 load ($m=0, 8, …, 56$).  Col $0$: transposed store ($k=0, 4, 8, 12$).", size=6.0, color=GRAY_DARK, valign="middle", max_width=pw - 20)
 
     c.line(bx0 + 10, by0 + 137, bx0 + pw - 10, by0 + 137, stroke=SLATE_LIGHT, lw=0.7, dash=(2.0, 2.0))
     c.math_text(bx0 + 10, by0 + 148, "Circular Stage Rotation (Exp 1C): $δ_{s} = 12$ (mod 32)  |  $R·w_{s} = 3×8 = 24 ≤ 32$", size=6.6, bold=True, color=BLACK, valign="middle", max_width=pw - 20)
@@ -784,9 +784,9 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
     bar_w = pw - 20
     bw32 = bar_w / 32.0
     stage_ranges = [
-        (0, 8, "Stage 0 (0..7)", OI_BLUE),
-        (12, 20, "Stage 1 (12..19)", OI_GREEN),
-        (24, 32, "Stage 2 (24..31)", OI_PURPLE),
+        (0, 8, "Stage 0 (0–7)", OI_BLUE),
+        (12, 20, "Stage 1 (12–19)", OI_GREEN),
+        (24, 32, "Stage 2 (24–31)", OI_PURPLE),
     ]
     for b_idx in range(32):
         c_fill = WHITE
@@ -851,7 +851,7 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
     c.text(cap_x + cap_w - 8, cap_y + cap_h + 9, "16 B align slack (1.56% of row)", size=5.85, color=GRAY_DARK, align="right", valign="middle")
 
     c.rect(cx0 + 14, cy0 + 168, pw - 28, 34, fill=tint(OI_GREEN, 0.11), stroke=OI_GREEN, lw=0.85, r=3.0)
-    c.text(cx0 + pw / 2, cy0 + 179, f"JEDEC 32B PC FIFO: −{miss_red:.1f}% misses (+{gain_u:.2f} pp useful BW) | FR-FCFS converges", size=6.0, bold=True, color=OI_GREEN, align="center", valign="middle", max_width=pw - 36)
+    c.text(cx0 + pw / 2, cy0 + 179, f"JEDEC 32 B PC FIFO: −{miss_red:.1f}% misses (+{gain_u:.2f} pp useful BW) | FR-FCFS converges", size=6.0, bold=True, color=OI_GREEN, align="center", valign="middle", max_width=pw - 36)
     c.text(cx0 + pw / 2, cy0 + 193, "GPU W4A16: −12.23% L1 load sectors (cacheline co-loc.) | KV 8+8 half: 90.5% under rochr", size=5.8, color=BLACK, align="center", valign="middle", max_width=pw - 36)
 
     c.save_all()
