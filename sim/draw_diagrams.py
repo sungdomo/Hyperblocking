@@ -485,7 +485,7 @@ def make_arch_overview(data: dict) -> None:
         color=BLACK,
         valign="middle",
     )
-    c.text(714, 11, f"10-kernel emit: {compile_ms:.1f} ms  |  Corpus: {n_act}+{n_grd}={n_tot} specs", size=7.7, color=GRAY_DARK, align="right", valign="middle")
+    c.text(714, 11, f"Emitted: {n_kernels} CUDA kernels  |  Corpus: {n_act}+{n_grd}={n_tot} specs", size=7.7, color=GRAY_DARK, align="right", valign="middle")
 
     fe_cards = [
         ("CUTLASS / CuTe", "SMEM tags, TMA boxes, stages", OI_BLUE),
