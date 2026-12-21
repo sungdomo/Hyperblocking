@@ -2749,36 +2749,90 @@ def emit_cuda_header(out_path: Path, ir: Dict) -> None:
     u00, u01 = hnf_conv.U[0][0], hnf_conv.U[0][1]
     u10, u11 = hnf_conv.U[1][0], hnf_conv.U[1][1]
 
-    # Build exact C++ bitwise XOR expressions from synthesized GF(2) columns & source bits
+    # Build exact C++ bitwise XOR expressions with general diagonal-run bitfield coalescing
+    def _coalesce_xor_expr(var_name: str, pairs: List[Tuple[int, int]], init_term: Optional[str]) -> str:
+        # Group (src_bit, dst_bit) by shift diagonal d = dst_bit - src_bit and merge contiguous runs
+        by_diag: Dict[int, List[int]] = {}
+        for s_bit, d_bit in pairs:
+            by_diag.setdefault(d_bit - s_bit, []).append(s_bit)
+        terms: List[str] = []
+        for d in sorted(by_diag.keys()):
+            s_sorted = sorted(set(by_diag[d]))
+            i = 0
+            while i < len(s_sorted):
+                start = s_sorted[i]
+                j = i
+                while j + 1 < len(s_sorted) and s_sorted[j + 1] == s_sorted[j] + 1:
+                    j += 1
+                width = j - i + 1
+                src_mask = (1 << width) - 1
+                if d == 0:
+                    terms.append(f"({var_name} & {src_mask << start})")
+                elif d < 0:
+                    dst_mask = src_mask << (start + d)
+                    terms.append(f"(({var_name} >> {-d}) & {dst_mask})")
+                else:
+                    dst_mask = src_mask << (start + d)
+                    terms.append(f"(({var_name} << {d}) & {dst_mask})")
+                i = j + 1
+        all_terms = ([init_term] if init_term is not None else []) + terms
+        return " ^ ".join(all_terms) if all_terms else "0"
+
     def build_word_swizzle_expr(res: GF2SynthResult) -> str:
-        terms = []
         chunk_bits = res.beta - res.v_eff
         assert res.cols is not None
-        for r in range(chunk_bits):
-            xb = [f"((word_addr >> {res.src_bits[j]}) & 1)" for j in range(len(res.src_bits)) if (res.cols[j] >> r) & 1]
-            if xb:
-                terms.append(f"(({' ^ '.join(xb)}) << {res.v_eff + r})")
-        return "word_addr ^ " + " ^ ".join(terms) if terms else "word_addr"
+        pairs = [
+            (res.src_bits[j], res.v_eff + r)
+            for r in range(chunk_bits)
+            for j in range(len(res.src_bits))
+            if (res.cols[j] >> r) & 1
+        ]
+        return _coalesce_xor_expr("word_addr", pairs, "word_addr")
 
     def build_hoisted_parts(res: GF2SynthResult) -> tuple[str, str]:
         chunk_bits = res.beta - res.v_eff
         assert res.cols is not None
-        m_terms = []
-        k_terms = []
+        m_pairs = [
+            (res.src_bits[j], res.v_eff + r)
+            for r in range(chunk_bits)
+            for j in range(len(res.src_bits))
+            if res.src_bits[j] < 7 and ((res.cols[j] >> r) & 1)
+        ]
+        k_pairs = [
+            (res.src_bits[j] - 7, res.v_eff + r)
+            for r in range(chunk_bits)
+            for j in range(len(res.src_bits))
+            if res.src_bits[j] >= 7 and ((res.cols[j] >> r) & 1)
+        ]
+        return _coalesce_xor_expr("m", m_pairs, "m"), _coalesce_xor_expr("k", k_pairs, None)
+
+    def build_fp16_rowcol_swizzle_expr(res: GF2SynthResult, row_word_shift: int = 5) -> Optional[str]:
+        chunk_bits = res.beta - res.v_eff
+        assert res.cols is not None
+        if res.beta > row_word_shift:
+            return None
+        row_col_pairs: List[Tuple[int, int]] = []
         for r in range(chunk_bits):
-            mb = [f"((m >> {res.src_bits[j]}) & 1)" for j in range(len(res.src_bits)) if res.src_bits[j] < 7 and ((res.cols[j] >> r) & 1)]
-            kb = [f"((k >> {res.src_bits[j] - 7}) & 1)" for j in range(len(res.src_bits)) if res.src_bits[j] >= 7 and ((res.cols[j] >> r) & 1)]
-            if mb:
-                m_terms.append(f"(({' ^ '.join(mb)}) << {res.v_eff + r})")
-            if kb:
-                k_terms.append(f"(({' ^ '.join(kb)}) << {res.v_eff + r})")
-        m_e = "m ^ " + " ^ ".join(m_terms) if m_terms else "m"
-        k_e = " ^ ".join(k_terms) if k_terms else "0"
-        return m_e, k_e
+            dst_half_bit = res.v_eff + r + 1
+            for j, sb in enumerate(res.src_bits):
+                if (res.cols[j] >> r) & 1:
+                    if sb < row_word_shift:
+                        return None
+                    row_col_pairs.append((sb - row_word_shift, dst_half_bit))
+        xor_rhs = _coalesce_xor_expr("row", row_col_pairs, None)
+        if xor_rhs == "0":
+            return f"(row << {row_word_shift + 1}) + col"
+        return f"(row << {row_word_shift + 1}) + (col ^ {xor_rhs})"
 
     fp32_expr = build_word_swizzle_expr(gf2_fp32)
     fp32_m_expr, fp32_k_expr = build_hoisted_parts(gf2_fp32)
     fp16_expr = build_word_swizzle_expr(gf2_fp16)
+    fp16_rowcol_expr = build_fp16_rowcol_swizzle_expr(gf2_fp16, row_word_shift=5)
+    fp16_body = (
+        f"  return {fp16_rowcol_expr};"
+        if fp16_rowcol_expr is not None
+        else f"  int word_addr = (row << 5) | (col >> 1);\n  int swz_word = {fp16_expr};\n  return (swz_word << 1) | (col & 1);"
+    )
 
     src = f"""// ============================================================================
 // AUTO-GENERATED BY sim/hb_compiler.py — DO NOT EDIT BY HAND
@@ -2846,9 +2900,7 @@ __host__ __device__ __forceinline__ int gf2_swizzle_fp32_k_xor(int k) {{
 }}
 
 __host__ __device__ __forceinline__ int gf2_swizzle_fp16_128b_half(int row, int col) {{
-  int word_addr = (row << 5) + (col >> 1);
-  int swz_word = {fp16_expr};
-  return (swz_word << 1) | (col & 1);
+{fp16_body}
 }}
 
 // Compiler-synthesized Hopper TMA + wgmma descriptor constants

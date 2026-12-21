@@ -93,21 +93,19 @@ __host__ __device__ __forceinline__ int hnf_conv_phys_row(int q) {
 //    Full-warp cross-stage rotation: DISABLED (R*w_slice=3*32 > B=32 (full-warp pipeline; rot ALU hurts throughput))
 // ----------------------------------------------------------------------------
 __host__ __device__ __forceinline__ int gf2_swizzle_fp32_word(int word_addr) {
-  return word_addr ^ ((((word_addr >> 5) & 1) ^ ((word_addr >> 11) & 1)) << 2) ^ ((((word_addr >> 10) & 1)) << 3) ^ ((((word_addr >> 9) & 1)) << 4);
+  return word_addr ^ ((word_addr >> 9) & 4) ^ ((word_addr >> 7) & 8) ^ ((word_addr >> 5) & 16) ^ ((word_addr >> 3) & 4);
 }
 
 __host__ __device__ __forceinline__ int gf2_swizzle_fp32_m(int m) {
-  return m ^ ((((m >> 5) & 1)) << 2);
+  return m ^ ((m >> 3) & 4);
 }
 
 __host__ __device__ __forceinline__ int gf2_swizzle_fp32_k_xor(int k) {
-  return ((((k >> 4) & 1)) << 2) ^ ((((k >> 3) & 1)) << 3) ^ ((((k >> 2) & 1)) << 4);
+  return ((k >> 2) & 4) ^ (k & 8) ^ ((k << 2) & 16);
 }
 
 __host__ __device__ __forceinline__ int gf2_swizzle_fp16_128b_half(int row, int col) {
-  int word_addr = (row << 5) + (col >> 1);
-  int swz_word = word_addr ^ ((((word_addr >> 5) & 1)) << 2) ^ ((((word_addr >> 6) & 1)) << 3) ^ ((((word_addr >> 7) & 1)) << 4);
-  return (swz_word << 1) | (col & 1);
+  return (row << 6) + (col ^ ((row << 3) & 56));
 }
 
 // Compiler-synthesized Hopper TMA + wgmma descriptor constants

@@ -976,6 +976,22 @@ def main() -> None:
         add("hbModTlOneTwoEightEightKH", f"{mc['tilelang_gemm_128x128']['8192']['tflops']:.1f}")
         add("hbModTlFaFourKH", f"{mc['tilelang_flash_attn_L4096']['tflops']:.1f}")
 
+    # Option A: 2D row-to-column bitfield coalescing follow-up (A100 & H100)
+    opt_a_path = SIM_DIR / "optionA_fa_coalescing.json"
+    if opt_a_path.is_file():
+        oa = json.loads(opt_a_path.read_text(encoding="utf-8"))
+        for gtag, key in (("A", "a100"), ("H", "h100")):
+            fa_map = {r["L"]: r for r in oa[key]["flash_attn_exp6b"]}
+            r4 = fa_map[4096]
+            em4, tm4 = r4["emitted_swz128_tflops"], r4["template_swz128_tflops"]
+            add(f"hbOptAFaFourK{gtag}", f"{em4:.1f}")
+            add(f"hbOptAFaTmFourK{gtag}", f"{tm4:.1f}")
+            add(f"hbOptAFaRatio{gtag}", f"{em4 / tm4:.3f}")
+            fa_k = oa[key]["sass"]["_ZN6hb_gen33hb_gen_tc_flash_attn_64x64_kernelEPK6__halfS2_S2_Pfi"]
+            add(f"hbOptAFaRegs{gtag}", f"{fa_k['registers']}")
+            add(f"hbOptAFaLop{gtag}", f"{fa_k['LOP3']}")
+            add(f"hbOptAFaInst{gtag}", f"{fa_k['sass_inst_count']}")
+
     # Record total generated macro count dynamically
     add("hbMacroTotal", len(macros) + 1)
 
