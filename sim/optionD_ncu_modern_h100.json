@@ -1,0 +1,197 @@
+{
+  "gpu_info": {
+    "returncode": 0,
+    "stdout": "NVIDIA H100 80GB HBM3, 620.70.10, 81559 MiB\n",
+    "stderr": ""
+  },
+  "ncu_version": {
+    "returncode": 0,
+    "stdout": "/usr/local/cuda/bin/ncu\nNVIDIA (R) Nsight Compute Command Line Profiler\nCopyright (c) 2018-2024 NVIDIA Corporation\nVersion 2024.3.2.0 (build 34861637) (public-release)\n",
+    "stderr": ""
+  },
+  "torch_version": "2.14.1+cu126",
+  "triton_version": "3.8.0",
+  "tilelang_version": "0.1.16",
+  "static_inspect_raw_rc": 0,
+  "static_inspect": {
+    "triton_fp32_128x32": {
+      "n_regs": 255,
+      "n_spills": 26,
+      "shared_bytes": 32768,
+      "has_linear": false,
+      "has_nvmma_shared": false,
+      "has_swizzled_shared": true,
+      "ttgir_layout_lines": [
+        "#shared = #ttg.swizzled_shared<{vec = 1, perPhase = 1, maxPhase = 1, order = [1, 0]}>",
+        "#smem = #ttg.shared_memory",
+        "%a_13 = ttg.local_alloc %a_12 : (tensor<128x32xf32, #blocked1>) -> !ttg.memdesc<128x32xf32, #shared, #smem> loc(#loc22)",
+        "%b_25 = ttg.local_alloc %b_24 : (tensor<32x128xf32, #blocked2>) -> !ttg.memdesc<32x128xf32, #shared, #smem> loc(#loc26)",
+        "%a_26 = ttg.local_load %a_13 : !ttg.memdesc<128x32xf32, #shared, #smem> -> tensor<128x32xf32, #ttg.dot_op<{opIdx = 0, parent = #blocked}>> loc(#loc22)",
+        "%b_27 = ttg.local_load %b_25 : !ttg.memdesc<32x128xf32, #shared, #smem> -> tensor<32x128xf32, #ttg.dot_op<{opIdx = 1, parent = #blocked}>> loc(#loc26)"
+      ],
+      "ptx_has_wgmma": false,
+      "ptx_has_cp_async": false,
+      "ptx_has_tma": false,
+      "ptx_has_mma_sync": false,
+      "sass": {
+        "returncode": 0,
+        "inst_lines": 4824,
+        "LOP3": 9,
+        "LDS": 320,
+        "STS": 48,
+        "LDSM": 0,
+        "WGMMA": 0,
+        "UTMA": 0,
+        "LDGSTS": 0
+      }
+    },
+    "triton_gemm_4096": {
+      "n_regs": 200,
+      "n_spills": 0,
+      "shared_bytes": 147456,
+      "has_linear": false,
+      "has_nvmma_shared": true,
+      "has_swizzled_shared": false,
+      "ttgir_layout_lines": [
+        "#shared = #ttg.nvmma_shared<{swizzlingByteWidth = 128, transposed = false, elementBitWidth = 16}>",
+        "#smem = #ttg.shared_memory",
+        "%a = ttg.local_alloc : () -> !ttg.memdesc<3x128x64xf16, #shared, #smem, mutable> loc(#loc81)",
+        "%b = ttg.local_alloc : () -> !ttg.memdesc<3x64x256xf16, #shared, #smem, mutable> loc(#loc82)",
+        "%a_42 = ttg.memdesc_index %a[%c0_i32] : !ttg.memdesc<3x128x64xf16, #shared, #smem, mutable> -> !ttg.memdesc<128x64xf16, #shared, #smem, mutable> loc(#loc81)",
+        "%a_44 = ttg.async_copy_global_to_local %a_ptrs_30, %a_42 mask %acc_43 {contiguity = 8 : i32} : tensor<128x64x!tt.ptr<f16>, #blocked> -> <128x64xf16, #shared, #smem, mutable> loc(#loc81)",
+        "%b_46 = ttg.memdesc_index %b[%c0_i32] : !ttg.memdesc<3x64x256xf16, #shared, #smem, mutable> -> !ttg.memdesc<64x256xf16, #shared, #smem, mutable> loc(#loc82)",
+        "%b_48 = ttg.async_copy_global_to_local %b_ptrs_39, %b_46 mask %acc_47 {contiguity = 8 : i32} : tensor<64x256x!tt.ptr<f16>, #blocked2> -> <64x256xf16, #shared, #smem, mutable> loc(#loc82)",
+        "%a_53 = ttg.memdesc_index %a[%c1_i32] : !ttg.memdesc<3x128x64xf16, #shared, #smem, mutable> -> !ttg.memdesc<128x64xf16, #shared, #smem, mutable> loc(#loc81)",
+        "%a_55 = ttg.async_copy_global_to_local %a_ptrs_51, %a_53 mask %acc_54 {contiguity = 8 : i32} : tensor<128x64x!tt.ptr<f16>, #blocked> -> <128x64xf16, #shared, #smem, mutable> loc(#loc81)",
+        "%b_57 = ttg.memdesc_index %b[%c1_i32] : !ttg.memdesc<3x64x256xf16, #shared, #smem, mutable> -> !ttg.memdesc<64x256xf16, #shared, #smem, mutable> loc(#loc82)",
+        "%b_59 = ttg.async_copy_global_to_local %b_ptrs_52, %b_57 mask %acc_58 {contiguity = 8 : i32} : tensor<64x256x!tt.ptr<f16>, #blocked2> -> <64x256xf16, #shared, #smem, mutable> loc(#loc82)"
+      ],
+      "ptx_has_wgmma": true,
+      "ptx_has_cp_async": true,
+      "ptx_has_tma": false,
+      "ptx_has_mma_sync": false,
+      "sass": {
+        "returncode": 0,
+        "inst_lines": 976,
+        "LOP3": 53,
+        "LDS": 45,
+        "STS": 32,
+        "LDSM": 0,
+        "WGMMA": 4,
+        "UTMA": 0,
+        "LDGSTS": 36
+      }
+    },
+    "triton_fa_4096": {
+      "n_regs": 228,
+      "n_spills": 0,
+      "shared_bytes": 49152,
+      "has_linear": false,
+      "has_nvmma_shared": true,
+      "has_swizzled_shared": false,
+      "ttgir_layout_lines": [
+        "#shared = #ttg.nvmma_shared<{swizzlingByteWidth = 128, transposed = false, elementBitWidth = 16}>",
+        "#shared1 = #ttg.nvmma_shared<{swizzlingByteWidth = 128, transposed = true, elementBitWidth = 16}>",
+        "#smem = #ttg.shared_memory",
+        "%q_37 = ttg.local_alloc %q_36 : (tensor<128x64xf16, #blocked>) -> !ttg.memdesc<128x64xf16, #shared, #smem> loc(#loc105)",
+        "%k_t_47 = ttg.local_alloc : () -> !ttg.memdesc<2x64x64xf16, #shared1, #smem, mutable> loc(#loc115)",
+        "%v_48 = ttg.local_alloc : () -> !ttg.memdesc<2x64x64xf16, #shared, #smem, mutable> loc(#loc116)",
+        "%k_t_56 = ttg.memdesc_index %k_t_47[%c0_i32] : !ttg.memdesc<2x64x64xf16, #shared1, #smem, mutable> -> !ttg.memdesc<64x64xf16, #shared1, #smem, mutable> loc(#loc115)",
+        "%k_t_59 = ttg.async_copy_global_to_local %k_t_54, %k_t_56 mask %acc_58 other %cst_5 {contiguity = 8 : i32} : tensor<64x64x!tt.ptr<f16>, #blocked1> -> <64x64xf16, #shared1, #smem, mutable> loc(#loc115)",
+        "%v_68 = ttg.memdesc_index %v_48[%c0_i32] : !ttg.memdesc<2x64x64xf16, #shared, #smem, mutable> -> !ttg.memdesc<64x64xf16, #shared, #smem, mutable> loc(#loc116)",
+        "%v_71 = ttg.async_copy_global_to_local %v_66, %v_68 mask %acc_70 other %cst_6 {contiguity = 8 : i32} : tensor<64x64x!tt.ptr<f16>, #blocked> -> <64x64xf16, #shared, #smem, mutable> loc(#loc116)",
+        "ttng.fence_async_shared {bCluster = false} loc(#loc111)",
+        "%k_t_93 = ttg.memdesc_index %k_t_47[%acc_88] : !ttg.memdesc<2x64x64xf16, #shared1, #smem, mutable> -> !ttg.memdesc<64x64xf16, #shared1, #smem, mutable> loc(#loc115)"
+      ],
+      "ptx_has_wgmma": true,
+      "ptx_has_cp_async": true,
+      "ptx_has_tma": false,
+      "ptx_has_mma_sync": false,
+      "sass": {
+        "returncode": 0,
+        "inst_lines": 1440,
+        "LOP3": 51,
+        "LDS": 11,
+        "STS": 16,
+        "LDSM": 8,
+        "WGMMA": 16,
+        "UTMA": 0,
+        "LDGSTS": 16
+      }
+    },
+    "tilelang_gemm_128": {
+      "src_len": 4577,
+      "has_swizzle": true,
+      "has_wgmma": true,
+      "has_tma": true,
+      "has_cp_async": false,
+      "has_ldmatrix": false,
+      "sample_lines": [
+        "#include <tl_templates/cuda/instruction/wgmma.h>",
+        "#include <tl_templates/cuda/threadblock_swizzle.h>",
+        "tl::prefetch_tma_descriptor(A_desc);",
+        "tl::prefetch_tma_descriptor(B_desc);",
+        "tl::tma_load(A_desc, mbarrier[(k % 3)], (&(((half_t*)A_s)[((k % 3) * 8192)])), (k * 64), (((int)blockIdx.y) * 128));",
+        "tl::tma_load(B_desc, mbarrier[(k % 3)], (&(((half_t*)B_s)[(((k % 3) * 8192) + (i * 4096))])), ((((int)blockIdx.x) * 128) + (i * 64)), (k * 64));",
+        "tl::initialize_wgmma_descriptor<1, 1, 64>(desc_a, (&(((half_t*)A_s)[0])));",
+        "tl::initialize_wgmma_descriptor<1, 512, 64>(desc_b, (&(((half_t*)B_s)[0])));",
+        "tl::wgmma_ss<tl::DataType::kFloat16, tl::DataType::kFloat16, tl::DataType::kFloat32, 64, 64, 16, false, true, 1, 1>(uint64_t(desc_a + (((i_2 * 8192) + (ki * 32)) >> 4)), uint64_t(desc_b + ((((((((int)threadIdx.x) >> 7) + 1) & 1) * 8192) + (ki * 2048)) >> 4)), ((uint32_t*)(C_l + (i_2 * 32))), 1);"
+      ]
+    },
+    "tilelang_gemm_256": {
+      "src_len": 4585,
+      "has_swizzle": true,
+      "has_wgmma": true,
+      "has_tma": true,
+      "has_cp_async": false,
+      "has_ldmatrix": false,
+      "sample_lines": [
+        "#include <tl_templates/cuda/instruction/wgmma.h>",
+        "#include <tl_templates/cuda/threadblock_swizzle.h>",
+        "tl::prefetch_tma_descriptor(A_desc);",
+        "tl::prefetch_tma_descriptor(B_desc);",
+        "tl::tma_load(A_desc, mbarrier[(k % 3)], (&(((half_t*)A_s)[((k % 3) * 8192)])), (k * 64), (((int)blockIdx.y) * 128));",
+        "tl::tma_load(B_desc, mbarrier[(k % 3)], (&(((half_t*)B_s)[(((k % 3) * 16384) + (i * 4096))])), ((((int)blockIdx.x) * 256) + (i * 64)), (k * 64));",
+        "tl::initialize_wgmma_descriptor<1, 1, 64>(desc_a, (&(((half_t*)A_s)[0])));",
+        "tl::initialize_wgmma_descriptor<1, 512, 64>(desc_b, (&(((half_t*)B_s)[0])));",
+        "tl::wgmma_ss<tl::DataType::kFloat16, tl::DataType::kFloat16, tl::DataType::kFloat32, 64, 128, 16, false, true, 1, 1>(uint64_t(desc_a + (((i_2 * 8192) + (ki * 32)) >> 4)), uint64_t(desc_b + ((((((((int)threadIdx.x) >> 7) + 1) & 1) * 16384) + (ki * 2048)) >> 4)), ((uint32_t*)(C_l + (i_2 * 64))), 1);"
+      ]
+    },
+    "tilelang_fa_4096": {
+      "src_len": 12152,
+      "has_swizzle": true,
+      "has_wgmma": true,
+      "has_tma": true,
+      "has_cp_async": false,
+      "has_ldmatrix": false,
+      "sample_lines": [
+        "#include <tl_templates/cuda/instruction/wgmma.h>",
+        "#include <tl_templates/cuda/threadblock_swizzle.h>",
+        "tl::prefetch_tma_descriptor(Q_t_desc);",
+        "tl::prefetch_tma_descriptor(K_t_desc);",
+        "tl::prefetch_tma_descriptor(V_t_desc);",
+        "tl::tma_load(Q_t_desc, mbarrier[8], (&(((half_t*)Q_s)[0])), 0, (((int)blockIdx.x) * 128), ((int)blockIdx.y), 0);",
+        "tl::tma_load(K_t_desc, mbarrier[(k & 1)], (&(((half_t*)K_s)[((k & 1) * 4096)])), 0, (k * 64), ((int)blockIdx.y), 0);",
+        "tl::tma_load(V_t_desc, mbarrier[((k & 1) + 2)], (&(((half_t*)V_s)[((k & 1) * 4096)])), 0, (k * 64), ((int)blockIdx.y), 0);",
+        "tl::initialize_wgmma_descriptor<1, 1, 64>(desc_a, (&(((half_t*)Q_s)[0])));",
+        "tl::initialize_wgmma_descriptor<1, 1, 64>(desc_b, (&(((half_t*)K_s)[0])));",
+        "tl::wgmma_ss<tl::DataType::kFloat16, tl::DataType::kFloat16, tl::DataType::kFloat32, 64, 64, 16, false, false, 1, 1>(uint64_t(desc_a + (((i_2 * 8192) + (ki * 32)) >> 4)), uint64_t(desc_b + ((ki * 32) >> 4)), ((uint32_t*)(acc_s + (i_2 * 32))), 1);",
+        "tl::initialize_wgmma_descriptor<1, 0, 64>(desc_b_1, (&(((half_t*)V_s)[0])));",
+        "tl::wgmma_rs<tl::DataType::kFloat16, tl::DataType::kFloat16, tl::DataType::kFloat32, 64, 64, 16, false, true, 1, 1>(reinterpret_cast<const uint32_t*>(acc_s_cast + ((ki_1 * 16) + (i_8 * 8))), uint64_t(desc_b_1 + ((ki_1 * 2048) >> 4)), reinterpret_cast<uint32_t*>(acc_o + (i_8 * 32)), 1);",
+        "tl::ptx_stmatrix_m8n8_x4((&(((half_t*)O_s)[(((((((i_10 >> 2) * 4096) + ((((int)threadIdx.x) >> 5) * 1024)) + ((((int)threadIdx.x) & 15) * 64)) + ((i_10 & 3) * 16)) + (((((int)threadIdx.x) & 31) >> 4) * 8)) - 4096)])), __pack_half2(((half_t)acc_o[(i_10 * 8)]), ((half_t)acc_o[((i_10 * 8) + 1)])), __pack_half2(((half_t)acc_o[((i_10 * 8) + 2)]), ((half_t)acc_o[((i_10 * 8) + 3)])), __pack_half2(((half_t)acc_o[((i_10 * 8) + 4)]), ((half_t)acc_o[((i_10 * 8) + 5)])), __pack_half2(((half_t)acc_o[((i_10 * 8) + 6)]), ((half_t)acc_o[((i_10 * 8) + 7)])));",
+        "tl::tma_store((&(Out_t[((((int)blockIdx.y) * 262144) + (((int)blockIdx.x) * 8192))])), (&(((half_t*)O_s)[0])), 16384);",
+        "tl::tma_store_arrive();"
+      ]
+    }
+  },
+  "ncu_blocked_on": "triton_fp32_128x32",
+  "ncu_blocked": true,
+  "ncu": {
+    "triton_fp32_128x32": {
+      "returncode": 11,
+      "stdout": "==WARNING== Note: Running with unmodified GPU clocks. If not controlled otherwise, profiling results may be inconsistent.\n==PROF== Connected to process 178 (/usr/local/bin/python3)\n==ERROR== The application returned an error code (11).\n",
+      "stderr": ""
+    }
+  },
+  "parsed_ncu": {}
+}

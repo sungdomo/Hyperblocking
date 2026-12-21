@@ -1021,6 +1021,28 @@ def main() -> None:
             add(f"hbOptAFaLop{gtag}", f"{fa_k['LOP3']}")
             add(f"hbOptAFaInst{gtag}", f"{fa_k['sass_inst_count']}")
 
+    # Option D: Static IR/SASS inspection of Triton 3.8.0 & TileLang 0.1.16 (H100)
+    opt_d_path = SIM_DIR / "optionD_ncu_modern_h100.json"
+    if opt_d_path.is_file():
+        od = json.loads(opt_d_path.read_text(encoding="utf-8")).get("static_inspect", {})
+        if "triton_fp32_128x32" in od:
+            tf = od["triton_fp32_128x32"]
+            add("hbOptDTritFpThreeTwoRegs", tf["n_regs"])
+            add("hbOptDTritFpThreeTwoSpills", tf["n_spills"])
+            add("hbOptDTritFpThreeTwoLds", tf["sass"]["LDS"])
+            add("hbOptDTritFpThreeTwoSts", tf["sass"]["STS"])
+        if "triton_gemm_4096" in od:
+            tg = od["triton_gemm_4096"]
+            add("hbOptDTritGemmRegs", tg["n_regs"])
+            add("hbOptDTritGemmLop", tg["sass"]["LOP3"])
+            add("hbOptDTritGemmLdgsts", tg["sass"]["LDGSTS"])
+            add("hbOptDTritGemmWgmma", tg["sass"]["WGMMA"])
+        if "triton_fa_4096" in od:
+            ta = od["triton_fa_4096"]
+            add("hbOptDTritFaRegs", ta["n_regs"])
+            add("hbOptDTritFaLop", ta["sass"]["LOP3"])
+            add("hbOptDTritFaWgmma", ta["sass"]["WGMMA"])
+
     # Option B: Standalone H100 Hexcute artifact comparison (official GHCR image)
     hx_path = SIM_DIR / "hexcute_h100.json"
     if hx_path.is_file():
