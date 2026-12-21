@@ -1058,6 +1058,33 @@ def main() -> None:
             add("hbHexcuteFaFourKH", f"{hp['attn_L4096_d64']['hexcute_tflops']:.1f}")
             add("hbHexcuteFaThreeRefH", f"{hp['attn_L4096_d64']['flash3_tflops']:.1f}")
 
+    # Option E: Tensor-Core (mma.sync.m16n8k16) W4A16 1 KB capsule follow-up (A100 & H100)
+    opt_e_path = SIM_DIR / "optionE_tc_capsule.json"
+    if opt_e_path.is_file():
+        oe = json.loads(opt_e_path.read_text(encoding="utf-8"))
+        for gtag, gkey in (("A", "a100"), ("H", "h100")):
+            gd = oe[gkey]
+            sk = gd["sass"]["tc_w4a16_capsule_kernel"]
+            add(f"hbOptERegs{gtag}", sk["registers"])
+            add(f"hbOptEHmma{gtag}", sk["HMMA"])
+            add(f"hbOptELdgsts{gtag}", sk["LDGSTS"])
+            rmap = {(r["D"], r["M"]): r for r in gd["rows"]}
+            for dv, dtag in ((4096, "FourK"), (8192, "EightK")):
+                r1 = rmap[(dv, 1)]
+                r16 = rmap[(dv, 16)]
+                add(f"hbOptECapOne{dtag}{gtag}", f"{r1['tc_capsule']['gbs']:.1f}")
+                add(f"hbOptESepOne{dtag}{gtag}", f"{r1['tc_separate']['gbs']:.1f}")
+                add(f"hbOptEScOne{dtag}{gtag}", f"{r1['scalar_capsule']['gbs']:.1f}")
+                add(f"hbOptEIFourOne{dtag}{gtag}", f"{r1['torch_int4pack_g32']['gbs']:.1f}")
+                add(f"hbOptECapVsSc{dtag}{gtag}", f"{r1['tc_capsule']['gbs'] / r1['scalar_capsule']['gbs']:.2f}")
+                add(f"hbOptECapVsSepOnePct{dtag}{gtag}", f"{(r1['tc_capsule']['gbs'] / r1['tc_separate']['gbs'] - 1.0) * 100:.1f}")
+                add(f"hbOptECapVsIFourOne{dtag}{gtag}", f"{r1['tc_capsule']['gbs'] / r1['torch_int4pack_g32']['gbs']:.2f}")
+                add(f"hbOptECapSixteen{dtag}{gtag}", f"{r16['tc_capsule']['gbs']:.1f}")
+                add(f"hbOptESepSixteen{dtag}{gtag}", f"{r16['tc_separate']['gbs']:.1f}")
+                add(f"hbOptEIFourSixteen{dtag}{gtag}", f"{r16['torch_int4pack_g32']['gbs']:.1f}")
+                add(f"hbOptECapVsIFourSixteen{dtag}{gtag}", f"{r16['tc_capsule']['gbs'] / r16['torch_int4pack_g32']['gbs']:.2f}")
+                add(f"hbOptECapVsSepSixteenPct{dtag}{gtag}", f"{(r16['tc_capsule']['gbs'] / r16['tc_separate']['gbs'] - 1.0) * 100:.1f}")
+
     # Record total generated macro count dynamically
     add("hbMacroTotal", len(macros) + 1)
 
