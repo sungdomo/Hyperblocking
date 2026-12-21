@@ -766,13 +766,8 @@ def run_stock_hbm2_64b_check(runner_bin: Path, scratch: Path) -> Dict[str, Dict]
     return out
 
 
-def run_jedec_pch_32b_check(runner_bin: Path, scratch: Path) -> Dict[str, Dict]:
-    """
-    Verify INT4 GEMV (D=4096) under physical JEDEC HBM2 Pseudo-Channel / Samsung FIMDRAM
-    geometry: 64-bit bus, BL=4 -> 32 B column burst (32 columns per 1 KB row,
-    tCCD_S=2, tCCD_L=4, 16.0 GB/s DDR peak at tCK=1.0 ns), plus 2 KB row control.
-    """
-    base_fr = INI_FRFCFS.read_text(encoding="utf-8")
+def _build_jedec_pch_32b_gemv_traces() -> Dict[str, List[int]]:
+    """Build 32 B-burst INT4 GEMV traces (D=4096, 1 KB row, 131,072 bursts for 56-group layouts)."""
     num_tiles = 4096
     w_row_bytes = 2048
     num_k_blks = 16
@@ -813,13 +808,23 @@ def run_jedec_pch_32b_check(runner_bin: Path, scratch: Path) -> Dict[str, Dict]:
             for t in range(16):
                 t_nat.append((w + t) * 1024 + b * 32)
 
-    traces_32b = {
+    return {
         "Separate W+S": t_sep,
         "Wave-Striped BDL": t_wave,
         "Row-Aligned Wave-BDL": t_roww,
         "Natural 1KB Row-BDL": t_nat,
         "Coupled Hyperblocking": t_cap,
     }
+
+
+def run_jedec_pch_32b_check(runner_bin: Path, scratch: Path) -> Dict[str, Dict]:
+    """
+    Verify INT4 GEMV (D=4096) under physical JEDEC HBM2 Pseudo-Channel / Samsung FIMDRAM
+    geometry: 64-bit bus, BL=4 -> 32 B column burst (32 columns per 1 KB row,
+    tCCD_S=2, tCCD_L=4, 16.0 GB/s DDR peak at tCK=1.0 ns), plus 2 KB row control.
+    """
+    base_fr = INI_FRFCFS.read_text(encoding="utf-8")
+    traces_32b = _build_jedec_pch_32b_gemv_traces()
 
     def make_ini_32b(cols: int, fifo: bool) -> str:
         txt = (
@@ -952,6 +957,73 @@ def run_jedec_pch_32b_kv_check(runner_bin: Path, scratch: Path) -> Dict[str, Dic
     return {"1ch": res_1ch, "8ch": res_8ch}
 
 
+def run_jedec_pch_32b_queue_depth_sweep(runner_bin: Path, scratch: Path) -> Dict[str, List[Dict]]:
+    """
+    Sweep FR-FCFS reorder queue depth Q in {1, 2, 4, 8, 16, 32} (Q=1 equals FIFO)
+    on physical JEDEC HBM2 Pseudo-Channel geometry (1 KB row, 64-bit bus, BL=4 -> 32 B
+    column burst, tCCD_S=2, tCCD_L=4, 16.0 GB/s DDR peak at tCK=1.0 ns).
+    """
+    base_ini = (
+        INI_FRFCFS.read_text(encoding="utf-8")
+        .replace("BL = 2", "BL = 4")
+        .replace("tCCD_S = 1", "tCCD_S = 2")
+        .replace("tCCD_L = 2", "tCCD_L = 4")
+    )
+    gemv_tr = _build_jedec_pch_32b_gemv_traces()
+    kv_16 = build_kv_cache_traces(42)
+
+    def to_32b(trace_16b: List[int], label: str) -> List[int]:
+        out_t = [a for a in trace_16b if (a & 31) == 0]
+        assert len(out_t) == 262144 and len({a >> 5 for a in out_t}) == 262144, label
+        return out_t
+
+    kv_tr = {
+        k: to_32b(kv_16[k], f"KV32B_QSWEEP/{k}")
+        for k in ("Bank-XOR 1KB Sub-Paged KV", "Bank-Partitioned KV Hyperblocking")
+    }
+
+    depths = [1, 2, 4, 8, 16, 32]
+    gemv_sweep: List[Dict] = []
+    kv_sweep: List[Dict] = []
+
+    for q_depth in depths:
+        cmd_q = min(8, q_depth)
+        ini_txt = base_ini.replace("cmd_queue_size = 8", f"cmd_queue_size = {cmd_q}").replace(
+            "trans_queue_size = 32", f"trans_queue_size = {q_depth}"
+        )
+        ini_q = scratch / f"hbm2_1ch_32b_q{q_depth}.ini"
+        ini_q.write_text(ini_txt, encoding="utf-8")
+
+        g_row: Dict[str, object] = {"queue_depth": q_depth, "cmd_queue_size": cmd_q}
+        for key, lbl in (
+            ("Wave-Striped BDL", "wave_bdl"),
+            ("Natural 1KB Row-BDL", "nat_1kb_bdl"),
+            ("Coupled Hyperblocking", "coupled_ht"),
+        ):
+            r = run_single_trace(runner_bin, ini_q, gemv_tr[key], scratch)
+            # Physical 64-bit DDR peak at tCK=1.0 ns is 16.0 GB/s (NOT run_single_trace's BL*width/tCK=32.0!)
+            raw_16 = round(100.0 * r["achieved_bw_gbps"] / 16.0, 2)
+            u_ratio, _ = useful_ratio_for_gemv(key)
+            g_row[lbl] = {
+                "raw_bw_pct": raw_16,
+                "useful_bw_pct": round(raw_16 * u_ratio, 2),
+                "miss_pct": r["row_miss_pct"],
+            }
+        gemv_sweep.append(g_row)
+
+        k_row: Dict[str, object] = {"queue_depth": q_depth, "cmd_queue_size": cmd_q}
+        for key, lbl in (
+            ("Bank-XOR 1KB Sub-Paged KV", "bank_xor_1kb"),
+            ("Bank-Partitioned KV Hyperblocking", "bank_part_ht"),
+        ):
+            r = run_single_trace(runner_bin, ini_q, kv_tr[key], scratch)
+            pct_16 = round(100.0 * r["achieved_bw_gbps"] / 16.0, 2)
+            k_row[lbl] = {"bw_pct": pct_16, "miss_pct": r["row_miss_pct"]}
+        kv_sweep.append(k_row)
+
+    return {"int4_gemv_D4096": gemv_sweep, "paged_kv_L4096": kv_sweep}
+
+
 def main() -> None:
     runner_bin = ensure_dramsim3_runner()
     policies = [("fifo", INI_FIFO), ("frfcfs", INI_FRFCFS)]
@@ -1042,6 +1114,7 @@ def main() -> None:
         # 8-channel (128 bank, 128.0 GB/s raw peak) multi-channel stack validation
         policies_8ch = [
             ("fifo_8ch", INI_8CH_FIFO),
+            ("fifo_8ch_rochrababgco", INI_8CH_ROCH_FIFO),
             ("frfcfs_8ch", INI_8CH_FRFCFS),
             ("frfcfs_8ch_rochrababgco", INI_8CH_ROCH_FRFCFS),
         ]
@@ -1119,6 +1192,28 @@ def main() -> None:
         stock_64b_results = run_stock_hbm2_64b_check(runner_bin, scratch)
         pch_32b_results = run_jedec_pch_32b_check(runner_bin, scratch)
         pch_32b_kv_results = run_jedec_pch_32b_kv_check(runner_bin, scratch)
+        queue_sweep_32b_results = run_jedec_pch_32b_queue_depth_sweep(runner_bin, scratch)
+
+        # Cross-check Q=1 (FIFO) and Q=32 (FR-FCFS) endpoints of 32 B PC sweep
+        p1k = pch_32b_results["pch_1KB_row_32B_burst_16GBs"]
+        for qi, pol in ((0, "fifo"), (-1, "frfcfs")):
+            gr = queue_sweep_32b_results["int4_gemv_D4096"][qi]
+            for sch, lbl in (
+                ("Wave-Striped BDL", "wave_bdl"),
+                ("Natural 1KB Row-BDL", "nat_1kb_bdl"),
+                ("Coupled Hyperblocking", "coupled_ht"),
+            ):
+                assert abs(gr[lbl]["raw_bw_pct"] - p1k[pol][sch]["pct_of_16gbps_peak"]) <= 0.01, (
+                    f"32B PC GEMV Q={gr['queue_depth']} {lbl} mismatch: {gr[lbl]} vs {p1k[pol][sch]}"
+                )
+            kr = queue_sweep_32b_results["paged_kv_L4096"][qi]
+            for sch, lbl in (
+                ("Bank-XOR 1KB Sub-Paged KV", "bank_xor_1kb"),
+                ("Bank-Partitioned KV Hyperblocking", "bank_part_ht"),
+            ):
+                assert abs(kr[lbl]["bw_pct"] - pch_32b_kv_results["1ch"][sch][pol]["pct_of_peak"]) <= 0.01, (
+                    f"32B PC KV Q={kr['queue_depth']} {lbl} mismatch: {kr[lbl]} vs {pch_32b_kv_results['1ch'][sch][pol]}"
+                )
 
     payload = {
         "config": {
@@ -1151,6 +1246,7 @@ def main() -> None:
         "paged_kv_cache_L4096": kv_results,
         "layout_vs_schedule_ablation": ablation_results,
         "queue_depth_sweep_1ch": queue_sweep_results,
+        "queue_depth_sweep_1ch_32B_pc": queue_sweep_32b_results,
         "jedec_pch_64b_32B_burst_check": pch_32b_results,
         "jedec_pch_32B_kv_cache_L4096": pch_32b_kv_results,
         "stock_hbm2_128b_64B_burst_check": stock_64b_results,
@@ -1169,6 +1265,7 @@ def main() -> None:
     print("GEMV mean (8ch 128GB/s stack):", json.dumps(gemv_8ch_mean, indent=2))
     print("Paged KV (8ch 128GB/s stack):", json.dumps(kv_8ch_results, indent=2))
     print("Queue-depth sweep (1ch):", json.dumps(queue_sweep_results, indent=2))
+    print("Queue-depth sweep (1ch 32B PC):", json.dumps(queue_sweep_32b_results, indent=2))
     print("JEDEC 32B-burst PC/FIMDRAM check (1ch D=4096):", json.dumps(pch_32b_results, indent=2))
     print("Stock 64B-burst HBM2 check (1ch D=4096):", json.dumps(stock_64b_results, indent=2))
 

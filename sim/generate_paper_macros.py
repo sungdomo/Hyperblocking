@@ -963,6 +963,35 @@ def main() -> None:
         add("hbKvSixteenXorRocEightFifoRor", f"{kv16_8['Bank-XOR 1KB (rochr-aware)']['fifo_8ch']['pct_of_peak']:.2f}")
         add("hbKvSixteenXorRocEightFifoRoc", f"{kv16_8['Bank-XOR 1KB (rochr-aware)']['fifo_8ch_rochrababgco']['pct_of_peak']:.2f}")
 
+    # Option C: 32 B JEDEC PC Q_dep sweep + 8-ch INT4 GEMV rochr FIFO
+    if "queue_depth_sweep_1ch_32B_pc" in dr_p3:
+        qs32 = dr_p3["queue_depth_sweep_1ch_32B_pc"]
+        q_tags = {1: "One", 2: "Two", 4: "Four", 8: "Eight", 16: "Sixteen", 32: "ThirtyTwo"}
+        for row in qs32["int4_gemv_D4096"]:
+            qt = q_tags[row["queue_depth"]]
+            add(f"hbQpcWave{qt}", f"{row['wave_bdl']['useful_bw_pct']:.2f}")
+            add(f"hbQpcDense{qt}", f"{row['nat_1kb_bdl']['useful_bw_pct']:.2f}")
+            add(f"hbQpcCap{qt}", f"{row['coupled_ht']['useful_bw_pct']:.2f}")
+            add(f"hbQpcCapRaw{qt}", f"{row['coupled_ht']['raw_bw_pct']:.2f}")
+        for row in qs32["paged_kv_L4096"]:
+            qt = q_tags[row["queue_depth"]]
+            add(f"hbQpcXor{qt}", f"{row['bank_xor_1kb']['bw_pct']:.2f}")
+            add(f"hbQpcBh{qt}", f"{row['bank_part_ht']['bw_pct']:.2f}")
+    g8_m = dr_p3["multi_channel_8ch_stack"]["gemv_mean_2048_4096_8192"]
+    if "fifo_8ch_rochrababgco" in g8_m["Coupled Hyperblocking"]:
+        for key, pref in (
+            ("Separate W+S", "hbIntEightRocSep"),
+            ("Single-Array BDL", "hbIntEightRocBdl"),
+            ("Wave-Striped BDL", "hbIntEightRocWave"),
+            ("Row-Aligned Wave-BDL", "hbIntEightRocPad"),
+            ("Coupled Hyperblocking", "hbIntEightRocCap"),
+        ):
+            fr = g8_m[key]["fifo_8ch_rochrababgco"]
+            add(f"{pref}Raw", f"{fr['pct_of_peak']:.2f}")
+            add(f"{pref}Use", f"{fr['useful_pct_of_peak']:.2f}")
+        add("hbIntEightRocDenseUse", f"{g8_m['Natural 1KB Row-BDL']['fifo_8ch_rochrababgco']['useful_pct_of_peak']:.2f}")
+        add("hbIntEightRocCapSixThreeUse", f"{g8_m['Coupled HT (63-burst useful)']['fifo_8ch_rochrababgco']['useful_pct_of_peak']:.2f}")
+
     # P3-B: Standalone H100 modern-compiler comparison (Triton 3.8.0 & TileLang 0.1.16)
     mod_path = SIM_DIR / "modern_compilers_h100.json"
     if mod_path.is_file():
