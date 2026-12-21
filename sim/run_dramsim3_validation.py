@@ -29,6 +29,7 @@ INI_FIFO = SIM_DIR / "hbm2_pim_1ch_fifo.ini"
 INI_FRFCFS = SIM_DIR / "hbm2_pim_1ch_frfcfs.ini"
 INI_8CH_FIFO = SIM_DIR / "hbm2_pim_8ch_fifo.ini"
 INI_8CH_FRFCFS = SIM_DIR / "hbm2_pim_8ch_frfcfs.ini"
+INI_8CH_ROCH_FIFO = SIM_DIR / "hbm2_pim_8ch_rochrababgco_fifo.ini"
 INI_8CH_ROCH_FRFCFS = SIM_DIR / "hbm2_pim_8ch_rochrababgco_frfcfs.ini"
 RUNNER_SRC = SIM_DIR / "dramsim3_runner.cc"
 DRAMSIM3_DIR = Path(os.environ.get("DRAMSIM3_DIR", "/tmp/DRAMSim3"))
@@ -858,6 +859,99 @@ def run_jedec_pch_32b_check(runner_bin: Path, scratch: Path) -> Dict[str, Dict]:
     return out
 
 
+def run_jedec_pch_32b_kv_check(runner_bin: Path, scratch: Path) -> Dict[str, Dict]:
+    """
+    Replay Paged KV-Cache decode (L=4096, 8 KV heads, d_head=128, FP16, 1 KB row)
+    under physical JEDEC HBM2 Pseudo-Channel 32 B column bursts (BL=4, tCCD_S=2,
+    tCCD_L=4, 16 GB/s/ch, 128 GB/s 8-ch) across 1-ch (FIFO/FR-FCFS) and 8-ch
+    (rorab/rochr x FIFO/FR-FCFS). Each trace has exactly 262,144 unique 32 B bursts (8.0 MiB).
+    """
+    def to_32b(trace_16b: List[int], label: str) -> List[int]:
+        out_t = [a for a in trace_16b if (a & 31) == 0]
+        assert len(out_t) == 262144, f"{label}: expected 262144 32B bursts, got {len(out_t)}"
+        uniq = len({a >> 5 for a in out_t})
+        assert uniq == 262144, f"{label}: duplicate 32B burst ({uniq} unique vs 262144)"
+        return out_t
+
+    def make_ini_32b_from(src_ini: Path) -> str:
+        txt = src_ini.read_text(encoding="utf-8")
+        return (
+            txt.replace("BL = 2", "BL = 4")
+            .replace("tCCD_S = 1", "tCCD_S = 2")
+            .replace("tCCD_L = 2", "tCCD_L = 4")
+        )
+
+    ini_map_1ch = [
+        ("fifo", INI_FIFO),
+        ("frfcfs", INI_FRFCFS),
+    ]
+    ini_map_8ch = [
+        ("fifo_8ch", INI_8CH_FIFO),
+        ("fifo_8ch_rochrababgco", INI_8CH_ROCH_FIFO),
+        ("frfcfs_8ch", INI_8CH_FRFCFS),
+        ("frfcfs_8ch_rochrababgco", INI_8CH_ROCH_FRFCFS),
+    ]
+
+    kv_1ch_16 = build_kv_cache_traces(42)
+    kv_8ch_16 = build_kv_cache_traces_8ch(42)
+    # Build rochr-aware 8-ch bank-halves KV (ch=h, bank_k=b_loc in 0..7, bank_v=8+b_loc in 8..15)
+    t_bh_rochr_8ch: List[int] = []
+    for wave_idx in range(0, 128, 8):
+        for r_sub in range(4):
+            row_wave_id = (wave_idx // 8) * 4 + r_sub
+            for off in range(0, 1024, 32):
+                for b_loc in range(8):
+                    for h in range(8):
+                        kc = h * 16 + b_loc
+                        t_bh_rochr_8ch.append(((row_wave_id * 128) + kc) * 1024 + off)
+                    for h in range(8):
+                        vc = h * 16 + (8 + b_loc)
+                        t_bh_rochr_8ch.append(((row_wave_id * 128) + vc) * 1024 + off)
+    assert len(t_bh_rochr_8ch) == 262144 and len({a >> 5 for a in t_bh_rochr_8ch}) == 262144
+
+    res_1ch: Dict[str, Dict] = {}
+    for pol_name, src_ini in ini_map_1ch:
+        ini_p = scratch / f"kv32b_1ch_{pol_name}.ini"
+        ini_p.write_text(make_ini_32b_from(src_ini), encoding="utf-8")
+        for scheme, tr16 in kv_1ch_16.items():
+            tr32 = to_32b(tr16, f"KV32B_1CH/{scheme}")
+            r = run_single_trace(runner_bin, ini_p, tr32, scratch)
+            pct = round(100.0 * r["achieved_bw_gbps"] / 16.0, 2)
+            res_1ch.setdefault(scheme, {})[pol_name] = {
+                "exact_cycles": r["exact_cycles"],
+                "achieved_bw_gbps": r["achieved_bw_gbps"],
+                "pct_of_16gbps_peak": pct,
+                "pct_of_peak": pct,
+                "useful_pct_of_peak": pct,
+                "row_miss_pct": r["row_miss_pct"],
+                "num_act_cmds": r["num_act_cmds"],
+                "channel_imbalance_ratio": r["channel_imbalance_ratio"],
+            }
+
+    kv_8ch_32 = {k: to_32b(v, f"KV32B_8CH/{k}") for k, v in kv_8ch_16.items()}
+    kv_8ch_32["Bank-Partitioned KV (rochr-aware)"] = t_bh_rochr_8ch
+
+    res_8ch: Dict[str, Dict] = {}
+    for pol_name, src_ini in ini_map_8ch:
+        ini_p = scratch / f"kv32b_8ch_{pol_name}.ini"
+        ini_p.write_text(make_ini_32b_from(src_ini), encoding="utf-8")
+        for scheme, tr32 in kv_8ch_32.items():
+            r = run_single_trace(runner_bin, ini_p, tr32, scratch)
+            pct = round(100.0 * r["achieved_bw_gbps"] / 128.0, 2)
+            res_8ch.setdefault(scheme, {})[pol_name] = {
+                "exact_cycles": r["exact_cycles"],
+                "achieved_bw_gbps": r["achieved_bw_gbps"],
+                "pct_of_128gbps_peak": pct,
+                "pct_of_peak": pct,
+                "useful_pct_of_peak": pct,
+                "row_miss_pct": r["row_miss_pct"],
+                "num_act_cmds": r["num_act_cmds"],
+                "channel_imbalance_ratio": r["channel_imbalance_ratio"],
+            }
+
+    return {"1ch": res_1ch, "8ch": res_8ch}
+
+
 def main() -> None:
     runner_bin = ensure_dramsim3_runner()
     policies = [("fifo", INI_FIFO), ("frfcfs", INI_FRFCFS)]
@@ -997,16 +1091,22 @@ def main() -> None:
                 }
 
         kv_8ch_traces = build_kv_cache_traces_8ch(42)
+        kv_8ch_policies = [
+            ("fifo_8ch", INI_8CH_FIFO),
+            ("fifo_8ch_rochrababgco", INI_8CH_ROCH_FIFO),
+            ("frfcfs_8ch", INI_8CH_FRFCFS),
+            ("frfcfs_8ch_rochrababgco", INI_8CH_ROCH_FRFCFS),
+        ]
         kv_8ch_results: Dict[str, Dict] = {}
         for scheme, tr in kv_8ch_traces.items():
             kv_8ch_results[scheme] = {}
-            for pol_name, ini in policies_8ch:
+            for pol_name, ini in kv_8ch_policies:
                 res = run_single_trace(runner_bin, ini, tr, scratch)
                 res["fetched_useful_pct"] = 100.0
                 res["allocated_density_pct"] = 100.0
                 res["useful_pct_of_peak"] = res["pct_of_peak"]
                 kv_8ch_results[scheme][pol_name] = res
-        for pol_name, _ in policies_8ch:
+        for pol_name, _ in kv_8ch_policies:
             base_cyc = kv_8ch_results["Contiguous Strided KV"][pol_name]["exact_cycles"]
             for scheme in kv_8ch_traces:
                 cyc = kv_8ch_results[scheme][pol_name]["exact_cycles"]
@@ -1018,6 +1118,7 @@ def main() -> None:
         queue_sweep_results = run_queue_depth_sweep(runner_bin, scratch)
         stock_64b_results = run_stock_hbm2_64b_check(runner_bin, scratch)
         pch_32b_results = run_jedec_pch_32b_check(runner_bin, scratch)
+        pch_32b_kv_results = run_jedec_pch_32b_kv_check(runner_bin, scratch)
 
     payload = {
         "config": {
@@ -1051,6 +1152,7 @@ def main() -> None:
         "layout_vs_schedule_ablation": ablation_results,
         "queue_depth_sweep_1ch": queue_sweep_results,
         "jedec_pch_64b_32B_burst_check": pch_32b_results,
+        "jedec_pch_32B_kv_cache_L4096": pch_32b_kv_results,
         "stock_hbm2_128b_64B_burst_check": stock_64b_results,
         "multi_channel_8ch_stack": {
             "config": {"channels": 8, "total_banks": 128, "raw_stack_peak_gbps": 128.0, "address_mappings": ["rorababgchco", "rochrababgco"]},

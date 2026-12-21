@@ -1,0 +1,102 @@
+{
+  "device_name": "NVIDIA H100 80GB HBM3",
+  "sm_arch": "sm_90",
+  "torch_version": "2.14.1+cu126",
+  "triton_version": "3.8.0",
+  "tilelang_available": true,
+  "hexcute_note": "No public PyPI package; artifact exists at github.com/hexcute/hexcute-bench (Docker image).",
+  "triton_gemm": {
+    "4096": {
+      "median_ms": 0.22486399859189987,
+      "std_ms": 0.0018931566517426449,
+      "min_ms": 0.22281600534915924,
+      "reps": 40,
+      "tflops": 611.2092390629172,
+      "max_abs_err": 0.00244140625,
+      "best_config": "BM: 128, BN: 256, BK: 64, GROUP_M: 8, num_warps: 8, num_ctas: 1, num_stages: 3, maxnreg: None"
+    },
+    "8192": {
+      "median_ms": 1.7348160147666931,
+      "std_ms": 0.11169537225540355,
+      "min_ms": 1.5092799663543701,
+      "reps": 40,
+      "tflops": 633.7914905194531,
+      "max_abs_err": 0.19866943359375,
+      "best_config": "BM: 128, BN: 256, BK: 64, GROUP_M: 8, num_warps: 8, num_ctas: 1, num_stages: 3, maxnreg: None"
+    }
+  },
+  "triton_flash_attn_L4096": {
+    "median_ms": 0.7214400172233582,
+    "std_ms": 0.0016368287158895643,
+    "min_ms": 0.7195199728012085,
+    "reps": 25,
+    "tflops": 381.0128359692829,
+    "config": "BM=64,BN=64,warps=4,stages=3",
+    "max_abs_err_vs_sdpa": 0.0001220703125
+  },
+  "triton_ttgir_inspection": {
+    "error": "'Config' object has no attribute 'asm'"
+  },
+  "triton_exp1d_fp32_ttgir": {
+    "has_linear": false,
+    "has_swizzle": true,
+    "shared_lines": [
+      "#shared = #ttg.swizzled_shared<{vec = 1, perPhase = 1, maxPhase = 1, order = [1, 0]}>",
+      "#smem = #ttg.shared_memory",
+      "%a_13 = ttg.local_alloc %a_12 : (tensor<128x32xf32, #blocked1>) -> !ttg.memdesc<128x32xf32, #shared, #smem> loc(#loc22)",
+      "%b_25 = ttg.local_alloc %b_24 : (tensor<32x128xf32, #blocked2>) -> !ttg.memdesc<32x128xf32, #shared, #smem> loc(#loc26)",
+      "%a_26 = ttg.local_load %a_13 : !ttg.memdesc<128x32xf32, #shared, #smem> -> tensor<128x32xf32, #ttg.dot_op<{opIdx = 0, parent = #blocked}>> loc(#loc22)",
+      "%b_27 = ttg.local_load %b_25 : !ttg.memdesc<32x128xf32, #shared, #smem> -> tensor<32x128xf32, #ttg.dot_op<{opIdx = 1, parent = #blocked}>> loc(#loc26)"
+    ]
+  },
+  "tilelang_version": "0.1.16",
+  "tilelang_gemm": {
+    "4096": {
+      "median_ms": 0.21534399688243866,
+      "std_ms": 0.0019652722965483,
+      "min_ms": 0.21369600296020508,
+      "reps": 40,
+      "tflops": 638.2297879751492,
+      "max_abs_err": 0.0,
+      "tile": "128x256x64,stages=3,threads=256"
+    },
+    "8192": {
+      "median_ms": 1.7984479665756226,
+      "std_ms": 0.08126148012371855,
+      "min_ms": 1.61900794506073,
+      "reps": 40,
+      "tflops": 611.3669387219198,
+      "max_abs_err": 0.0,
+      "tile": "128x256x64,stages=3,threads=256"
+    }
+  },
+  "tilelang_gemm_128x128": {
+    "4096": {
+      "median_ms": 0.2661439925432205,
+      "std_ms": 0.0014100121300063824,
+      "min_ms": 0.2641279995441437,
+      "reps": 40,
+      "tflops": 516.4082501305401,
+      "max_abs_err": 0.0,
+      "tile": "128x128x64,stages=3,threads=256"
+    },
+    "8192": {
+      "median_ms": 2.2254079580307007,
+      "std_ms": 0.06385467103780823,
+      "min_ms": 2.0986878871917725,
+      "reps": 40,
+      "tflops": 494.0719402967245,
+      "max_abs_err": 0.0,
+      "tile": "128x128x64,stages=3,threads=256"
+    }
+  },
+  "tilelang_flash_attn_L4096": {
+    "median_ms": 1.0184320211410522,
+    "std_ms": 0.0012679702571777934,
+    "min_ms": 1.0166079998016357,
+    "reps": 25,
+    "tflops": 269.9030482525741,
+    "max_abs_err_vs_sdpa": 0.0001220703125,
+    "config": "BM=128,BN=64,stages=2,threads=128"
+  }
+}

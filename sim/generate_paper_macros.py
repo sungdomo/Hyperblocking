@@ -210,6 +210,7 @@ def main() -> None:
     add("hbOneAMinH", f"{_scheme_row(h100, 'GF(2) Intra-Swizzle Only')['stage_cycles']:.2f}")
     add("hbOneADenseH", f"{_scheme_row(h100, 'Dense GF(2) (nnz=10)')['stage_cycles']:.2f}")
     sec4_h = {r["label"]: r for r in h100["sec4_probe"]["exp1_sec4_variants"]}
+    add("hbOneACuteThreeH", f"{sec4_h['CuTe Swizzle<3,2,3>']['stage_cycles']:.2f}")
     add("hbOneACompCuteH", f"{sec4_h['Composed CuTe <3,2,3>o<3,2,7>']['stage_cycles']:.2f}")
     add("hbOneAMedH", f"{sec4_h['Median GF(2) (nnz=7)']['stage_cycles']:.2f}")
 
@@ -914,6 +915,66 @@ def main() -> None:
                 "hbRevThreeSixARatioCubEightKH", "hbRevThreeSixARatioCubFourKH", "hbRevThreeSixARatioCubOneKH", "hbRevThreeSixATmaVsNoneEightKH",
             ]:
                 add(mname, "PENDING")
+
+    # P3-A: 32 B JEDEC PC KV-cache & 8-ch rochr FIFO macros from sim/dramsim3_results.json
+    dr_p3 = json.loads((SIM_DIR / "dramsim3_results.json").read_text(encoding="utf-8"))
+    if "jedec_pch_32B_kv_cache_L4096" in dr_p3:
+        kv32 = dr_p3["jedec_pch_32B_kv_cache_L4096"]
+        bh1 = kv32["1ch"]["Bank-Partitioned KV Hyperblocking"]
+        xor1 = kv32["1ch"]["Bank-XOR 1KB Sub-Paged KV"]
+        bh8 = kv32["8ch"]["Bank-Partitioned KV Hyperblocking"]
+        xor8 = kv32["8ch"]["Bank-XOR 1KB Sub-Paged KV"]
+        xorr8 = kv32["8ch"]["Bank-XOR 1KB (rochr-aware)"]
+        bhr8 = kv32["8ch"]["Bank-Partitioned KV (rochr-aware)"]
+        add("hbKvPcBhOneFifo", f"{bh1['fifo']['pct_of_peak']:.2f}")
+        add("hbKvPcBhOneFrfcfs", f"{bh1['frfcfs']['pct_of_peak']:.2f}")
+        add("hbKvPcBhOneMiss", f"{bh1['fifo']['row_miss_pct']:.2f}")
+        add("hbKvPcXorOneFifo", f"{xor1['fifo']['pct_of_peak']:.2f}")
+        add("hbKvPcXorOneFrfcfs", f"{xor1['frfcfs']['pct_of_peak']:.2f}")
+        add("hbKvPcXorOneMiss", f"{xor1['fifo']['row_miss_pct']:.2f}")
+        add("hbKvPcBhEightFifoRor", f"{bh8['fifo_8ch']['pct_of_peak']:.2f}")
+        add("hbKvPcBhEightFifoRoc", f"{bh8['fifo_8ch_rochrababgco']['pct_of_peak']:.2f}")
+        add("hbKvPcBhEightFrRor", f"{bh8['frfcfs_8ch']['pct_of_peak']:.2f}")
+        add("hbKvPcBhEightFrRoc", f"{bh8['frfcfs_8ch_rochrababgco']['pct_of_peak']:.2f}")
+        add("hbKvPcBhEightMissF", f"{bh8['fifo_8ch']['row_miss_pct']:.2f}")
+        add("hbKvPcBhEightMissRoc", f"{bh8['frfcfs_8ch_rochrababgco']['row_miss_pct']:.2f}")
+        add("hbKvPcXorEightFifoRor", f"{xor8['fifo_8ch']['pct_of_peak']:.2f}")
+        add("hbKvPcXorEightFifoRoc", f"{xor8['fifo_8ch_rochrababgco']['pct_of_peak']:.2f}")
+        add("hbKvPcXorEightFrRor", f"{xor8['frfcfs_8ch']['pct_of_peak']:.2f}")
+        add("hbKvPcXorEightFrRoc", f"{xor8['frfcfs_8ch_rochrababgco']['pct_of_peak']:.2f}")
+        add("hbKvPcXorEightMissF", f"{xor8['fifo_8ch']['row_miss_pct']:.2f}")
+        add("hbKvPcXorEightMissRoc", f"{xor8['frfcfs_8ch_rochrababgco']['row_miss_pct']:.2f}")
+        add("hbKvPcXorRocEightFifoRor", f"{xorr8['fifo_8ch']['pct_of_peak']:.2f}")
+        add("hbKvPcXorRocEightFifoRoc", f"{xorr8['fifo_8ch_rochrababgco']['pct_of_peak']:.2f}")
+        add("hbKvPcXorRocEightFrRor", f"{xorr8['frfcfs_8ch']['pct_of_peak']:.2f}")
+        add("hbKvPcXorRocEightFrRoc", f"{xorr8['frfcfs_8ch_rochrababgco']['pct_of_peak']:.2f}")
+        add("hbKvPcXorRocEightMissF", f"{xorr8['fifo_8ch']['row_miss_pct']:.2f}")
+        add("hbKvPcXorRocEightMissRoc", f"{xorr8['frfcfs_8ch_rochrababgco']['row_miss_pct']:.2f}")
+        add("hbKvPcBhRocEightFifoRor", f"{bhr8['fifo_8ch']['pct_of_peak']:.2f}")
+        add("hbKvPcBhRocEightFifoRoc", f"{bhr8['fifo_8ch_rochrababgco']['pct_of_peak']:.2f}")
+        add("hbKvPcBhRocEightFrRor", f"{bhr8['frfcfs_8ch']['pct_of_peak']:.2f}")
+        add("hbKvPcBhRocEightFrRoc", f"{bhr8['frfcfs_8ch_rochrababgco']['pct_of_peak']:.2f}")
+        add("hbKvPcBhRocEightMissF", f"{bhr8['fifo_8ch']['row_miss_pct']:.2f}")
+        add("hbKvPcBhRocEightMissRoc", f"{bhr8['frfcfs_8ch_rochrababgco']['row_miss_pct']:.2f}")
+    kv16_8 = dr_p3["multi_channel_8ch_stack"]["paged_kv_cache_L4096"]
+    if "fifo_8ch_rochrababgco" in kv16_8["Bank-Partitioned KV Hyperblocking"]:
+        add("hbKvSixteenBhEightFifoRoc", f"{kv16_8['Bank-Partitioned KV Hyperblocking']['fifo_8ch_rochrababgco']['pct_of_peak']:.2f}")
+        add("hbKvSixteenXorEightFifoRoc", f"{kv16_8['Bank-XOR 1KB Sub-Paged KV']['fifo_8ch_rochrababgco']['pct_of_peak']:.2f}")
+        add("hbKvSixteenXorRocEightFifoRor", f"{kv16_8['Bank-XOR 1KB (rochr-aware)']['fifo_8ch']['pct_of_peak']:.2f}")
+        add("hbKvSixteenXorRocEightFifoRoc", f"{kv16_8['Bank-XOR 1KB (rochr-aware)']['fifo_8ch_rochrababgco']['pct_of_peak']:.2f}")
+
+    # P3-B: Standalone H100 modern-compiler comparison (Triton 3.8.0 & TileLang 0.1.16)
+    mod_path = SIM_DIR / "modern_compilers_h100.json"
+    if mod_path.is_file():
+        mc = json.loads(mod_path.read_text(encoding="utf-8"))
+        add("hbModTritGemmFourKH", f"{mc['triton_gemm']['4096']['tflops']:.1f}")
+        add("hbModTritGemmEightKH", f"{mc['triton_gemm']['8192']['tflops']:.1f}")
+        add("hbModTritFaFourKH", f"{mc['triton_flash_attn_L4096']['tflops']:.1f}")
+        add("hbModTlGemmFourKH", f"{mc['tilelang_gemm']['4096']['tflops']:.1f}")
+        add("hbModTlGemmEightKH", f"{mc['tilelang_gemm']['8192']['tflops']:.1f}")
+        add("hbModTlOneTwoEightFourKH", f"{mc['tilelang_gemm_128x128']['4096']['tflops']:.1f}")
+        add("hbModTlOneTwoEightEightKH", f"{mc['tilelang_gemm_128x128']['8192']['tflops']:.1f}")
+        add("hbModTlFaFourKH", f"{mc['tilelang_flash_attn_L4096']['tflops']:.1f}")
 
     # Record total generated macro count dynamically
     add("hbMacroTotal", len(macros) + 1)

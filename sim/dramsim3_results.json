@@ -2120,6 +2120,416 @@
       }
     }
   },
+  "jedec_pch_32B_kv_cache_L4096": {
+    "1ch": {
+      "Contiguous Strided KV": {
+        "fifo": {
+          "exact_cycles": 12088617,
+          "achieved_bw_gbps": 0.694,
+          "pct_of_peak": 4.34,
+          "useful_pct_of_peak": 4.34,
+          "row_miss_pct": 100.0,
+          "num_act_cmds": 262144,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_16gbps_peak": 4.34
+        },
+        "frfcfs": {
+          "exact_cycles": 629163,
+          "achieved_bw_gbps": 13.333,
+          "pct_of_peak": 83.33,
+          "useful_pct_of_peak": 83.33,
+          "row_miss_pct": 15.19,
+          "num_act_cmds": 40132,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_16gbps_peak": 83.33
+        }
+      },
+      "Naive PagedAttention": {
+        "fifo": {
+          "exact_cycles": 4468057,
+          "achieved_bw_gbps": 1.877,
+          "pct_of_peak": 11.73,
+          "useful_pct_of_peak": 11.73,
+          "row_miss_pct": 29.67,
+          "num_act_cmds": 78168,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_16gbps_peak": 11.73
+        },
+        "frfcfs": {
+          "exact_cycles": 639984,
+          "achieved_bw_gbps": 13.108,
+          "pct_of_peak": 81.92,
+          "useful_pct_of_peak": 81.92,
+          "row_miss_pct": 5.23,
+          "num_act_cmds": 13830,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_16gbps_peak": 81.92
+        }
+      },
+      "Bank-Colored 4KB PagedAttn": {
+        "fifo": {
+          "exact_cycles": 3379186,
+          "achieved_bw_gbps": 2.482,
+          "pct_of_peak": 15.51,
+          "useful_pct_of_peak": 15.51,
+          "row_miss_pct": 100.0,
+          "num_act_cmds": 263033,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_16gbps_peak": 15.51
+        },
+        "frfcfs": {
+          "exact_cycles": 1019171,
+          "achieved_bw_gbps": 8.231,
+          "pct_of_peak": 51.44,
+          "useful_pct_of_peak": 51.44,
+          "row_miss_pct": 23.38,
+          "num_act_cmds": 61666,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_16gbps_peak": 51.44
+        }
+      },
+      "Bank-XOR 1KB Sub-Paged KV": {
+        "fifo": {
+          "exact_cycles": 618492,
+          "achieved_bw_gbps": 13.563,
+          "pct_of_peak": 84.77,
+          "useful_pct_of_peak": 84.77,
+          "row_miss_pct": 3.54,
+          "num_act_cmds": 9294,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_16gbps_peak": 84.77
+        },
+        "frfcfs": {
+          "exact_cycles": 569238,
+          "achieved_bw_gbps": 14.737,
+          "pct_of_peak": 92.11,
+          "useful_pct_of_peak": 92.11,
+          "row_miss_pct": 3.61,
+          "num_act_cmds": 9543,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_16gbps_peak": 92.11
+        }
+      },
+      "Bank-Partitioned KV Hyperblocking": {
+        "fifo": {
+          "exact_cycles": 621017,
+          "achieved_bw_gbps": 13.508,
+          "pct_of_peak": 84.42,
+          "useful_pct_of_peak": 84.42,
+          "row_miss_pct": 4.0,
+          "num_act_cmds": 10503,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_16gbps_peak": 84.42
+        },
+        "frfcfs": {
+          "exact_cycles": 572841,
+          "achieved_bw_gbps": 14.644,
+          "pct_of_peak": 91.53,
+          "useful_pct_of_peak": 91.53,
+          "row_miss_pct": 3.89,
+          "num_act_cmds": 10471,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_16gbps_peak": 91.53
+        }
+      }
+    },
+    "8ch": {
+      "Contiguous Strided KV": {
+        "fifo_8ch": {
+          "exact_cycles": 11309125,
+          "achieved_bw_gbps": 0.742,
+          "pct_of_peak": 0.58,
+          "useful_pct_of_peak": 0.58,
+          "row_miss_pct": 100.0,
+          "num_act_cmds": 263665,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 0.58
+        },
+        "fifo_8ch_rochrababgco": {
+          "exact_cycles": 11980641,
+          "achieved_bw_gbps": 0.7,
+          "pct_of_peak": 0.55,
+          "useful_pct_of_peak": 0.55,
+          "row_miss_pct": 100.0,
+          "num_act_cmds": 262144,
+          "channel_imbalance_ratio": 2.0,
+          "pct_of_128gbps_peak": 0.55
+        },
+        "frfcfs_8ch": {
+          "exact_cycles": 147228,
+          "achieved_bw_gbps": 56.977,
+          "pct_of_peak": 44.51,
+          "useful_pct_of_peak": 44.51,
+          "row_miss_pct": 23.82,
+          "num_act_cmds": 62779,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 44.51
+        },
+        "frfcfs_8ch_rochrababgco": {
+          "exact_cycles": 218842,
+          "achieved_bw_gbps": 38.332,
+          "pct_of_peak": 29.95,
+          "useful_pct_of_peak": 29.95,
+          "row_miss_pct": 12.66,
+          "num_act_cmds": 33519,
+          "channel_imbalance_ratio": 2.0,
+          "pct_of_128gbps_peak": 29.95
+        }
+      },
+      "Naive PagedAttention": {
+        "fifo_8ch": {
+          "exact_cycles": 1074354,
+          "achieved_bw_gbps": 7.808,
+          "pct_of_peak": 6.1,
+          "useful_pct_of_peak": 6.1,
+          "row_miss_pct": 6.45,
+          "num_act_cmds": 16992,
+          "channel_imbalance_ratio": 1.01,
+          "pct_of_128gbps_peak": 6.1
+        },
+        "fifo_8ch_rochrababgco": {
+          "exact_cycles": 1082743,
+          "achieved_bw_gbps": 7.748,
+          "pct_of_peak": 6.05,
+          "useful_pct_of_peak": 6.05,
+          "row_miss_pct": 6.46,
+          "num_act_cmds": 17002,
+          "channel_imbalance_ratio": 1.125,
+          "pct_of_128gbps_peak": 6.05
+        },
+        "frfcfs_8ch": {
+          "exact_cycles": 195775,
+          "achieved_bw_gbps": 42.848,
+          "pct_of_peak": 33.48,
+          "useful_pct_of_peak": 33.48,
+          "row_miss_pct": 3.47,
+          "num_act_cmds": 9119,
+          "channel_imbalance_ratio": 1.01,
+          "pct_of_128gbps_peak": 33.48
+        },
+        "frfcfs_8ch_rochrababgco": {
+          "exact_cycles": 268268,
+          "achieved_bw_gbps": 31.27,
+          "pct_of_peak": 24.43,
+          "useful_pct_of_peak": 24.43,
+          "row_miss_pct": 3.52,
+          "num_act_cmds": 9271,
+          "channel_imbalance_ratio": 1.125,
+          "pct_of_128gbps_peak": 24.43
+        }
+      },
+      "Bank-Colored 4KB PagedAttn": {
+        "fifo_8ch": {
+          "exact_cycles": 306945,
+          "achieved_bw_gbps": 27.329,
+          "pct_of_peak": 21.35,
+          "useful_pct_of_peak": 21.35,
+          "row_miss_pct": 3.98,
+          "num_act_cmds": 10524,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 21.35
+        },
+        "fifo_8ch_rochrababgco": {
+          "exact_cycles": 216301,
+          "achieved_bw_gbps": 38.782,
+          "pct_of_peak": 30.3,
+          "useful_pct_of_peak": 30.3,
+          "row_miss_pct": 3.75,
+          "num_act_cmds": 9876,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 30.3
+        },
+        "frfcfs_8ch": {
+          "exact_cycles": 270474,
+          "achieved_bw_gbps": 31.014,
+          "pct_of_peak": 24.23,
+          "useful_pct_of_peak": 24.23,
+          "row_miss_pct": 3.82,
+          "num_act_cmds": 10264,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 24.23
+        },
+        "frfcfs_8ch_rochrababgco": {
+          "exact_cycles": 116978,
+          "achieved_bw_gbps": 71.711,
+          "pct_of_peak": 56.02,
+          "useful_pct_of_peak": 56.02,
+          "row_miss_pct": 3.44,
+          "num_act_cmds": 9156,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 56.02
+        }
+      },
+      "Bank-XOR 1KB Sub-Paged KV": {
+        "fifo_8ch": {
+          "exact_cycles": 77152,
+          "achieved_bw_gbps": 108.728,
+          "pct_of_peak": 84.94,
+          "useful_pct_of_peak": 84.94,
+          "row_miss_pct": 3.53,
+          "num_act_cmds": 9280,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 84.94
+        },
+        "fifo_8ch_rochrababgco": {
+          "exact_cycles": 277961,
+          "achieved_bw_gbps": 30.179,
+          "pct_of_peak": 23.58,
+          "useful_pct_of_peak": 23.58,
+          "row_miss_pct": 4.72,
+          "num_act_cmds": 12421,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 23.58
+        },
+        "frfcfs_8ch": {
+          "exact_cycles": 71190,
+          "achieved_bw_gbps": 117.834,
+          "pct_of_peak": 92.06,
+          "useful_pct_of_peak": 92.06,
+          "row_miss_pct": 3.62,
+          "num_act_cmds": 9496,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 92.06
+        },
+        "frfcfs_8ch_rochrababgco": {
+          "exact_cycles": 141182,
+          "achieved_bw_gbps": 59.417,
+          "pct_of_peak": 46.42,
+          "useful_pct_of_peak": 46.42,
+          "row_miss_pct": 3.91,
+          "num_act_cmds": 10377,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 46.42
+        }
+      },
+      "Bank-Partitioned KV Hyperblocking": {
+        "fifo_8ch": {
+          "exact_cycles": 77224,
+          "achieved_bw_gbps": 108.627,
+          "pct_of_peak": 84.86,
+          "useful_pct_of_peak": 84.86,
+          "row_miss_pct": 3.95,
+          "num_act_cmds": 10360,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 84.86
+        },
+        "fifo_8ch_rochrababgco": {
+          "exact_cycles": 249330,
+          "achieved_bw_gbps": 33.645,
+          "pct_of_peak": 26.29,
+          "useful_pct_of_peak": 26.29,
+          "row_miss_pct": 6.2,
+          "num_act_cmds": 16256,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 26.29
+        },
+        "frfcfs_8ch": {
+          "exact_cycles": 71635,
+          "achieved_bw_gbps": 117.102,
+          "pct_of_peak": 91.49,
+          "useful_pct_of_peak": 91.49,
+          "row_miss_pct": 3.93,
+          "num_act_cmds": 10480,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 91.49
+        },
+        "frfcfs_8ch_rochrababgco": {
+          "exact_cycles": 71628,
+          "achieved_bw_gbps": 117.114,
+          "pct_of_peak": 91.5,
+          "useful_pct_of_peak": 91.5,
+          "row_miss_pct": 3.89,
+          "num_act_cmds": 10405,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 91.5
+        }
+      },
+      "Bank-XOR 1KB (rochr-aware)": {
+        "fifo_8ch": {
+          "exact_cycles": 250225,
+          "achieved_bw_gbps": 33.524,
+          "pct_of_peak": 26.19,
+          "useful_pct_of_peak": 26.19,
+          "row_miss_pct": 4.52,
+          "num_act_cmds": 11860,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 26.19
+        },
+        "fifo_8ch_rochrababgco": {
+          "exact_cycles": 77152,
+          "achieved_bw_gbps": 108.728,
+          "pct_of_peak": 84.94,
+          "useful_pct_of_peak": 84.94,
+          "row_miss_pct": 3.53,
+          "num_act_cmds": 9280,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 84.94
+        },
+        "frfcfs_8ch": {
+          "exact_cycles": 72834,
+          "achieved_bw_gbps": 115.174,
+          "pct_of_peak": 89.98,
+          "useful_pct_of_peak": 89.98,
+          "row_miss_pct": 3.48,
+          "num_act_cmds": 9257,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 89.98
+        },
+        "frfcfs_8ch_rochrababgco": {
+          "exact_cycles": 71190,
+          "achieved_bw_gbps": 117.834,
+          "pct_of_peak": 92.06,
+          "useful_pct_of_peak": 92.06,
+          "row_miss_pct": 3.62,
+          "num_act_cmds": 9496,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 92.06
+        }
+      },
+      "Bank-Partitioned KV (rochr-aware)": {
+        "fifo_8ch": {
+          "exact_cycles": 266231,
+          "achieved_bw_gbps": 31.509,
+          "pct_of_peak": 24.62,
+          "useful_pct_of_peak": 24.62,
+          "row_miss_pct": 6.2,
+          "num_act_cmds": 16280,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 24.62
+        },
+        "fifo_8ch_rochrababgco": {
+          "exact_cycles": 77224,
+          "achieved_bw_gbps": 108.627,
+          "pct_of_peak": 84.86,
+          "useful_pct_of_peak": 84.86,
+          "row_miss_pct": 3.95,
+          "num_act_cmds": 10360,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 84.86
+        },
+        "frfcfs_8ch": {
+          "exact_cycles": 71660,
+          "achieved_bw_gbps": 117.061,
+          "pct_of_peak": 91.45,
+          "useful_pct_of_peak": 91.45,
+          "row_miss_pct": 3.92,
+          "num_act_cmds": 10437,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 91.45
+        },
+        "frfcfs_8ch_rochrababgco": {
+          "exact_cycles": 71635,
+          "achieved_bw_gbps": 117.102,
+          "pct_of_peak": 91.49,
+          "useful_pct_of_peak": 91.49,
+          "row_miss_pct": 3.93,
+          "num_act_cmds": 10480,
+          "channel_imbalance_ratio": 1.0,
+          "pct_of_128gbps_peak": 91.49
+        }
+      }
+    }
+  },
   "stock_hbm2_128b_64B_burst_check": {
     "1KB_row_64B_burst_32GBs": {
       "fifo": {
@@ -4029,6 +4439,27 @@
           "useful_pct_of_peak": 0.26,
           "speedup_vs_baseline": 1.0
         },
+        "fifo_8ch_rochrababgco": {
+          "channels": 8,
+          "stack_peak_gbps": 128.0,
+          "exact_cycles": 25624719,
+          "num_read_cmds": 524288,
+          "num_read_row_hits": 0,
+          "row_miss_pct": 100.0,
+          "num_act_cmds": 527599,
+          "num_pre_cmds": 527598,
+          "num_ref_cmds": 52560,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 0.327,
+          "pct_of_peak": 0.26,
+          "avg_read_latency_cycles": 113.73,
+          "energy_pj_per_byte": 1686.61,
+          "channel_imbalance_ratio": 2.0,
+          "fetched_useful_pct": 100.0,
+          "allocated_density_pct": 100.0,
+          "useful_pct_of_peak": 0.26,
+          "speedup_vs_baseline": 1.0
+        },
         "frfcfs_8ch": {
           "channels": 8,
           "stack_peak_gbps": 128.0,
@@ -4093,6 +4524,27 @@
           "allocated_density_pct": 100.0,
           "useful_pct_of_peak": 3.97,
           "speedup_vs_baseline": 15.04
+        },
+        "fifo_8ch_rochrababgco": {
+          "channels": 8,
+          "stack_peak_gbps": 128.0,
+          "exact_cycles": 1551118,
+          "num_read_cmds": 524288,
+          "num_read_row_hits": 498661,
+          "row_miss_pct": 4.89,
+          "num_act_cmds": 25728,
+          "num_pre_cmds": 25696,
+          "num_ref_cmds": 3176,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 5.408,
+          "pct_of_peak": 4.23,
+          "avg_read_latency_cycles": 21.88,
+          "energy_pj_per_byte": 129.78,
+          "channel_imbalance_ratio": 1.125,
+          "fetched_useful_pct": 100.0,
+          "allocated_density_pct": 100.0,
+          "useful_pct_of_peak": 4.23,
+          "speedup_vs_baseline": 16.52
         },
         "frfcfs_8ch": {
           "channels": 8,
@@ -4159,6 +4611,27 @@
           "useful_pct_of_peak": 19.68,
           "speedup_vs_baseline": 74.63
         },
+        "fifo_8ch_rochrababgco": {
+          "channels": 8,
+          "stack_peak_gbps": 128.0,
+          "exact_cycles": 427456,
+          "num_read_cmds": 524288,
+          "num_read_row_hits": 513299,
+          "row_miss_pct": 2.1,
+          "num_act_cmds": 11221,
+          "num_pre_cmds": 11189,
+          "num_ref_cmds": 872,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 19.624,
+          "pct_of_peak": 15.33,
+          "avg_read_latency_cycles": 19.92,
+          "energy_pj_per_byte": 58.94,
+          "channel_imbalance_ratio": 1.0,
+          "fetched_useful_pct": 100.0,
+          "allocated_density_pct": 100.0,
+          "useful_pct_of_peak": 15.33,
+          "speedup_vs_baseline": 59.95
+        },
         "frfcfs_8ch": {
           "channels": 8,
           "stack_peak_gbps": 128.0,
@@ -4223,6 +4696,27 @@
           "allocated_density_pct": 100.0,
           "useful_pct_of_peak": 76.42,
           "speedup_vs_baseline": 289.75
+        },
+        "fifo_8ch_rochrababgco": {
+          "channels": 8,
+          "stack_peak_gbps": 128.0,
+          "exact_cycles": 541787,
+          "num_read_cmds": 524288,
+          "num_read_row_hits": 507584,
+          "row_miss_pct": 3.19,
+          "num_act_cmds": 16724,
+          "num_pre_cmds": 16660,
+          "num_ref_cmds": 1104,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 15.483,
+          "pct_of_peak": 12.1,
+          "avg_read_latency_cycles": 22.43,
+          "energy_pj_per_byte": 65.22,
+          "channel_imbalance_ratio": 1.0,
+          "fetched_useful_pct": 100.0,
+          "allocated_density_pct": 100.0,
+          "useful_pct_of_peak": 12.1,
+          "speedup_vs_baseline": 47.3
         },
         "frfcfs_8ch": {
           "channels": 8,
@@ -4289,6 +4783,27 @@
           "useful_pct_of_peak": 82.09,
           "speedup_vs_baseline": 311.24
         },
+        "fifo_8ch_rochrababgco": {
+          "channels": 8,
+          "stack_peak_gbps": 128.0,
+          "exact_cycles": 495243,
+          "num_read_cmds": 524288,
+          "num_read_row_hits": 500580,
+          "row_miss_pct": 4.52,
+          "num_act_cmds": 23727,
+          "num_pre_cmds": 23599,
+          "num_ref_cmds": 1008,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 16.938,
+          "pct_of_peak": 13.23,
+          "avg_read_latency_cycles": 26.28,
+          "energy_pj_per_byte": 65.36,
+          "channel_imbalance_ratio": 1.0,
+          "fetched_useful_pct": 100.0,
+          "allocated_density_pct": 100.0,
+          "useful_pct_of_peak": 13.23,
+          "speedup_vs_baseline": 51.74
+        },
         "frfcfs_8ch": {
           "channels": 8,
           "stack_peak_gbps": 128.0,
@@ -4353,6 +4868,27 @@
           "allocated_density_pct": 100.0,
           "useful_pct_of_peak": 13.21,
           "speedup_vs_baseline": 50.11
+        },
+        "fifo_8ch_rochrababgco": {
+          "channels": 8,
+          "stack_peak_gbps": 128.0,
+          "exact_cycles": 85761,
+          "num_read_cmds": 524288,
+          "num_read_row_hits": 514784,
+          "row_miss_pct": 1.81,
+          "num_act_cmds": 9520,
+          "num_pre_cmds": 9408,
+          "num_ref_cmds": 168,
+          "num_refb_cmds": 0,
+          "achieved_bw_gbps": 97.814,
+          "pct_of_peak": 76.42,
+          "avg_read_latency_cycles": 18.54,
+          "energy_pj_per_byte": 32.58,
+          "channel_imbalance_ratio": 1.0,
+          "fetched_useful_pct": 100.0,
+          "allocated_density_pct": 100.0,
+          "useful_pct_of_peak": 76.42,
+          "speedup_vs_baseline": 298.79
         },
         "frfcfs_8ch": {
           "channels": 8,
