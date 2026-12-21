@@ -992,6 +992,21 @@ def main() -> None:
             add(f"hbOptAFaLop{gtag}", f"{fa_k['LOP3']}")
             add(f"hbOptAFaInst{gtag}", f"{fa_k['sass_inst_count']}")
 
+    # Option B: Standalone H100 Hexcute artifact comparison (official GHCR image)
+    hx_path = SIM_DIR / "hexcute_h100.json"
+    if hx_path.is_file():
+        hx = json.loads(hx_path.read_text(encoding="utf-8"))
+        hp = hx.get("parsed", {})
+        if hx.get("gemm_4096", {}).get("returncode") == 0 and "gemm_4096" in hp:
+            add("hbHexcuteGemmFourKH", f"{hp['gemm_4096']['hexcute_tflops']:.1f}")
+            add("hbHexcuteCublasFourKH", f"{hp['gemm_4096']['cublas_tflops']:.1f}")
+        if hx.get("gemm_8192", {}).get("returncode") == 0 and "gemm_8192" in hp:
+            add("hbHexcuteGemmEightKH", f"{hp['gemm_8192']['hexcute_tflops']:.1f}")
+            add("hbHexcuteCublasEightKH", f"{hp['gemm_8192']['cublas_tflops']:.1f}")
+        if hx.get("attn_L4096_d64", {}).get("returncode") == 0 and "attn_L4096_d64" in hp:
+            add("hbHexcuteFaFourKH", f"{hp['attn_L4096_d64']['hexcute_tflops']:.1f}")
+            add("hbHexcuteFaThreeRefH", f"{hp['attn_L4096_d64']['flash3_tflops']:.1f}")
+
     # Record total generated macro count dynamically
     add("hbMacroTotal", len(macros) + 1)
 
