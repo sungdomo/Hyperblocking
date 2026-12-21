@@ -182,6 +182,78 @@ def check_silicon_jsons(allow_pending_h100: bool) -> None:
         )
 
 
+def check_standalone_and_dramsim_jsons() -> None:
+    dr_p = SIM_DIR / "dramsim3_results.json"
+    assert dr_p.is_file(), f"Missing {dr_p}"
+    dr = json.loads(dr_p.read_text(encoding="utf-8"))
+    assert "jedec_pch_32B_kv_cache_L4096" in dr, "Missing 32B PC KV-cache check"
+    qs32 = dr.get("queue_depth_sweep_1ch_32B_pc", {})
+    assert len(qs32.get("int4_gemv_D4096", [])) == 6 and len(qs32.get("paged_kv_L4096", [])) == 6, qs32
+    assert "fifo_8ch_rochrababgco" in dr["multi_channel_8ch_stack"]["gemv_mean_2048_4096_8192"]["Coupled Hyperblocking"]
+    assert "fifo_8ch_rochrababgco" in dr["multi_channel_8ch_stack"]["paged_kv_cache_L4096"]["Bank-Partitioned KV Hyperblocking"]
+
+    mc_p = SIM_DIR / "modern_compilers_h100.json"
+    assert mc_p.is_file(), f"Missing {mc_p}"
+    mc = json.loads(mc_p.read_text(encoding="utf-8"))
+    for sect, key in (
+        ("triton_gemm", "4096"),
+        ("triton_gemm", "8192"),
+        ("tilelang_gemm", "4096"),
+        ("tilelang_gemm", "8192"),
+        ("tilelang_gemm_128x128", "4096"),
+        ("tilelang_gemm_128x128", "8192"),
+    ):
+        assert mc[sect][key]["tflops"] > 0, (sect, key)
+    assert mc["triton_flash_attn_L4096"]["tflops"] > 0
+    assert mc["tilelang_flash_attn_L4096"]["tflops"] > 0
+
+    oa_p = SIM_DIR / "optionA_fa_coalescing.json"
+    assert oa_p.is_file(), f"Missing {oa_p}"
+    oa = json.loads(oa_p.read_text(encoding="utf-8"))
+    fa_sym = "_ZN6hb_gen33hb_gen_tc_flash_attn_64x64_kernelEPK6__halfS2_S2_Pfi"
+    for g in ("a100", "h100"):
+        sk = oa[g]["sass"][fa_sym]
+        assert sk["registers"] <= 128 and sk["LOP3"] == 44, (g, sk)
+        r4 = next(r for r in oa[g]["flash_attn_exp6b"] if r["L"] == 4096)
+        assert r4["emitted_swz128_tflops"] / r4["template_swz128_tflops"] >= 0.98, (g, r4)
+
+    hx_p = SIM_DIR / "hexcute_h100.json"
+    assert hx_p.is_file(), f"Missing {hx_p}"
+    hx = json.loads(hx_p.read_text(encoding="utf-8"))
+    for k in ("gemm_4096", "gemm_8192", "attn_L4096_d64"):
+        assert hx[k]["returncode"] == 0, (k, hx[k].get("returncode"))
+        assert hx["parsed"][k]["hexcute_tflops"] > 0, (k, hx["parsed"])
+
+    od_p = SIM_DIR / "optionD_ncu_modern_h100.json"
+    assert od_p.is_file(), f"Missing {od_p}"
+    si = json.loads(od_p.read_text(encoding="utf-8")).get("static_inspect", {})
+    for k in (
+        "triton_fp32_128x32",
+        "triton_gemm_4096",
+        "triton_fa_4096",
+        "tilelang_gemm_128",
+        "tilelang_gemm_256",
+        "tilelang_fa_4096",
+    ):
+        assert k in si and "error" not in si[k], (k, si.get(k))
+
+    oe_p = SIM_DIR / "optionE_tc_capsule.json"
+    assert oe_p.is_file(), f"Missing {oe_p}"
+    oe = json.loads(oe_p.read_text(encoding="utf-8"))
+    for g in ("a100", "h100"):
+        sk = oe[g]["sass"]["tc_w4a16_capsule_kernel"]
+        assert sk["stack"] == 0 and sk["HMMA"] == 14 and sk["LDGSTS"] == 6, (g, sk)
+        rows = oe[g]["rows"]
+        assert len(rows) == 4, (g, len(rows))
+        for r in rows:
+            assert r["tc_capsule"]["max_abs_err"] < 1e-2, (g, r["D"], r["M"])
+            assert r["tc_separate"]["max_abs_err"] < 1e-2, (g, r["D"], r["M"])
+            if "scalar_capsule" in r:
+                assert r["scalar_capsule"]["max_abs_err"] < 1e-2, (g, r["D"], r["M"])
+
+    print("  [PASS] DRAMsim3 32B PC/rochr & standalone Modal JSONs (modern compilers, Options A/B/D/E)")
+
+
 def check_summary_macros_and_tex() -> None:
     rs_p = SIM_DIR / "results_summary.json"
     assert rs_p.exists(), f"Missing {rs_p}"
@@ -218,6 +290,7 @@ def main() -> None:
     check_host_self_test()
     check_real_corpus()
     check_silicon_jsons(args.allow_pending_h100)
+    check_standalone_and_dramsim_jsons()
     check_summary_macros_and_tex()
     print("[verify_artifact] ALL CHECKS PASSED (offline CPU checks need no GPU).")
     print("[verify_artifact] GPU silicon re-execution (requires NVIDIA hardware or Modal): modal run sim/run_modal_gpu.py --gpu T4,A100,H100 --mode rev3_unified")
