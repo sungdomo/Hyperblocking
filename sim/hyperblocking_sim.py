@@ -188,7 +188,7 @@ def model_contour_and_unified_cost() -> Dict:
     }
 
     # Operating points on the unified J*(epsilon, kappa) plane (rho = 1 baseline tile capacity)
-    # Include both reference alpha_sram=1.0 and H100-calibrated alpha_sram=0.57.
+    # Include both reference alpha_sram=1.0 and H100-calibrated alpha_sram=0.5753.
     def _pt(name: str, eps: float, rho_v: float, kap: float, omg: float, eta: float) -> Dict:
         return {
             "name": name,
@@ -198,7 +198,7 @@ def model_contour_and_unified_cost() -> Dict:
             "omega": round(omg, 4),
             "eta_copy": eta,
             "j_star": round(unified_j_star(eps, rho_v, kap, omg, eta, 1.0, 1.0), 4),
-            "j_star_gpu_h100": round(unified_j_star(eps, rho_v, kap, omg, eta, 1.0, 0.57), 4),
+            "j_star_gpu_h100": round(unified_j_star(eps, rho_v, kap, omg, eta, 1.0, 0.5753), 4),
         }
 
     unified_points = [
@@ -1956,6 +1956,9 @@ def verify_column_hnf_general() -> Dict:
     # Naive Htilde sublattice on first 2 independent columns Htilde = diag(4, 2)
     htilde_pts = {(4 * i, 2 * j) for i in range(8) for j in range(8)}
     missed_by_htilde = len(accessed_pts - htilde_pts)
+    # Innermost 2 columns (j, k): D_sub * h_i = [-2/3, 2/3]^T, integer iff i % 3 == 0 (120/332 kept, 212/332 dropped)
+    htilde_inner_pts = {(4 * i + 6 * k, 2 * j + 2 * k) for i in range(8) for j in range(8) for k in range(8) if i % 3 == 0}
+    missed_by_htilde_inner = len(accessed_pts - htilde_inner_pts)
 
     # Circular window distance check on B=32, R=3, w_slice=8
     B, R, w_slice = 32, 3, 8
@@ -2014,6 +2017,8 @@ def verify_column_hnf_general() -> Dict:
             "q_box_2d": q_box_2d,
             "htilde_covered": len(htilde_pts),
             "htilde_missed": missed_by_htilde,
+            "htilde_inner_covered": len(htilde_inner_pts),
+            "htilde_inner_missed": missed_by_htilde_inner,
             "bijection_mismatches": max_mismatch,
             "deduplicated_writeback_exact": writeback_exact,
         },

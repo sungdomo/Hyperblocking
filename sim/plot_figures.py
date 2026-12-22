@@ -187,6 +187,7 @@ class EPSCanvas:
         eps_path.write_text("\n".join(self.cmds) + "\n%%EOF\n")
         subprocess.run(
             ["gs", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dEPSCrop", "-sDEVICE=pdfwrite",
+             "-dPDFSETTINGS=/prepress", "-dEmbedAllFonts=true",
              f"-sOutputFile={pdf_path}", str(eps_path)],
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
@@ -482,7 +483,7 @@ def make_fig2(data: dict, h100_data: dict) -> None:
     c.rect(lx_b, ly_b, 206, 22, fill=WHITE, stroke=SLATE_LIGHT, lw=0.6)
     c.rect(lx_b + 5, ly_b + 12, 8, 6, fill=OI_BLUE, stroke=BAR_EDGE, lw=0.4); c.text(lx_b + 16, ly_b + 12, "Hoisted (param.)", size=6.5)
     c.rect(lx_b + 98, ly_b + 12, 8, 6, fill=OI_ORANGE, stroke=BAR_EDGE, lw=0.4); c.text(lx_b + 109, ly_b + 12, "Unhoisted", size=6.5)
-    c.text(lx_b + 5, ly_b + 2.5, "CuTe<3,2,7> / Triton fails LDS.32 (64 ncu ld conf.)", size=5.9, rgb=OI_VERMILION)
+    c.text(lx_b + 5, ly_b + 2.5, "CuTe<3,2,7> / leg. Triton 3.2 fails LDS.32 (64 ld conf.)", size=5.9, rgb=OI_VERMILION)
 
     # --- Panel (c): H100 FP32 GEMM vs. nnz(F) across ALL 672 Solutions ---
     cx0, cy0, cw_p, ch_p = 52, 42, 296, 144
@@ -871,7 +872,7 @@ def make_fig3(dram_data: dict) -> None:
     c.rect(lx_d + 4, ly_d + 5, 7, 6, fill=OI_SKY, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 13, ly_d + 5, "Dense", size=6.0)
     c.rect(lx_d + 44, ly_d + 5, 7, 6, fill=OI_ORANGE, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 53, ly_d + 5, "Padded", size=6.0)
     c.rect(lx_d + 90, ly_d + 5, 7, 6, fill=OI_GREEN, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 99, ly_d + 5, "WavBDL", size=6.0)
-    c.rect(lx_d + 140, ly_d + 5, 7, 6, fill=OI_VERMILION, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 149, ly_d + 5, "Capsule (-32% to -44% vs Dense)", size=5.8, bold=True, rgb=OI_VERMILION)
+    c.rect(lx_d + 140, ly_d + 5, 7, 6, fill=OI_VERMILION, stroke=BAR_EDGE, lw=0.4); c.text(lx_d + 149, ly_d + 5, "Capsule (-31% to -44% vs Dense)", size=5.8, bold=True, rgb=OI_VERMILION)
 
     c.save_and_convert("fig3_hbm_pim_llm")
 
@@ -1131,7 +1132,7 @@ def main() -> None:
     make_fig1(data)
     make_fig2(data, h100_data)
     make_fig3(dram_data)
-    make_fig4(data, t4_data, a100_data, h100_data)
+    # make_fig4(data, t4_data, a100_data, h100_data)  # unused fig4_npu_moe_ragged
 
 
 if __name__ == "__main__":

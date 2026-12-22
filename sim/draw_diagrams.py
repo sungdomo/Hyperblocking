@@ -550,7 +550,7 @@ def make_arch_overview(data: dict) -> None:
             ],
             "56 grps W+Sc (98.4%) | Bank-Half KV",
             "Scope: Linear FIFO / PIM",
-            "& GPU L1 co-locality (−12.2%)",
+            "& GPU L1 scale-tile coal. (−12.2%)",
             6.6,
             OI_SKY,
             GRAY_DARK,
@@ -852,7 +852,7 @@ def make_layout_mechanisms(data: dict, dram_data: dict) -> None:
 
     c.rect(cx0 + 14, cy0 + 168, pw - 28, 34, fill=tint(OI_GREEN, 0.11), stroke=OI_GREEN, lw=0.85, r=3.0)
     c.text(cx0 + pw / 2, cy0 + 179, f"JEDEC 32 B PC FIFO: −{miss_red:.1f}% misses (+{gain_u:.2f} pp useful BW) | FR-FCFS converges", size=6.0, bold=True, color=OI_GREEN, align="center", valign="middle", max_width=pw - 36)
-    c.text(cx0 + pw / 2, cy0 + 193, "GPU W4A16: −12.23% L1 load sectors (cacheline co-loc.) | KV 8+8 half: 90.5% under rochr", size=5.8, color=BLACK, align="center", valign="middle", max_width=pw - 36)
+    c.text(cx0 + pw / 2, cy0 + 193, "GPU W4A16: −12.23% L1 load sectors (2D scale-tile coal.) | KV 8+8 half: 91.5% under rochr", size=5.8, color=BLACK, align="center", valign="middle", max_width=pw - 36)
 
     c.save_all()
 

@@ -1606,7 +1606,7 @@
         "omega": 0.0,
         "eta_copy": 0.0,
         "j_star": 4.5,
-        "j_star_gpu_h100": 3.5414
+        "j_star_gpu_h100": 3.5564
       },
       {
         "name": "Aligned Pad (ld=132)",
@@ -1616,7 +1616,7 @@
         "omega": 0.0303,
         "eta_copy": 0.0,
         "j_star": 2.5078,
-        "j_star_gpu_h100": 2.099
+        "j_star_gpu_h100": 2.1054
       },
       {
         "name": "1998 Dummy HT",
@@ -1626,7 +1626,7 @@
         "omega": 0.25,
         "eta_copy": 0.03,
         "j_star": 1.0924,
-        "j_star_gpu_h100": 1.1176
+        "j_star_gpu_h100": 1.1172
       },
       {
         "name": "Goto/BLIS Panel",
@@ -1636,7 +1636,7 @@
         "omega": 0.0,
         "eta_copy": 0.04,
         "j_star": 1.0303,
-        "j_star_gpu_h100": 1.0386
+        "j_star_gpu_h100": 1.0385
       },
       {
         "name": "Gen. Hyperblocking",
@@ -3974,7 +3974,9 @@
       "htilde_covered": 64,
       "htilde_missed": 268,
       "bijection_mismatches": 0,
-      "deduplicated_writeback_exact": true
+      "deduplicated_writeback_exact": true,
+      "htilde_inner_covered": 120,
+      "htilde_inner_missed": 212
     },
     "circular_window_checks_B32_R3_w8": [
       {

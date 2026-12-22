@@ -269,7 +269,7 @@ def check_summary_macros_and_tex() -> None:
     assert macro_p.exists(), f"Missing {macro_p}"
     macro_txt = macro_p.read_text(encoding="utf-8")
     defined: Dict[str, str] = {}
-    for m in re.finditer(r"\\newcommand\{\\([A-Za-z]+)\}\{([^}]*)\}", macro_txt):
+    for m in re.finditer(r"\\newcommand\{\\([A-Za-z]+)\}\{(.+)\}", macro_txt):
         name, val = m.group(1), m.group(2)
         assert name not in defined, f"Duplicate macro definition: \\{name}"
         assert val != "", f"Empty macro value: \\{name}"
@@ -298,7 +298,7 @@ def main() -> None:
     check_standalone_and_dramsim_jsons()
     check_summary_macros_and_tex()
     print("[verify_artifact] ALL CHECKS PASSED (offline CPU checks need no GPU).")
-    print("[verify_artifact] GPU silicon re-execution (requires NVIDIA hardware or Modal): modal run sim/run_modal_gpu.py --gpu T4,A100,H100 --mode rev3_unified")
+    print("[verify_artifact] GPU silicon re-execution (requires NVIDIA hardware or Modal): modal run sim/run_modal_gpu.py --gpu T4,A100,H100 --rev3-unified")
 
 
 if __name__ == "__main__":
