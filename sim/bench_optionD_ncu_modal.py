@@ -336,10 +336,10 @@ def run_case(case: str, inspect: bool = False):
         K = torch.randn((B_fa, H_fa, L_fa, D_fa), device="cuda", dtype=torch.float16)
         V = torch.randn((B_fa, H_fa, L_fa, D_fa), device="cuda", dtype=torch.float16)
         O = torch.empty_like(Q)
-        comp = _triton_fa_fwd_kernel[(triton.cdiv(L_fa, 128), B_fa * H_fa)](
+        comp = _triton_fa_fwd_kernel[(triton.cdiv(L_fa, 64), B_fa * H_fa)](
             Q, K, V, O, *Q.stride(), *K.stride(), *V.stride(), *O.stride(),
             H_fa, L_fa, D_fa ** -0.5,
-            BM=128, BN=64, HEAD_DIM=D_fa, num_warps=4, num_stages=2,
+            BM=64, BN=64, HEAD_DIM=D_fa, num_warps=4, num_stages=3,
         )
         torch.cuda.synchronize()
         return _inspect_triton_comp(comp) if inspect else None

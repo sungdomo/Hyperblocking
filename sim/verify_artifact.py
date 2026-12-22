@@ -236,6 +236,7 @@ def check_standalone_and_dramsim_jsons() -> None:
         "tilelang_fa_4096",
     ):
         assert k in si and "error" not in si[k], (k, si.get(k))
+    assert si["triton_fa_4096"]["sass"]["LDGSTS"] >= 0, si["triton_fa_4096"]
 
     oe_p = SIM_DIR / "optionE_tc_capsule.json"
     assert oe_p.is_file(), f"Missing {oe_p}"
@@ -243,11 +244,15 @@ def check_standalone_and_dramsim_jsons() -> None:
     for g in ("a100", "h100"):
         sk = oe[g]["sass"]["tc_w4a16_capsule_kernel"]
         assert sk["stack"] == 0 and sk["HMMA"] == 14 and sk["LDGSTS"] == 6, (g, sk)
+        sk_cp = oe[g]["sass"]["tc_w4a16_separate_cpasync_kernel"]
+        assert sk_cp["stack"] == 0 and sk_cp["HMMA"] == 14 and sk_cp["LDGSTS"] > 0, (g, sk_cp)
         rows = oe[g]["rows"]
         assert len(rows) == 4, (g, len(rows))
         for r in rows:
             assert r["tc_capsule"]["max_abs_err"] < 1e-2, (g, r["D"], r["M"])
             assert r["tc_separate"]["max_abs_err"] < 1e-2, (g, r["D"], r["M"])
+            assert r["tc_separate_cpasync"]["max_abs_err"] < 1e-2, (g, r["D"], r["M"])
+            assert r["torch_int4pack_g32"]["max_abs_err"] < 0.15, (g, r["D"], r["M"], r["torch_int4pack_g32"])
             if "scalar_capsule" in r:
                 assert r["scalar_capsule"]["max_abs_err"] < 1e-2, (g, r["D"], r["M"])
 

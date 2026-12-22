@@ -1020,6 +1020,9 @@ def main() -> None:
             add(f"hbOptAFaRegs{gtag}", f"{fa_k['registers']}")
             add(f"hbOptAFaLop{gtag}", f"{fa_k['LOP3']}")
             add(f"hbOptAFaInst{gtag}", f"{fa_k['sass_inst_count']}")
+            add(f"hbOptAFaCodeKB{gtag}", f"{fa_k['sass_code_bytes'] / 1024.0:.1f}")
+            add(f"hbOptAFaVsUnp{gtag}", f"{em4 / r4['unpadded_tflops']:.2f}")
+            add(f"hbOptAFaVsPadPct{gtag}", f"{(em4 / r4['pad72_tflops'] - 1.0) * 100:.1f}")
 
     # Option D: Static IR/SASS inspection of Triton 3.8.0 & TileLang 0.1.16 (H100)
     opt_d_path = SIM_DIR / "optionD_ncu_modern_h100.json"
@@ -1041,6 +1044,8 @@ def main() -> None:
             ta = od["triton_fa_4096"]
             add("hbOptDTritFaRegs", ta["n_regs"])
             add("hbOptDTritFaLop", ta["sass"]["LOP3"])
+            add("hbOptDTritFaLdgsts", ta["sass"]["LDGSTS"])
+            add("hbOptDTritFaLdsm", ta["sass"]["LDSM"])
             add("hbOptDTritFaWgmma", ta["sass"]["WGMMA"])
 
     # Option B: Standalone H100 Hexcute artifact comparison (official GHCR image)
@@ -1068,22 +1073,30 @@ def main() -> None:
             add(f"hbOptERegs{gtag}", sk["registers"])
             add(f"hbOptEHmma{gtag}", sk["HMMA"])
             add(f"hbOptELdgsts{gtag}", sk["LDGSTS"])
+            sk_cp = gd["sass"]["tc_w4a16_separate_cpasync_kernel"]
+            add(f"hbOptESepCpRegs{gtag}", sk_cp["registers"])
+            add(f"hbOptESepCpLdgsts{gtag}", sk_cp["LDGSTS"])
             rmap = {(r["D"], r["M"]): r for r in gd["rows"]}
             for dv, dtag in ((4096, "FourK"), (8192, "EightK")):
                 r1 = rmap[(dv, 1)]
                 r16 = rmap[(dv, 16)]
                 add(f"hbOptECapOne{dtag}{gtag}", f"{r1['tc_capsule']['gbs']:.1f}")
                 add(f"hbOptESepOne{dtag}{gtag}", f"{r1['tc_separate']['gbs']:.1f}")
+                add(f"hbOptESepCpOne{dtag}{gtag}", f"{r1['tc_separate_cpasync']['gbs']:.1f}")
                 add(f"hbOptEScOne{dtag}{gtag}", f"{r1['scalar_capsule']['gbs']:.1f}")
                 add(f"hbOptEIFourOne{dtag}{gtag}", f"{r1['torch_int4pack_g32']['gbs']:.1f}")
                 add(f"hbOptECapVsSc{dtag}{gtag}", f"{r1['tc_capsule']['gbs'] / r1['scalar_capsule']['gbs']:.2f}")
                 add(f"hbOptECapVsSepOnePct{dtag}{gtag}", f"{(r1['tc_capsule']['gbs'] / r1['tc_separate']['gbs'] - 1.0) * 100:.1f}")
+                add(f"hbOptECapVsSepCpOnePct{dtag}{gtag}", f"{(r1['tc_capsule']['gbs'] / r1['tc_separate_cpasync']['gbs'] - 1.0) * 100:+.1f}")
+                add(f"hbOptESepCpVsSepOnePct{dtag}{gtag}", f"{(r1['tc_separate_cpasync']['gbs'] / r1['tc_separate']['gbs'] - 1.0) * 100:+.1f}")
                 add(f"hbOptECapVsIFourOne{dtag}{gtag}", f"{r1['tc_capsule']['gbs'] / r1['torch_int4pack_g32']['gbs']:.2f}")
                 add(f"hbOptECapSixteen{dtag}{gtag}", f"{r16['tc_capsule']['gbs']:.1f}")
                 add(f"hbOptESepSixteen{dtag}{gtag}", f"{r16['tc_separate']['gbs']:.1f}")
+                add(f"hbOptESepCpSixteen{dtag}{gtag}", f"{r16['tc_separate_cpasync']['gbs']:.1f}")
                 add(f"hbOptEIFourSixteen{dtag}{gtag}", f"{r16['torch_int4pack_g32']['gbs']:.1f}")
                 add(f"hbOptECapVsIFourSixteen{dtag}{gtag}", f"{r16['tc_capsule']['gbs'] / r16['torch_int4pack_g32']['gbs']:.2f}")
                 add(f"hbOptECapVsSepSixteenPct{dtag}{gtag}", f"{(r16['tc_capsule']['gbs'] / r16['tc_separate']['gbs'] - 1.0) * 100:.1f}")
+                add(f"hbOptECapVsSepCpSixteenPct{dtag}{gtag}", f"{(r16['tc_capsule']['gbs'] / r16['tc_separate_cpasync']['gbs'] - 1.0) * 100:+.1f}")
 
     # Record total generated macro count dynamically
     add("hbMacroTotal", len(macros) + 1)

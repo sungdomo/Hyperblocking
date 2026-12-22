@@ -83,9 +83,9 @@
       }
     },
     "triton_fa_4096": {
-      "n_regs": 228,
+      "n_regs": 125,
       "n_spills": 0,
-      "shared_bytes": 49152,
+      "shared_bytes": 57344,
       "has_linear": false,
       "has_nvmma_shared": true,
       "has_swizzled_shared": false,
@@ -93,15 +93,15 @@
         "#shared = #ttg.nvmma_shared<{swizzlingByteWidth = 128, transposed = false, elementBitWidth = 16}>",
         "#shared1 = #ttg.nvmma_shared<{swizzlingByteWidth = 128, transposed = true, elementBitWidth = 16}>",
         "#smem = #ttg.shared_memory",
-        "%q_37 = ttg.local_alloc %q_36 : (tensor<128x64xf16, #blocked>) -> !ttg.memdesc<128x64xf16, #shared, #smem> loc(#loc105)",
-        "%k_t_47 = ttg.local_alloc : () -> !ttg.memdesc<2x64x64xf16, #shared1, #smem, mutable> loc(#loc115)",
-        "%v_48 = ttg.local_alloc : () -> !ttg.memdesc<2x64x64xf16, #shared, #smem, mutable> loc(#loc116)",
-        "%k_t_56 = ttg.memdesc_index %k_t_47[%c0_i32] : !ttg.memdesc<2x64x64xf16, #shared1, #smem, mutable> -> !ttg.memdesc<64x64xf16, #shared1, #smem, mutable> loc(#loc115)",
-        "%k_t_59 = ttg.async_copy_global_to_local %k_t_54, %k_t_56 mask %acc_58 other %cst_5 {contiguity = 8 : i32} : tensor<64x64x!tt.ptr<f16>, #blocked1> -> <64x64xf16, #shared1, #smem, mutable> loc(#loc115)",
-        "%v_68 = ttg.memdesc_index %v_48[%c0_i32] : !ttg.memdesc<2x64x64xf16, #shared, #smem, mutable> -> !ttg.memdesc<64x64xf16, #shared, #smem, mutable> loc(#loc116)",
-        "%v_71 = ttg.async_copy_global_to_local %v_66, %v_68 mask %acc_70 other %cst_6 {contiguity = 8 : i32} : tensor<64x64x!tt.ptr<f16>, #blocked> -> <64x64xf16, #shared, #smem, mutable> loc(#loc116)",
-        "ttng.fence_async_shared {bCluster = false} loc(#loc111)",
-        "%k_t_93 = ttg.memdesc_index %k_t_47[%acc_88] : !ttg.memdesc<2x64x64xf16, #shared1, #smem, mutable> -> !ttg.memdesc<64x64xf16, #shared1, #smem, mutable> loc(#loc115)"
+        "%q_38 = ttg.local_alloc %q_37 : (tensor<64x64xf16, #blocked>) -> !ttg.memdesc<64x64xf16, #shared, #smem> loc(#loc103)",
+        "%k_t_46 = ttg.local_alloc : () -> !ttg.memdesc<3x64x64xf16, #shared1, #smem, mutable> loc(#loc112)",
+        "%v_47 = ttg.local_alloc : () -> !ttg.memdesc<3x64x64xf16, #shared, #smem, mutable> loc(#loc113)",
+        "%k_t_55 = ttg.memdesc_index %k_t_46[%c0_i32] : !ttg.memdesc<3x64x64xf16, #shared1, #smem, mutable> -> !ttg.memdesc<64x64xf16, #shared1, #smem, mutable> loc(#loc112)",
+        "%k_t_58 = ttg.async_copy_global_to_local %k_t_53, %k_t_55 mask %acc_57 other %cst_5 {contiguity = 8 : i32} : tensor<64x64x!tt.ptr<f16>, #blocked1> -> <64x64xf16, #shared1, #smem, mutable> loc(#loc112)",
+        "%v_67 = ttg.memdesc_index %v_47[%c0_i32] : !ttg.memdesc<3x64x64xf16, #shared, #smem, mutable> -> !ttg.memdesc<64x64xf16, #shared, #smem, mutable> loc(#loc113)",
+        "%v_70 = ttg.async_copy_global_to_local %v_65, %v_67 mask %acc_69 other %cst_4 {contiguity = 8 : i32} : tensor<64x64x!tt.ptr<f16>, #blocked> -> <64x64xf16, #shared, #smem, mutable> loc(#loc113)",
+        "%k_t_81 = ttg.memdesc_index %k_t_46[%c1_i32] : !ttg.memdesc<3x64x64xf16, #shared1, #smem, mutable> -> !ttg.memdesc<64x64xf16, #shared1, #smem, mutable> loc(#loc112)",
+        "%k_t_84 = ttg.async_copy_global_to_local %k_t_79, %k_t_81 mask %acc_83 other %cst_5 {contiguity = 8 : i32} : tensor<64x64x!tt.ptr<f16>, #blocked1> -> <64x64xf16, #shared1, #smem, mutable> loc(#loc112)"
       ],
       "ptx_has_wgmma": true,
       "ptx_has_cp_async": true,
@@ -109,14 +109,14 @@
       "ptx_has_mma_sync": false,
       "sass": {
         "returncode": 0,
-        "inst_lines": 1440,
-        "LOP3": 51,
-        "LDS": 11,
-        "STS": 16,
-        "LDSM": 8,
-        "WGMMA": 16,
+        "inst_lines": 960,
+        "LOP3": 33,
+        "LDS": 14,
+        "STS": 8,
+        "LDSM": 4,
+        "WGMMA": 8,
         "UTMA": 0,
-        "LDGSTS": 16
+        "LDGSTS": 24
       }
     },
     "tilelang_gemm_128": {

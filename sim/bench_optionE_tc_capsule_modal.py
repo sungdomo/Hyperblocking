@@ -364,6 +364,163 @@ __global__ void tc_w4a16_separate_kernel(
   }
 }
 
+// Kernel 2b: Matched Shared-X + Split-K + 2-stage cp.async Tensor-Core baseline
+// reading separate row-major W_sep[N_out, D/8] and S_sep[N_out, D/32].
+__global__ void tc_w4a16_separate_cpasync_kernel(
+    const uint32_t* __restrict__ W_sep,
+    const uint16_t* __restrict__ S_sep,
+    const __half* __restrict__ X,
+    float* __restrict__ Y,
+    int M_batch,
+    int N_out,
+    int D) {
+  __shared__ alignas(16) __half smem_x[16][224];
+  __shared__ alignas(16) uint4 smem_w[4][2][56];
+  __shared__ alignas(16) uint16_t smem_s[4][2][56];
+
+  const int tid = threadIdx.x;
+  const int warp_id = tid >> 5;
+  const int lane = tid & 31;
+  const int gid = lane >> 2;
+  const int tid4 = lane & 3;
+
+  const int mc = blockIdx.x * 4 + warp_id;
+  const int base_n = mc * 8;
+
+  const int num_k_caps = (D + 223) / 224;
+  const int kc_per = (num_k_caps + SPLIT_K - 1) / SPLIT_K;
+  const int kc_beg = blockIdx.y * kc_per;
+  const int kc_end = (kc_beg + kc_per < num_k_caps) ? (kc_beg + kc_per) : num_k_caps;
+  if (kc_beg >= kc_end) return;
+
+  const int groups_per_row = D / 32;
+  const int words_per_row = D / 8;
+  const int my_iters = kc_end - kc_beg;
+
+  auto issue_load = [&](int kc, int stage) {
+    if (base_n < N_out) {
+      int c0 = lane;
+      int r0 = c0 / 7;
+      int lg0 = c0 - r0 * 7;
+      int gg0 = kc * 7 + lg0;
+      if (base_n + r0 < N_out && gg0 < groups_per_row) {
+        cp_async_cg_16b(
+            &smem_w[warp_id][stage][c0],
+            &W_sep[static_cast<size_t>(base_n + r0) * words_per_row + gg0 * 4]);
+        smem_s[warp_id][stage][c0] =
+            S_sep[static_cast<size_t>(base_n + r0) * groups_per_row + gg0];
+      }
+      int c1 = lane + 32;
+      if (c1 < 56) {
+        int r1 = c1 / 7;
+        int lg1 = c1 - r1 * 7;
+        int gg1 = kc * 7 + lg1;
+        if (base_n + r1 < N_out && gg1 < groups_per_row) {
+          cp_async_cg_16b(
+              &smem_w[warp_id][stage][c1],
+              &W_sep[static_cast<size_t>(base_n + r1) * words_per_row + gg1 * 4]);
+          smem_s[warp_id][stage][c1] =
+              S_sep[static_cast<size_t>(base_n + r1) * groups_per_row + gg1];
+        }
+      }
+    }
+    cp_async_commit();
+  };
+
+  float acc[4] = {0.f, 0.f, 0.f, 0.f};
+  issue_load(kc_beg, 0);
+  if (my_iters > 1) {
+    issue_load(kc_beg + 1, 1);
+  }
+
+  const int bit_off = tid4 * 8;
+  const bool row0_ok = (gid < M_batch);
+  const bool row1_ok = (gid + 8 < M_batch);
+  const int total_h2 = M_batch * 112;
+
+  for (int it = 0; it < my_iters; ++it) {
+    const int kc = kc_beg + it;
+    const int stage = it & 1;
+
+    for (int idx = tid; idx < total_h2; idx += 128) {
+      int r = idx / 112;
+      int c2 = idx - r * 112;
+      int k = kc * 224 + c2 * 2;
+      uint32_t v = 0u;
+      if (k < D) {
+        v = *reinterpret_cast<const uint32_t*>(&X[static_cast<size_t>(r) * D + k]);
+      }
+      *reinterpret_cast<uint32_t*>(&smem_x[r][c2 * 2]) = v;
+    }
+
+    if (it + 1 < my_iters) {
+      cp_async_wait<1>();
+    } else {
+      cp_async_wait<0>();
+    }
+    __syncthreads();
+
+    if (base_n < N_out) {
+      #pragma unroll
+      for (int lg = 0; lg < 7; ++lg) {
+        const int gg = kc * 7 + lg;
+        if (gg < groups_per_row) {
+          const __half sc_h = __ushort_as_half(smem_s[warp_id][stage][gid * 7 + lg]);
+          const __half2 sc2 = __half2half2(sc_h);
+          const uint4 wv = smem_w[warp_id][stage][gid * 7 + lg];
+          const int c0 = lg * 32;
+
+          uint32_t a[4] = {0u, 0u, 0u, 0u};
+          if (row0_ok) {
+            a[0] = *reinterpret_cast<const uint32_t*>(&smem_x[gid][c0 + tid4 * 2]);
+            a[2] = *reinterpret_cast<const uint32_t*>(&smem_x[gid][c0 + tid4 * 2 + 8]);
+          }
+          if (row1_ok) {
+            a[1] = *reinterpret_cast<const uint32_t*>(&smem_x[gid + 8][c0 + tid4 * 2]);
+            a[3] = *reinterpret_cast<const uint32_t*>(&smem_x[gid + 8][c0 + tid4 * 2 + 8]);
+          }
+          uint32_t b[2] = {
+              deq_pair_to_h2(wv.x, bit_off, sc2),
+              deq_pair_to_h2(wv.y, bit_off, sc2),
+          };
+          mma_m16n8k16_f32(acc, a, b);
+
+          uint32_t a2[4] = {0u, 0u, 0u, 0u};
+          if (row0_ok) {
+            a2[0] = *reinterpret_cast<const uint32_t*>(&smem_x[gid][c0 + 16 + tid4 * 2]);
+            a2[2] = *reinterpret_cast<const uint32_t*>(&smem_x[gid][c0 + 16 + tid4 * 2 + 8]);
+          }
+          if (row1_ok) {
+            a2[1] = *reinterpret_cast<const uint32_t*>(&smem_x[gid + 8][c0 + 16 + tid4 * 2]);
+            a2[3] = *reinterpret_cast<const uint32_t*>(&smem_x[gid + 8][c0 + 16 + tid4 * 2 + 8]);
+          }
+          uint32_t b2[2] = {
+              deq_pair_to_h2(wv.z, bit_off, sc2),
+              deq_pair_to_h2(wv.w, bit_off, sc2),
+          };
+          mma_m16n8k16_f32(acc, a2, b2);
+        }
+      }
+    }
+
+    __syncthreads();
+    if (it + 2 < my_iters) {
+      issue_load(kc + 2, stage);
+    }
+  }
+
+  if (base_n < N_out) {
+    if (row0_ok) {
+      atomicAdd(&Y[static_cast<size_t>(gid) * N_out + base_n + tid4 * 2], acc[0]);
+      atomicAdd(&Y[static_cast<size_t>(gid) * N_out + base_n + tid4 * 2 + 1], acc[1]);
+    }
+    if (row1_ok) {
+      atomicAdd(&Y[static_cast<size_t>(gid + 8) * N_out + base_n + tid4 * 2], acc[2]);
+      atomicAdd(&Y[static_cast<size_t>(gid + 8) * N_out + base_n + tid4 * 2 + 1], acc[3]);
+    }
+  }
+}
+
 // Kernel 3: Exact copy of emitted scalar SIMT capsule GEMV (M=1).
 __global__ void scalar_w4a16_capsule_kernel(
     const GenInt4Capsule1024* __restrict__ caps,
@@ -429,6 +586,18 @@ extern "C" void launch_tc_separate(
       M_batch, N_out, D);
 }
 
+extern "C" void launch_tc_separate_cpasync(
+    const void* W_sep, const void* S_sep, const void* X_h, void* Y_f, int M_batch, int N_out, int D) {
+  cudaMemsetAsync(Y_f, 0, static_cast<size_t>(M_batch) * N_out * sizeof(float));
+  dim3 grid((N_out + 31) / 32, SPLIT_K);
+  tc_w4a16_separate_cpasync_kernel<<<grid, 128>>>(
+      reinterpret_cast<const uint32_t*>(W_sep),
+      reinterpret_cast<const uint16_t*>(S_sep),
+      reinterpret_cast<const __half*>(X_h),
+      reinterpret_cast<float*>(Y_f),
+      M_batch, N_out, D);
+}
+
 extern "C" void launch_scalar_capsule(
     const void* caps, const void* X_f, void* Y_f, int N_out, int D) {
   scalar_w4a16_capsule_kernel<<<N_out / 8, 256>>>(
@@ -473,7 +642,12 @@ def _run_on_gpu() -> str:
     )
     sass_txt = sass_proc.stdout
     sass_summary = {}
-    for kname in ("tc_w4a16_capsule_kernel", "tc_w4a16_separate_kernel", "scalar_w4a16_capsule_kernel"):
+    for kname in (
+        "tc_w4a16_capsule_kernel",
+        "tc_w4a16_separate_kernel",
+        "tc_w4a16_separate_cpasync_kernel",
+        "scalar_w4a16_capsule_kernel",
+    ):
         m_reg = re.search(rf"Function\s+\S*{kname}\S*:.*?REG:(\d+).*?STACK:(\d+).*?SHARED:(\d+)", sass_txt, re.S)
         m_fn = re.search(rf"Function\s*:\s*\S*{kname}\S*", sass_txt)
         blk = ""
@@ -500,6 +674,10 @@ def _run_on_gpu() -> str:
         ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int
     ]
     lib.launch_tc_separate.argtypes = [
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+        ctypes.c_int, ctypes.c_int, ctypes.c_int
+    ]
+    lib.launch_tc_separate_cpasync.argtypes = [
         ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
         ctypes.c_int, ctypes.c_int, ctypes.c_int
     ]
@@ -539,6 +717,62 @@ def _run_on_gpu() -> str:
     del src_b, dst_b
 
     has_int4pack = hasattr(torch, "_weight_int4pack_mm") and hasattr(torch, "_convert_weight_to_int4pack")
+    int4pack_conv = None
+    int4pack_probe_results = []
+
+    def _pack_int4(q_int_t: torch.Tensor, s_f16_t: torch.Tensor, nibble_order: str, zp_mode: str):
+        D_local = q_int_t.shape[0]
+        g_local = D_local // 32
+        W_i4_u = (q_int_t + 8).to(torch.int32)
+        u_pairs = W_i4_u.view(D_local, D_local // 2, 2)
+        if nibble_order == "be":
+            W_u8 = ((u_pairs[..., 0] << 4) | u_pairs[..., 1]).to(torch.uint8).cuda().contiguous()
+        else:
+            W_u8 = (u_pairs[..., 0] | (u_pairs[..., 1] << 4)).to(torch.uint8).cuda().contiguous()
+        W_i4_packed = torch._convert_weight_to_int4pack(W_u8, 4)
+        s_bf = s_f16_t.cuda().to(torch.bfloat16).T.contiguous()
+        sz_bf16 = torch.zeros((g_local, D_local, 2), device="cuda", dtype=torch.bfloat16)
+        sz_bf16[..., 0] = s_bf
+        if zp_mode == "zero":
+            sz_bf16[..., 1] = 0.0
+        elif zp_mode == "neg8s":
+            sz_bf16[..., 1] = -8.0 * s_bf
+        elif zp_mode == "pos8s":
+            sz_bf16[..., 1] = 8.0 * s_bf
+        return W_i4_packed, sz_bf16
+
+    if has_int4pack:
+        torch.manual_seed(0)
+        Dp = 64
+        gp = Dp // 32
+        q_p = torch.randint(-8, 8, (Dp, Dp), dtype=torch.int32)
+        s_p = (torch.randn(Dp, gp, dtype=torch.float32) * 0.05).to(torch.float16)
+        W_p_deq = (q_p.float().view(Dp, gp, 32) * s_p.float().unsqueeze(-1)).view(Dp, Dp).cuda()
+        X_p_bf = (torch.randn(1, Dp, device="cuda", dtype=torch.float32) * 0.1).to(torch.float16).to(torch.bfloat16).contiguous()
+        ref_p = torch.matmul(X_p_bf.float(), W_p_deq.T)
+        best_err = float("inf")
+        best_cfg = None
+        for nib in ("be", "le"):
+            for zp in ("zero", "neg8s", "pos8s"):
+                try:
+                    wp_t, sz_t = _pack_int4(q_p, s_p, nib, zp)
+                    y_t = torch._weight_int4pack_mm(X_p_bf, wp_t, 32, sz_t)
+                    torch.cuda.synchronize()
+                    err_t = float((y_t.float() - ref_p).abs().max().item())
+                    int4pack_probe_results.append({"nibble_order": nib, "zp_mode": zp, "max_abs_err": err_t})
+                    if err_t < best_err:
+                        best_err = err_t
+                        best_cfg = (nib, zp)
+                except Exception as exc:
+                    int4pack_probe_results.append({"nibble_order": nib, "zp_mode": zp, "error": str(exc)})
+        int4pack_conv = {
+            "nibble_order": best_cfg[0] if best_cfg else None,
+            "zp_mode": best_cfg[1] if best_cfg else None,
+            "probe_max_abs_err": best_err if best_cfg else None,
+            "all_probes": int4pack_probe_results,
+        }
+        del W_p_deq, X_p_bf, ref_p
+
     rows = []
     for D in (4096, 8192):
         torch.manual_seed(0)
@@ -566,15 +800,11 @@ def _run_on_gpu() -> str:
 
         int4_ready = False
         int4_err = "unavailable"
-        if has_int4pack:
+        if has_int4pack and int4pack_conv and int4pack_conv["nibble_order"] is not None:
             try:
-                W_i4_u = (q_int + 8).to(torch.int32)
-                u_pairs = W_i4_u.view(D, D // 2, 2)
-                W_u8 = (u_pairs[..., 0] | (u_pairs[..., 1] << 4)).to(torch.uint8).cuda().contiguous()
-                W_i4_packed = torch._convert_weight_to_int4pack(W_u8, 4)
-                sz_bf16 = torch.zeros((groups, D, 2), device="cuda", dtype=torch.bfloat16)
-                sz_bf16[..., 0] = S_f16_cpu.cuda().to(torch.bfloat16).T.contiguous()
-                sz_bf16[..., 1] = 0.0
+                W_i4_packed, sz_bf16 = _pack_int4(
+                    q_int, S_f16_cpu, int4pack_conv["nibble_order"], int4pack_conv["zp_mode"]
+                )
                 int4_ready = True
             except Exception as exc:
                 int4_err = str(exc)
@@ -585,20 +815,26 @@ def _run_on_gpu() -> str:
             X_bf = X_h.to(torch.bfloat16).contiguous()
             Y_tc_cap = torch.empty(M, D, device="cuda", dtype=torch.float32)
             Y_tc_sep = torch.empty(M, D, device="cuda", dtype=torch.float32)
+            Y_tc_sep_cp = torch.empty(M, D, device="cuda", dtype=torch.float32)
             ref = torch.matmul(X_h.float(), W_deq.T)
 
             lib.launch_tc_capsule(caps_d.data_ptr(), X_h.data_ptr(), Y_tc_cap.data_ptr(), M, D, D)
             lib.launch_tc_separate(W_sep_d.data_ptr(), S_u16_d.data_ptr(), X_h.data_ptr(), Y_tc_sep.data_ptr(), M, D, D)
+            lib.launch_tc_separate_cpasync(W_sep_d.data_ptr(), S_u16_d.data_ptr(), X_h.data_ptr(), Y_tc_sep_cp.data_ptr(), M, D, D)
             torch.cuda.synchronize()
 
             err_cap = float((Y_tc_cap - ref).abs().max().item())
             err_sep = float((Y_tc_sep - ref).abs().max().item())
+            err_sep_cp = float((Y_tc_sep_cp - ref).abs().max().item())
 
             st_cap = bench_cold(
                 lambda: lib.launch_tc_capsule(caps_d.data_ptr(), X_h.data_ptr(), Y_tc_cap.data_ptr(), M, D, D)
             )
             st_sep = bench_cold(
                 lambda: lib.launch_tc_separate(W_sep_d.data_ptr(), S_u16_d.data_ptr(), X_h.data_ptr(), Y_tc_sep.data_ptr(), M, D, D)
+            )
+            st_sep_cp = bench_cold(
+                lambda: lib.launch_tc_separate_cpasync(W_sep_d.data_ptr(), S_u16_d.data_ptr(), X_h.data_ptr(), Y_tc_sep_cp.data_ptr(), M, D, D)
             )
 
             entry = {
@@ -616,6 +852,12 @@ def _run_on_gpu() -> str:
                     "gbs": (useful_bytes / (st_sep["median_ms"] * 1e-3)) / 1e9,
                     "pct_peak": 100.0 * ((useful_bytes / (st_sep["median_ms"] * 1e-3)) / 1e9) / stream_peak_gbs,
                     "max_abs_err": err_sep,
+                },
+                "tc_separate_cpasync": {
+                    **st_sep_cp,
+                    "gbs": (useful_bytes / (st_sep_cp["median_ms"] * 1e-3)) / 1e9,
+                    "pct_peak": 100.0 * ((useful_bytes / (st_sep_cp["median_ms"] * 1e-3)) / 1e9) / stream_peak_gbs,
+                    "max_abs_err": err_sep_cp,
                 },
             }
 
@@ -638,11 +880,13 @@ def _run_on_gpu() -> str:
                     Y_i4 = torch._weight_int4pack_mm(X_bf, W_i4_packed, 32, sz_bf16)
                     torch.cuda.synchronize()
                     st_i4 = bench_cold(lambda: torch._weight_int4pack_mm(X_bf, W_i4_packed, 32, sz_bf16))
+                    i4_err = float((Y_i4.float() - ref).abs().max().item())
+                    assert i4_err < 0.15, f"torch_int4pack_g32 max_abs_err too large: {i4_err} (conv={int4pack_conv})"
                     entry["torch_int4pack_g32"] = {
                         **st_i4,
                         "gbs": (useful_bytes / (st_i4["median_ms"] * 1e-3)) / 1e9,
                         "pct_peak": 100.0 * ((useful_bytes / (st_i4["median_ms"] * 1e-3)) / 1e9) / stream_peak_gbs,
-                        "max_abs_err": float((Y_i4.float() - ref).abs().max().item()),
+                        "max_abs_err": i4_err,
                     }
                 except Exception as exc:
                     entry["torch_int4pack_g32"] = {"error": str(exc)}
@@ -660,6 +904,7 @@ def _run_on_gpu() -> str:
         "torch_version": torch.__version__,
         "split_k": 8,
         "stream_peak_gbs": stream_peak_gbs,
+        "int4pack_convention": int4pack_conv,
         "sass": sass_summary,
         "rows": rows,
     }, default=str)
@@ -692,12 +937,14 @@ def main() -> None:
             print("COMPILE ERROR:", d["compile_stderr"])
             continue
         print("SASS:", json.dumps(d.get("sass", {})))
+        print("INT4PACK_CONV:", json.dumps(d.get("int4pack_convention", {})))
         for r in d.get("rows", []):
             sc_s = f" | scalar={r['scalar_capsule']['gbs']:.1f} (err={r['scalar_capsule']['max_abs_err']:.2e})" if "scalar_capsule" in r else ""
             i4_s = f" | int4pack={r['torch_int4pack_g32']['gbs']:.1f} (err={r['torch_int4pack_g32']['max_abs_err']:.2e})" if "gbs" in r.get("torch_int4pack_g32", {}) else f" | int4pack_err={r.get('torch_int4pack_g32', {}).get('error')}"
             print(
                 f"  D={r['D']} M={r['M']:2d}: "
                 f"tc_cap={r['tc_capsule']['gbs']:.1f} ({r['tc_capsule']['pct_peak']:.1f}%, err={r['tc_capsule']['max_abs_err']:.2e}) | "
+                f"tc_sep_cp={r['tc_separate_cpasync']['gbs']:.1f} ({r['tc_separate_cpasync']['pct_peak']:.1f}%, err={r['tc_separate_cpasync']['max_abs_err']:.2e}) | "
                 f"tc_sep={r['tc_separate']['gbs']:.1f} ({r['tc_separate']['pct_peak']:.1f}%, err={r['tc_separate']['max_abs_err']:.2e})"
                 + sc_s + i4_s
             )
