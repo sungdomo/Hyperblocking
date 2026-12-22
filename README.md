@@ -4,7 +4,7 @@
 
 **Data Layout Synthesis for Partitioned Accelerator Memories**
 
-[![Preprint](https://img.shields.io/badge/Preprint-December%202026-0b6ea8.svg)](#citation)
+[![alphaXiv](https://img.shields.io/badge/alphaXiv-Paper-b31b1b.svg)](https://www.alphaxiv.org/abs/2612.hyperblocking-data-layout-synthesis)
 [![Targets](https://img.shields.io/badge/Targets-NVIDIA%20T4%20%7C%20A100%20%7C%20H100%20%7C%20HBM2-76b900.svg)](#evaluation--scope)
 [![Verification](https://img.shields.io/badge/Verification-CPU%20Offline%20Checks-2ea44f.svg)](#quick-start)
 
@@ -29,7 +29,7 @@
 
 ### Evaluation & Scope
 
-The artifact evaluates a 60-spec kernel corpus (42 active transforms, 18 explicit compile-time guards), emitted CUDA kernels benchmarked on NVIDIA T4, A100, and H100 GPUs, HBM2 `DRAMsim3` replay, and comparisons against production libraries (`cuBLAS`, `cuDNN`, `CUTLASS`, `FlashAttention-3`, `Marlin`) and modern layout compilers (`Triton`, `TileLang`, `Hexcute`). It explicitly documents negative results showing where layout-only synthesis stops. For complete methodology, formal proofs, tables, and measured results, see [`hyperblocking_revisited.tex`](hyperblocking_revisited.tex).
+The artifact evaluates a 60-spec kernel corpus (42 active transforms, 18 explicit compile-time guards), emitted CUDA kernels benchmarked on NVIDIA T4, A100, and H100 GPUs, HBM2 `DRAMsim3` replay, and comparisons against production libraries (`cuBLAS`, `cuDNN`, `CUTLASS`, `FlashAttention-3`, `Marlin`) and modern layout compilers (`Triton`, `TileLang`, `Hexcute`). It explicitly documents negative results showing where layout-only synthesis stops. For complete methodology, formal proofs, tables, and measured results, read the [paper on alphaXiv](https://www.alphaxiv.org/abs/2612.hyperblocking-data-layout-synthesis) or inspect [`hyperblocking_revisited.tex`](hyperblocking_revisited.tex).
 
 ## Repository Structure
 
@@ -87,7 +87,8 @@ modal run sim/run_modal_gpu.py --gpu H100 --rev3-unified   # or T4 / A100
   title  = {Hyperblocking Revisited: Data Layout Synthesis for Partitioned Memories},
   year   = {2026},
   month  = dec,
-  note   = {Preprint. Code and artifact at https://github.com/sungdomo/Hyperblocking}
+  url    = {https://www.alphaxiv.org/abs/2612.hyperblocking-data-layout-synthesis},
+  note   = {Preprint on alphaXiv. Code and artifact at https://github.com/sungdomo/Hyperblocking}
 }
 
 @techreport{MoonSaavedra1998,
